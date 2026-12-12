@@ -1,0 +1,6 @@
+{
+  "name": "Vivaha Muhurtha",
+  "description": "3-step Vedic Vivaha Muhurtha Finder combining Panchanga, Pushkara Navamsha, KP Astrology, and BPHS Shashtiamsha (D60) with high-precision Placidus house calculations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

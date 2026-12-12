@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">Vivaha Muhurtha</string>
+    <string name="app_subtitle">Vedic Panchanga · Pushkara D9 · KP · BPHS D60</string>
+    <string name="step_1_label">1. Dates</string>
+    <string name="step_2_label">2. Couple</string>
+    <string name="step_3_label">3. Muhurtha</string>
+    <string name="step_1_title">Vivaha Date Scanner</string>
+    <string name="step_2_title">Couple Tarabala &amp; Chandrabala</string>
+    <string name="step_3_title">Exact Muhurtha Scanner</string>
+    <string name="scan_dates_cta">Scan Auspicious Dates</string>
+    <string name="scan_muhurtha_cta">Scan Placidus Windows</string>
+    <string name="proceed_step_3_cta">Proceed to Minute Scanner</string>
+    <string name="back_cta">Back</string>
+    <string name="cd_hero_banner">Vedic astrolabe and lunar phases header art</string>
+    <string name="cd_step_complete">Step completed</string>
+    <string name="cd_expand_details">Expand astrological details</string>
+    <string name="cd_collapse_details">Collapse astrological details</string>
+    <string name="cd_location_preset">Select city preset</string>
+    <string name="cd_pick_start_date">Pick start date</string>
+    <string name="cd_pick_end_date">Pick end date</string>
+    <string name="cd_info">Info</string>
+</resources>

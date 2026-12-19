@@ -12,7 +12,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,18 +33,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.astrology.VivahaScannerService.MatchStatus
+import com.example.data.PlaceSearchRepository
+import com.example.data.PlaceSearchResult
 import com.example.ephemeris.CivilDate
 import com.example.ephemeris.GeoLocation
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalStatusColors
 import com.example.ui.theme.TabularMono
+import kotlinx.coroutines.delay
 
 @Composable
 fun VivahaHeroHeader(
     currentStep: Int,
     hasSelectedDate: Boolean,
+    currentLanguage: AppLanguage,
+    onLanguageSelected: (AppLanguage) -> Unit,
     onStepSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
+    var showLangMenu by remember { mutableStateOf(false) }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = Color(0xFF3E1211),
@@ -57,8 +69,7 @@ fun VivahaHeroHeader(
                 painter = painterResource(id = R.drawable.img_vedic_hero_banner_1797064170858),
                 contentDescription = stringResource(R.string.cd_hero_banner),
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
+                modifier = Modifier.matchParentSize()
             )
             Box(
                 modifier = Modifier
@@ -79,19 +90,83 @@ fun VivahaHeroHeader(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Color(0xFFFFF6EA)
-                    )
-                    Text(
-                        text = stringResource(R.string.app_subtitle),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFFE9C788),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = strings.appName,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = Color(0xFFFFF6EA),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = strings.appSubtitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFFE9C788),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Box {
+                        Surface(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { showLangMenu = true }
+                                .testTag("language_selector_button"),
+                            color = Color(0x38E9C06B),
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, Color(0x88E9C06B))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Language,
+                                    contentDescription = strings.language,
+                                    tint = Color(0xFFFFF4E6),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = currentLanguage.shortCode,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color(0xFFFFF4E6)
+                                )
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = showLangMenu,
+                            onDismissRequest = { showLangMenu = false }
+                        ) {
+                            AppLanguage.entries.forEach { lang ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = lang.nativeName,
+                                            fontWeight = if (lang == currentLanguage) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    trailingIcon = if (lang == currentLanguage) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    } else null,
+                                    onClick = {
+                                        onLanguageSelected(lang)
+                                        showLangMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
 
                 // Interactive 3-Step Workflow Stepper
@@ -101,8 +176,7 @@ fun VivahaHeroHeader(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     StepPill(
-                        stepNumber = 1,
-                        label = stringResource(R.string.step_1_label),
+                        label = strings.step1Tab,
                         isActive = currentStep == 1,
                         isCompleted = currentStep > 1,
                         isEnabled = true,
@@ -112,8 +186,7 @@ fun VivahaHeroHeader(
                             .testTag("step_tab_1")
                     )
                     StepPill(
-                        stepNumber = 2,
-                        label = stringResource(R.string.step_2_label),
+                        label = strings.step2Tab,
                         isActive = currentStep == 2,
                         isCompleted = currentStep > 2,
                         isEnabled = hasSelectedDate,
@@ -123,8 +196,7 @@ fun VivahaHeroHeader(
                             .testTag("step_tab_2")
                     )
                     StepPill(
-                        stepNumber = 3,
-                        label = stringResource(R.string.step_3_label),
+                        label = strings.step3Tab,
                         isActive = currentStep == 3,
                         isCompleted = false,
                         isEnabled = hasSelectedDate,
@@ -141,7 +213,6 @@ fun VivahaHeroHeader(
 
 @Composable
 private fun StepPill(
-    stepNumber: Int,
     label: String,
     isActive: Boolean,
     isCompleted: Boolean,
@@ -204,10 +275,16 @@ private fun StepPill(
 @Composable
 fun MatchStatusBadge(
     status: MatchStatus,
-    text: String = status.label,
+    text: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val colors = LocalStatusColors.current
+    val displayText = text ?: when (status) {
+        MatchStatus.AUSPICIOUS -> strings.statusAuspicious
+        MatchStatus.MODERATE -> strings.statusModerate
+        MatchStatus.INAUSPICIOUS -> strings.statusInauspicious
+    }
     val (fg, bg) = when (status) {
         MatchStatus.AUSPICIOUS -> colors.auspicious to colors.auspiciousBg
         MatchStatus.MODERATE -> colors.caution to colors.cautionBg
@@ -230,7 +307,7 @@ fun MatchStatusBadge(
                     .background(fg)
             )
             Text(
-                text = text,
+                text = displayText,
                 style = MaterialTheme.typography.labelMedium,
                 color = fg,
                 fontWeight = FontWeight.SemiBold,
@@ -276,6 +353,7 @@ fun CivilDatePickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (CivilDate) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val pickerState = rememberDatePickerState(
         initialSelectedDateMillis = CivilDate.toEpochMillisUtc(initialDate)
     )
@@ -293,12 +371,12 @@ fun CivilDatePickerDialog(
                 },
                 modifier = Modifier.testTag("date_picker_confirm")
             ) {
-                Text("Select")
+                Text(strings.apply)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         }
     ) {
@@ -321,12 +399,41 @@ fun LocationConfigDialog(
     onDismiss: () -> Unit,
     onApply: (GeoLocation) -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    var searchQuery by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<PlaceSearchResult>>(emptyList()) }
+    var isSearching by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+
     var name by remember { mutableStateOf(current.name) }
     var latText by remember { mutableStateOf(current.latitude.toString()) }
     var lonText by remember { mutableStateOf(current.longitude.toString()) }
     var tzText by remember { mutableStateOf(current.tzOffsetHours.toString()) }
     var tzLabel by remember { mutableStateOf(current.tzLabel) }
     var errorText by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(searchQuery) {
+        val trimmed = searchQuery.trim()
+        if (trimmed.length < 2) {
+            searchResults = emptyList()
+            searchError = null
+            isSearching = false
+            return@LaunchedEffect
+        }
+        delay(350)
+        isSearching = true
+        searchError = null
+        PlaceSearchRepository.searchPlaces(trimmed)
+            .onSuccess { results ->
+                searchResults = results
+                isSearching = false
+            }
+            .onFailure {
+                searchResults = emptyList()
+                searchError = "Offline or search unavailable — choose a preset or enter coordinates."
+                isSearching = false
+            }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -338,12 +445,96 @@ fun LocationConfigDialog(
             )
         },
         title = {
-            Text("Location & Timezone", style = MaterialTheme.typography.titleLarge)
+            Text(strings.locationTitle, style = MaterialTheme.typography.titleLarge)
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Live worldwide place search
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    label = { Text(strings.searchPlaceLabel) },
+                    placeholder = { Text(strings.searchPlaceHint) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (isSearching) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("place_search_input")
+                )
+
+                if (searchError != null) {
+                    Text(
+                        text = searchError!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (searchResults.isNotEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = MaterialTheme.shapes.small,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            searchResults.take(4).forEachIndexed { idx, result ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            name = result.location.name
+                                            latText = result.location.latitude.toString()
+                                            lonText = result.location.longitude.toString()
+                                            tzText = result.location.tzOffsetHours.toString()
+                                            tzLabel = result.location.tzLabel
+                                            searchQuery = ""
+                                            searchResults = emptyList()
+                                            errorText = null
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = result.displayName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = result.subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = result.location.tzLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                if (idx < searchResults.take(4).lastIndex) {
+                                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Text(
-                    text = "Quick City Presets",
+                    text = strings.presetsTitle,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -454,12 +645,12 @@ fun LocationConfigDialog(
                 },
                 modifier = Modifier.testTag("location_apply_button")
             ) {
-                Text("Apply")
+                Text(strings.apply)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         }
     )

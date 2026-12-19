@@ -30,6 +30,7 @@ import com.example.ephemeris.GeoLocation
 import com.example.ui.VivahaUiState
 import com.example.ui.components.CivilDatePickerDialog
 import com.example.ui.components.LocationConfigDialog
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalStatusColors
 import com.example.ui.theme.TabularMono
 import java.util.Locale
@@ -47,6 +48,7 @@ fun Step1DateScannerScreen(
     onSelectDate: (VivahaScannerService.AuspiciousDateResult) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     var showStartPicker by remember { mutableStateOf(false) }
     var showEndPicker by remember { mutableStateOf(false) }
     var showLocationDialog by remember { mutableStateOf(false) }
@@ -120,12 +122,12 @@ fun Step1DateScannerScreen(
                     ) {
                         Column {
                             Text(
-                                text = stringResource(R.string.step_1_title),
+                                text = strings.step1Title,
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Vedic Panchanga & Combustion Filter",
+                                text = strings.step1Subtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -177,7 +179,7 @@ fun Step1DateScannerScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         DateSelectorTile(
-                            label = "START DATE",
+                            label = strings.startDate,
                             date = state.startDate,
                             onClick = { showStartPicker = true },
                             modifier = Modifier
@@ -185,7 +187,7 @@ fun Step1DateScannerScreen(
                                 .testTag("start_date_button")
                         )
                         DateSelectorTile(
-                            label = "END DATE",
+                            label = strings.endDate,
                             date = state.endDate,
                             onClick = { showEndPicker = true },
                             modifier = Modifier
@@ -250,7 +252,7 @@ fun Step1DateScannerScreen(
                                 )
                             }
                             Text(
-                                text = "Edit",
+                                text = strings.edit,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -340,7 +342,7 @@ fun Step1DateScannerScreen(
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text("Computing Ephemeris...")
+                            Text(strings.scanningDates)
                         } else {
                             Icon(
                                 imageVector = Icons.Outlined.DateRange,
@@ -349,7 +351,7 @@ fun Step1DateScannerScreen(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = stringResource(R.string.scan_dates_cta),
+                                text = strings.scanDatesCta,
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }
@@ -380,25 +382,25 @@ fun Step1DateScannerScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "DATE / VARA",
+                            text = strings.colDateVara,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1.15f)
                         )
                         Text(
-                            text = "TITHI",
+                            text = strings.colTithi,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1.05f)
                         )
                         Text(
-                            text = "NAKSHATRA",
+                            text = strings.colNakshatra,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1.15f)
                         )
                         Text(
-                            text = "GURU / VEN",
+                            text = strings.colGuruVen,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(0.85f)

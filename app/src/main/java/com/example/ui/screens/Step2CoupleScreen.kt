@@ -25,6 +25,7 @@ import com.example.astrology.Rashi
 import com.example.astrology.VivahaScannerService
 import com.example.ui.VivahaUiState
 import com.example.ui.components.MatchStatusBadge
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.TabularMono
 
 @Composable
@@ -38,6 +39,7 @@ fun Step2CoupleScreen(
     onProceedToStep3: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val selected = state.selectedDateResult ?: return
     val report = state.coupleReport
 
@@ -82,7 +84,7 @@ fun Step2CoupleScreen(
                         onClick = onBackToStep1,
                         modifier = Modifier.testTag("change_date_button")
                     ) {
-                        Text("Change")
+                        Text(strings.change)
                     }
                 }
             }
@@ -91,7 +93,7 @@ fun Step2CoupleScreen(
         // Groom & Bride Birth Star Selectors
         item {
             PartnerBirthCard(
-                title = "Groom (Vara) Birth Details",
+                title = strings.groomDetails,
                 nakshatra = state.groomNakshatra,
                 rashi = state.groomRashi,
                 onNakshatraChange = onGroomNakshatraChange,
@@ -102,7 +104,7 @@ fun Step2CoupleScreen(
 
         item {
             PartnerBirthCard(
-                title = "Bride (Vadhu) Birth Details",
+                title = strings.brideDetails,
                 nakshatra = state.brideNakshatra,
                 rashi = state.brideRashi,
                 onNakshatraChange = onBrideNakshatraChange,
@@ -137,7 +139,7 @@ fun Step2CoupleScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.back_cta))
+                    Text(strings.back)
                 }
                 Button(
                     onClick = onProceedToStep3,
@@ -148,7 +150,7 @@ fun Step2CoupleScreen(
                     shape = MaterialTheme.shapes.medium
                 ) {
                     Text(
-                        text = stringResource(R.string.proceed_step_3_cta),
+                        text = strings.proceedStep3Cta,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -311,7 +313,7 @@ private fun CoupleCompatibilityTableCard(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Tarabala & Chandrabala",
+                        text = LocalAppStrings.current.step2Title,
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )

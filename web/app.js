@@ -3,6 +3,7 @@
 
   const E = window.VivahaEphemeris;
   const V = window.VivahaVedic;
+  const I = window.VivahaI18n;
 
   // --- Escape helper to prevent XSS in template strings ---
   function esc(val) {
@@ -34,10 +35,22 @@
     scanEndHour: 20,
     minDurationMinutes: 4,
     muhurthaReport: null,
-    expandedWindowKey: null
+    expandedWindowKey: null,
+    expandAllForPrint: false,
+    language: 'en'
   };
 
   let deferredInstallPrompt = null;
+  let searchDebounceTimer = null;
+  let searchAbortController = null;
+
+  function t() {
+    return I.getStrings(state.language);
+  }
+
+  function localizedStatus(status) {
+    return I.statusLabelLocalized(status, state.language);
+  }
 
   // --- DOM refs ---
   const el = (id) => document.getElementById(id);
@@ -57,6 +70,64 @@
     document.documentElement.setAttribute('data-theme', next);
     localStorage.setItem('vivaha_theme', next);
     el('themeIcon').innerHTML = next === 'dark' ? '&#9728;' : '&#9790;';
+  }
+
+  // --- Language / i18n ---
+  function initLanguage() {
+    const saved = localStorage.getItem('vivaha_lang');
+    const select = el('langSelect');
+    select.innerHTML = I.LANGUAGES.map(
+      (lang) => `<option value="${esc(lang.code)}">${esc(lang.nativeName)}</option>`
+    ).join('');
+    const validCodes = I.LANGUAGES.map((l) => l.code);
+    state.language = saved && validCodes.includes(saved) ? saved : 'en';
+    select.value = state.language;
+    applyLanguage(false);
+  }
+
+  function setLanguage(code) {
+    state.language = code;
+    localStorage.setItem('vivaha_lang', code);
+    applyLanguage(true);
+  }
+
+  function applyLanguage(rerenderDynamic) {
+    const s = t();
+    document.documentElement.lang = state.language;
+    el('brandTitle').textContent = s.appName;
+    el('brandSubtitle').textContent = s.appSubtitle;
+    el('stepTab1Text').textContent = s.step1Tab;
+    el('stepTab2Text').textContent = s.step2Tab;
+    el('stepTab3Text').textContent = s.step3Tab;
+    el('step1Heading').textContent = s.step1Title;
+    el('step1Subtitle').textContent = s.step1Subtitle;
+    el('startDateLabel').textContent = s.startDate;
+    el('endDateLabel').textContent = s.endDate;
+    el('locationEditLabel').textContent = s.edit;
+    el('scanDatesBtn').textContent = s.scanDatesCta;
+    el('step2Heading').textContent = s.groomDetails;
+    el('brideHeading').textContent = s.brideDetails;
+    el('groomNakLabel').textContent = s.janmaNakshatra;
+    el('brideNakLabel').textContent = s.janmaNakshatra;
+    el('step2BackBtn').textContent = s.backToDates;
+    el('proceedStep3Btn').textContent = s.proceedStep3Cta;
+    el('step3Heading').textContent = s.step3Title;
+    el('step3Subtitle').textContent = s.step3Subtitle;
+    el('step3BackBtn').textContent = s.coupleLabel;
+    el('scanMuhurthaBtn').textContent = s.scanMuhurthaCta;
+    el('exportPdfText').textContent = s.exportPdf;
+    el('locationModalTitle').textContent = s.locationTitle;
+    el('locSearchLabel').textContent = s.searchPlaceLabel;
+    el('locSearchInput').placeholder = s.searchPlaceHint;
+    el('presetsLabel').textContent = s.presetsTitle;
+    el('cancelLocationBtn').textContent = s.cancel;
+    el('applyLocationBtn').textContent = s.apply;
+
+    if (rerenderDynamic) {
+      renderDateScanResults();
+      if (state.selectedDateResult) renderStep2();
+      if (state.muhurthaReport) renderMuhurthaResults();
+    }
   }
 
   // --- PWA Install ---
@@ -125,9 +196,10 @@
   }
 
   function runDateScan() {
+    const s = t();
     const btn = el('scanDatesBtn');
     btn.disabled = true;
-    btn.textContent = 'Computing Ephemeris...';
+    btn.textContent = s.scanningDates;
 
     setTimeout(() => {
       const summary = V.scanDateRange(
@@ -139,12 +211,13 @@
       );
       state.dateScanSummary = summary;
       btn.disabled = false;
-      btn.textContent = 'Scan Auspicious Dates';
+      btn.textContent = t().scanDatesCta;
       renderDateScanResults();
     }, 10);
   }
 
   function renderDateScanResults() {
+    const s = t();
     const summary = state.dateScanSummary;
     const strip = el('dateSummaryStrip');
     const container = el('dateResultsContainer');
@@ -152,11 +225,11 @@
 
     strip.classList.remove('hidden');
     strip.innerHTML = `
-      <div class="metric-cell"><span class="metric-val">${summary.totalDaysScanned}d</span><span class="metric-lbl">SCANNED</span></div>
-      <div class="metric-cell"><span class="metric-val txt-auspicious">${summary.passingDates.length}</span><span class="metric-lbl">PASSED</span></div>
-      <div class="metric-cell"><span class="metric-val">-${summary.excludedByVara}</span><span class="metric-lbl">VARA</span></div>
-      <div class="metric-cell"><span class="metric-val txt-caution">-${summary.excludedByCombustion}</span><span class="metric-lbl">COMBUST</span></div>
-      <div class="metric-cell"><span class="metric-val">-${summary.excludedByTithiOrNakshatra}</span><span class="metric-lbl">TITHI/NAK</span></div>
+      <div class="metric-cell"><span class="metric-val">${summary.totalDaysScanned}d</span><span class="metric-lbl">${esc(s.scanned)}</span></div>
+      <div class="metric-cell"><span class="metric-val txt-auspicious">${summary.passingDates.length}</span><span class="metric-lbl">${esc(s.passed)}</span></div>
+      <div class="metric-cell"><span class="metric-val">-${summary.excludedByVara}</span><span class="metric-lbl">${esc(s.vara)}</span></div>
+      <div class="metric-cell"><span class="metric-val txt-caution">-${summary.excludedByCombustion}</span><span class="metric-lbl">${esc(s.combust)}</span></div>
+      <div class="metric-cell"><span class="metric-val">-${summary.excludedByTithiOrNakshatra}</span><span class="metric-lbl">${esc(s.tithiNak)}</span></div>
     `;
 
     if (summary.passingDates.length === 0) {
@@ -166,7 +239,7 @@
           : 'No date combined a qualifying Vara, Vivaha Tithi, and Vivaha Nakshatra without combustion.';
       container.innerHTML = `
         <div class="empty-state">
-          <h3>No Vivaha Dates in This Span</h3>
+          <h3>${esc(s.noDatesTitle)}</h3>
           <p>${reason}</p>
           <button type="button" class="secondary-btn" id="expandSpanBtn">Expand Range to 120 Days</button>
         </div>
@@ -213,10 +286,10 @@
         <table class="data-table">
           <thead>
             <tr>
-              <th>DATE / VARA</th>
-              <th>TITHI</th>
-              <th>NAKSHATRA</th>
-              <th>GURU / VEN</th>
+              <th>${esc(s.colDateVara)}</th>
+              <th>${esc(s.colTithi)}</th>
+              <th>${esc(s.colNakshatra)}</th>
+              <th>${esc(s.colGuruVen)}</th>
               <th></th>
             </tr>
           </thead>
@@ -289,13 +362,14 @@
     const selected = state.selectedDateResult;
     if (!selected) return;
 
+    const s = t();
     el('step2TransitBanner').innerHTML = `
       <div>
         <strong>${esc(selected.date.formatShort())} &middot; ${esc(selected.date.varaSanskrit())}</strong>
         <span>Transit Moon: ${esc(selected.nakshatra.displayName)} (P${selected.nakshatraPada}) &middot; ${esc(selected.moonRashi.displayLabel)}</span>
         <span>Tithi: ${esc(selected.tithi.fullLabel)} &middot; Sunrise ${esc(selected.sunriseLocalText)}</span>
       </div>
-      <button type="button" class="link-btn" id="changeDateInlineBtn">Change</button>
+      <button type="button" class="link-btn" id="changeDateInlineBtn">${esc(s.change)}</button>
     `;
     el('changeDateInlineBtn').addEventListener('click', () => goToStep(1));
 
@@ -323,12 +397,12 @@
           </td>
           <td>
             <span class="cell-mono">${p.tarabala.index} &middot; ${esc(p.tarabala.name)}</span>
-            <div style="margin:4px 0;"><span class="status-badge status-${p.tarabala.status}">${V.statusLabel(p.tarabala.status)}</span></div>
+            <div style="margin:4px 0;"><span class="status-badge status-${p.tarabala.status}">${esc(localizedStatus(p.tarabala.status))}</span></div>
             <span class="cell-sub">${esc(p.tarabala.meaning)}</span>
           </td>
           <td>
             <span class="cell-mono">House ${p.chandrabala.houseFromJanma} / 12</span>
-            <div style="margin:4px 0;"><span class="status-badge status-${p.chandrabala.status}">${V.statusLabel(p.chandrabala.status)}</span></div>
+            <div style="margin:4px 0;"><span class="status-badge status-${p.chandrabala.status}">${esc(localizedStatus(p.chandrabala.status))}</span></div>
             <span class="cell-sub">${esc(p.chandrabala.description)}</span>
           </td>
         </tr>
@@ -337,8 +411,8 @@
 
     el('coupleReportCard').innerHTML = `
       <div class="couple-card-header">
-        <h3 class="card-title">Tarabala &amp; Chandrabala</h3>
-        <span class="status-badge status-${report.overallStatus}">${V.statusLabel(report.overallStatus)}</span>
+        <h3 class="card-title">${esc(s.step2Title)}</h3>
+        <span class="status-badge status-${report.overallStatus}">${esc(localizedStatus(report.overallStatus))}</span>
       </div>
       <div class="table-scroll">
         <table class="data-table">
@@ -367,7 +441,7 @@
     if (!selected) return;
     const ayanObj = E.AyanamshaType[state.ayanamshaId];
     const coupleBadge = state.coupleReport
-      ? `<span class="status-badge status-${state.coupleReport.overallStatus}">${V.statusLabel(state.coupleReport.overallStatus)}</span>`
+      ? `<span class="status-badge status-${state.coupleReport.overallStatus}">${esc(localizedStatus(state.coupleReport.overallStatus))}</span>`
       : '';
 
     el('step3ContextBanner').innerHTML = `
@@ -400,7 +474,7 @@
     renderStep3Controls();
     const btn = el('scanMuhurthaBtn');
     btn.disabled = true;
-    btn.textContent = 'Scanning Minutes...';
+    btn.textContent = t().scanningMinutes;
 
     setTimeout(() => {
       const report = V.scanMuhurthaWindows(
@@ -414,7 +488,7 @@
       state.muhurthaReport = report;
       state.expandedWindowKey = report.windows.length > 0 ? report.windows[0].startMinuteOfDay : null;
       btn.disabled = false;
-      btn.textContent = 'Scan Placidus Windows';
+      btn.textContent = t().scanMuhurthaCta;
       renderMuhurthaResults();
     }, 15);
   }
@@ -461,7 +535,7 @@
       }
       container.innerHTML = `
         <div class="empty-state">
-          <h3>No &ge;${report.minDurationMinutes}-Min Windows Found</h3>
+          <h3>${esc(t().noWindowsTitle)} (&ge;${report.minDurationMinutes}m)</h3>
           <p>${esc(hint)}</p>
           <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
             ${report.startHour > 0 || report.endHour < 24 ? '<button type="button" class="secondary-btn" id="scanFullDayBtn">Scan 00:00&ndash;24:00</button>' : ''}
@@ -481,9 +555,10 @@
       return;
     }
 
+    const s = t();
     const rowsHtml = report.windows
       .map((w) => {
-        const isExpanded = state.expandedWindowKey === w.startMinuteOfDay;
+        const isExpanded = state.expandAllForPrint || state.expandedWindowKey === w.startMinuteOfDay;
         const scoreLabel = w.d60Chain.totalScore > 0 ? `+${w.d60Chain.totalScore}` : `${w.d60Chain.totalScore}`;
         const h7Text = w.house7Planets.length === 0 ? 'Empty' : w.house7Planets.map((p) => p.displayName).join(', ');
         const h8Text = w.house8Planets.length === 0 ? 'Empty' : w.house8Planets.map((p) => p.displayName).join(', ');
@@ -553,10 +628,10 @@
         <table class="data-table">
           <thead>
             <tr>
-              <th>WINDOW (${esc(state.location.tzLabel)})</th>
-              <th>LAGNA &middot; D9 &middot; D60</th>
-              <th>7TH CSL</th>
-              <th style="text-align:right;">D60</th>
+              <th>${esc(s.colWindow)} (${esc(state.location.tzLabel)})</th>
+              <th>${esc(s.colLagna)}</th>
+              <th>${esc(s.col7thCsl)}</th>
+              <th style="text-align:right;">${esc(s.colD60)}</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
@@ -573,6 +648,164 @@
     });
   }
 
+  // --- PDF / Print Export ---
+  function buildPrintReportHeader() {
+    const selected = state.selectedDateResult;
+    const report = state.muhurthaReport;
+    const couple = state.coupleReport;
+    if (!selected || !report) return;
+
+    const ayanObj = E.AyanamshaType[state.ayanamshaId];
+    const d = report.diagnostics;
+    const coupleHtml = couple
+      ? `<div><strong>Couple:</strong> Groom ${esc(couple.groom.janmaNakshatra.displayName)} (${esc(couple.groom.janmaRashi.sanskritName)}) &mdash; Tara ${couple.groom.tarabala.index} ${esc(couple.groom.tarabala.name)}, Chandra H${couple.groom.chandrabala.houseFromJanma} &middot; Bride ${esc(couple.bride.janmaNakshatra.displayName)} (${esc(couple.bride.janmaRashi.sanskritName)}) &mdash; Tara ${couple.bride.tarabala.index} ${esc(couple.bride.tarabala.name)}, Chandra H${couple.bride.chandrabala.houseFromJanma} (${esc(localizedStatus(couple.overallStatus))})</div>`
+      : '';
+
+    el('printReportHeader').innerHTML = `
+      <h2>${esc(t().appName)} &mdash; Vedic Muhurtha Report</h2>
+      <div class="print-report-meta">
+        <div><strong>Date:</strong> ${esc(selected.date.formatShort())} (${esc(selected.date.varaSanskrit())}) &middot; <strong>Tithi:</strong> ${esc(selected.tithi.fullLabel)} &middot; <strong>Nakshatra:</strong> ${esc(selected.nakshatra.displayName)} (P${selected.nakshatraPada}) &middot; <strong>Sunrise:</strong> ${esc(selected.sunriseLocalText)}</div>
+        <div><strong>Location:</strong> ${esc(state.location.name)} (${esc(E.formatCoordinates(state.location))}) &middot; <strong>Ayanamsha:</strong> ${esc(ayanObj.displayName)} &middot; <strong>Span:</strong> ${String(report.startHour).padStart(2, '0')}:00&ndash;${String(report.endHour).padStart(2, '0')}:00 ${esc(state.location.tzLabel)}</div>
+        ${coupleHtml}
+        <div><strong>Placidus Audit:</strong> ${d.totalMinutesScanned} min scanned &middot; Pushkara+D60: ${d.passedPushkaraAndD60}m &middot; 7th CSL 2/7/11: ${d.passedSeventhCsl}m &middot; D60 Chain&ge;0: ${d.passedD60Chain}m &middot; Clean H7/H8: ${d.passedCleanHouses78}m &middot; Passing windows (&ge;${report.minDurationMinutes}m): ${report.windows.length}</div>
+      </div>
+    `;
+  }
+
+  function exportMuhurthaPdf() {
+    if (!state.selectedDateResult || !state.muhurthaReport) return;
+    buildPrintReportHeader();
+    state.expandAllForPrint = true;
+    renderMuhurthaResults();
+
+    const restore = () => {
+      state.expandAllForPrint = false;
+      renderMuhurthaResults();
+    };
+
+    window.addEventListener('afterprint', restore, { once: true });
+    window.print();
+    setTimeout(() => {
+      if (state.expandAllForPrint) restore();
+    }, 1500);
+  }
+
+  // --- Live Worldwide Place Search (Open-Meteo Geocoding API) ---
+  function resolveTimezoneOffset(ianaTz, longitude) {
+    if (ianaTz && typeof Intl !== 'undefined' && Intl.DateTimeFormat) {
+      try {
+        const parts = new Intl.DateTimeFormat('en-US', {
+          timeZone: ianaTz,
+          timeZoneName: 'shortOffset'
+        }).formatToParts(new Date());
+        const tzPart = parts.find((p) => p.type === 'timeZoneName');
+        if (tzPart && tzPart.value) {
+          const match = tzPart.value.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/i);
+          if (match) {
+            const sign = match[1] === '-' ? -1 : 1;
+            const hrs = Number(match[2]);
+            const mins = Number(match[3] || 0);
+            const offset = sign * (hrs + mins / 60);
+            const abbr = ianaTz === 'Asia/Kolkata' ? 'IST' : tzPart.value.replace('GMT', 'UTC');
+            return { offset: Math.round(offset * 2) / 2, label: abbr };
+          }
+          if (/^GMT$/i.test(tzPart.value)) {
+            return { offset: 0, label: 'UTC' };
+          }
+        }
+      } catch (_) {
+        // fallback below
+      }
+    }
+    const approx = Math.max(-12, Math.min(14, Math.round((longitude / 15) * 2) / 2));
+    return { offset: approx, label: approx === 0 ? 'UTC' : `UTC${approx > 0 ? '+' : ''}${approx}` };
+  }
+
+  function handlePlaceSearchInput(rawQuery) {
+    const query = rawQuery.trim();
+    const statusEl = el('locSearchStatus');
+    const resultsEl = el('locSearchResults');
+
+    if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+    if (searchAbortController) {
+      searchAbortController.abort();
+      searchAbortController = null;
+    }
+
+    if (query.length < 2) {
+      statusEl.classList.add('hidden');
+      resultsEl.classList.add('hidden');
+      resultsEl.innerHTML = '';
+      return;
+    }
+
+    statusEl.textContent = t().searchingPlaces;
+    statusEl.classList.remove('hidden');
+    resultsEl.classList.add('hidden');
+
+    searchDebounceTimer = setTimeout(() => {
+      const controller = new AbortController();
+      searchAbortController = controller;
+      const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=8&language=en&format=json`;
+
+      fetch(url, { signal: controller.signal })
+        .then((res) => {
+          if (!res.ok) throw new Error('Geocoding failed');
+          return res.json();
+        })
+        .then((data) => {
+          const list = Array.isArray(data && data.results) ? data.results : [];
+          if (list.length === 0) {
+            statusEl.textContent = t().noPlacesFound;
+            resultsEl.classList.add('hidden');
+            resultsEl.innerHTML = '';
+            return;
+          }
+
+          statusEl.classList.add('hidden');
+          resultsEl.classList.remove('hidden');
+          resultsEl.innerHTML = list
+            .map((item, idx) => {
+              const placeTitle = [item.name, item.admin1, item.country].filter(Boolean).join(', ');
+              const tzInfo = resolveTimezoneOffset(item.timezone, Number(item.longitude));
+              const coords = `${Number(item.latitude).toFixed(4)}°, ${Number(item.longitude).toFixed(4)}° · ${tzInfo.label}`;
+              return `
+                <button type="button" class="search-result-item" data-search-idx="${idx}">
+                  <span class="search-result-title">${esc(placeTitle)}</span>
+                  <span class="search-result-meta">${esc(coords)}</span>
+                </button>
+              `;
+            })
+            .join('');
+
+          resultsEl.querySelectorAll('[data-search-idx]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const picked = list[Number(btn.dataset.searchIdx)];
+              if (!picked) return;
+              const tzInfo = resolveTimezoneOffset(picked.timezone, Number(picked.longitude));
+              const displayName = picked.admin1 ? `${picked.name}, ${picked.admin1}` : picked.name;
+              el('locNameInput').value = displayName;
+              el('locLatInput').value = Number(picked.latitude).toFixed(4);
+              el('locLonInput').value = Number(picked.longitude).toFixed(4);
+              el('locTzInput').value = tzInfo.offset;
+              el('locTzLabelInput').value = tzInfo.label;
+              el('locErrorText').classList.add('hidden');
+              resultsEl.classList.add('hidden');
+              statusEl.classList.add('hidden');
+              el('locSearchInput').value = '';
+              renderCityPresets();
+            });
+          });
+        })
+        .catch((err) => {
+          if (err && err.name === 'AbortError') return;
+          statusEl.textContent = t().placeSearchOffline;
+          statusEl.classList.remove('hidden');
+          resultsEl.classList.add('hidden');
+        });
+    }, 320);
+  }
+
   // --- Location Modal ---
   function openLocationModal() {
     el('locNameInput').value = state.location.name;
@@ -580,6 +813,10 @@
     el('locLonInput').value = state.location.longitude;
     el('locTzInput').value = state.location.tzOffsetHours;
     el('locTzLabelInput').value = state.location.tzLabel;
+    el('locSearchInput').value = '';
+    el('locSearchStatus').classList.add('hidden');
+    el('locSearchResults').classList.add('hidden');
+    el('locSearchResults').innerHTML = '';
     el('locErrorText').classList.add('hidden');
     renderCityPresets();
     el('locationModal').classList.remove('hidden');
@@ -639,6 +876,7 @@
 
   // --- Wire Events ---
   function bindEvents() {
+    el('langSelect').addEventListener('change', (e) => setLanguage(e.target.value));
     el('themeToggleBtn').addEventListener('click', toggleTheme);
     el('installBtn').addEventListener('click', handleInstallClick);
     if (isStandaloneMode()) el('installBtn').classList.add('hidden');
@@ -697,6 +935,7 @@
 
     // Location modal
     el('openLocationBtn').addEventListener('click', openLocationModal);
+    el('locSearchInput').addEventListener('input', (e) => handlePlaceSearchInput(e.target.value));
     el('closeLocationModalBtn').addEventListener('click', () => el('locationModal').classList.add('hidden'));
     el('cancelLocationBtn').addEventListener('click', () => el('locationModal').classList.add('hidden'));
     el('applyLocationBtn').addEventListener('click', applyLocation);
@@ -766,17 +1005,21 @@
 
     el('step3BackBtn').addEventListener('click', () => goToStep(2));
     el('scanMuhurthaBtn').addEventListener('click', runMuhurthaScan);
+    el('exportPdfBtn').addEventListener('click', exportMuhurthaPdf);
 
-    // Register Service Worker for offline PWA support
+    // Register Service Worker for offline PWA support & seamless auto-updates
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+          reg.update().catch(() => {});
+        }).catch(() => {});
       });
     }
   }
 
   // --- Init ---
   initTheme();
+  initLanguage();
   populateNakshatraSelects();
   renderStep1Controls();
   renderSteps();

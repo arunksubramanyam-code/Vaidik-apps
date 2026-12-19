@@ -27,6 +27,10 @@ import com.example.ephemeris.formatDegMin
 import com.example.ui.VivahaUiState
 import com.example.ui.components.MatchStatusBadge
 import com.example.ui.components.ScoreBadge
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import com.example.pdf.MuhurthaPdfExporter
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalStatusColors
 import com.example.ui.theme.TabularMono
 import java.util.Locale
@@ -43,6 +47,8 @@ fun Step3MuhurthaScreen(
     onBackToStep1: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
     val selected = state.selectedDateResult ?: return
     val report = state.muhurthaReport
 
@@ -106,17 +112,47 @@ fun Step3MuhurthaScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(R.string.step_3_title),
+                                text = strings.step3Title,
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Minute-by-minute Placidus + Pushkara D9 + KP + BPHS D60",
+                                text = strings.step3Subtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                        if (report != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    MuhurthaPdfExporter.exportAndShareReport(
+                                        context = context,
+                                        dateResult = selected,
+                                        coupleReport = state.coupleReport,
+                                        muhurthaReport = report
+                                    ).onFailure { err ->
+                                        Toast.makeText(
+                                            context,
+                                            "PDF export failed: ${err.localizedMessage ?: "unknown error"}",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 42.dp)
+                                    .testTag("export_pdf_button"),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.PictureAsPdf,
+                                    contentDescription = strings.exportPdf,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text("PDF", style = MaterialTheme.typography.labelLarge)
+                            }
                         }
                     }
 
@@ -199,7 +235,7 @@ fun Step3MuhurthaScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("Couple")
+                            Text(strings.coupleLabel)
                         }
                         Button(
                             onClick = onScanMuhurtha,
@@ -217,7 +253,7 @@ fun Step3MuhurthaScreen(
                                     color = MaterialTheme.colorScheme.onPrimary
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Text("Scanning Minutes...")
+                                Text(strings.scanningMinutes)
                             } else {
                                 Icon(
                                     imageVector = Icons.Outlined.Schedule,
@@ -226,7 +262,7 @@ fun Step3MuhurthaScreen(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = stringResource(R.string.scan_muhurtha_cta),
+                                    text = strings.scanMuhurthaCta,
                                     style = MaterialTheme.typography.titleMedium
                                 )
                             }
@@ -258,25 +294,25 @@ fun Step3MuhurthaScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "WINDOW (${state.location.tzLabel})",
+                            text = "${strings.colWindow} (${state.location.tzLabel})",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1.15f)
                         )
                         Text(
-                            text = "LAGNA · D9 · D60",
+                            text = strings.colLagna,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1.35f)
                         )
                         Text(
-                            text = "7TH CSL",
+                            text = strings.col7thCsl,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(0.95f)
                         )
                         Text(
-                            text = "D60",
+                            text = strings.colD60,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(0.55f)

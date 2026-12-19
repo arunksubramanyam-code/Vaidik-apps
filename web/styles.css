@@ -1012,3 +1012,178 @@ html, body {
   font-size: 12px;
   color: var(--ink-muted);
 }
+
+/* Language Selector */
+.lang-select {
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(233, 192, 107, 0.45);
+  background: rgba(255, 255, 255, 0.12);
+  color: #FFF4E6;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+
+.lang-select option {
+  background: #221C19;
+  color: #FFF4E6;
+}
+
+/* Live Place Search */
+.search-status {
+  font-size: 12px;
+  color: var(--ink-muted);
+  padding: 2px 2px 0;
+}
+
+.search-results-box {
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-low);
+  max-height: 196px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.search-result-item {
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-bottom: 1px solid var(--outline);
+  background: transparent;
+  color: var(--ink);
+  padding: 9px 12px;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.search-result-item:last-child {
+  border-bottom: none;
+}
+
+.search-result-item:hover {
+  background: var(--surface-high);
+}
+
+.search-result-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.search-result-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.full-width-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.print-report-header {
+  display: none;
+}
+
+/* Print / Save as PDF */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  html, body {
+    background: #FFFFFF !important;
+    color: #1A1A1A !important;
+    font-size: 11pt;
+  }
+
+  .hero-header,
+  .config-col,
+  .step-nav-bar,
+  .app-footer,
+  .modal-backdrop,
+  .no-print,
+  #step1View,
+  #step2View {
+    display: none !important;
+  }
+
+  #step3View {
+    display: flex !important;
+  }
+
+  .desktop-grid {
+    display: block !important;
+  }
+
+  .container {
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+
+  .context-banner {
+    background: #F7F1E7 !important;
+    color: #201A17 !important;
+    border: 1px solid #C8B5A0 !important;
+    margin-bottom: 10px;
+  }
+
+  .print-report-header {
+    display: block !important;
+    border: 1px solid #C8B5A0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    background: #FBF7F0 !important;
+    color: #201A17 !important;
+    page-break-inside: avoid;
+  }
+
+  .print-report-header h2 {
+    margin: 0 0 4px;
+    font-family: var(--font-display);
+    color: #8B2320;
+    font-size: 18pt;
+  }
+
+  .print-report-meta {
+    font-size: 10pt;
+    line-height: 1.45;
+    color: #3D312C;
+  }
+
+  .table-card {
+    box-shadow: none !important;
+    border: 1px solid #C8B5A0 !important;
+  }
+
+  .table-scroll {
+    overflow: visible !important;
+  }
+
+  .data-table thead th {
+    background: #ECE2D4 !important;
+    color: #201A17 !important;
+  }
+
+  .audit-row {
+    page-break-inside: avoid;
+  }
+
+  .audit-row td {
+    background: #FAF6F0 !important;
+  }
+}
+

@@ -8,6 +8,7 @@ import com.example.astrology.VivahaScannerService
 import com.example.ephemeris.AyanamshaType
 import com.example.ephemeris.CivilDate
 import com.example.ephemeris.GeoLocation
+import com.example.ui.i18n.AppLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +20,7 @@ import kotlinx.coroutines.withContext
 
 data class VivahaUiState(
     val currentStep: Int = 1, // 1, 2, or 3
+    val language: AppLanguage = AppLanguage.EN,
     // Step 1 config & results
     val startDate: CivilDate = CivilDate.today(5.5),
     val endDate: CivilDate = CivilDate.today(5.5).plusDays(60),
@@ -53,6 +55,10 @@ class VivahaViewModel : ViewModel() {
 
     init {
         scanDateRange()
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        _uiState.update { it.copy(language = language) }
     }
 
     fun goToStep(step: Int) {

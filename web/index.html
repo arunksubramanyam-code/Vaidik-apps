@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Vivaha Muhurtha — Vedic Wedding Muhurtha Finder</title>
+  <meta name="description" content="3-step Vedic Vivaha Muhurtha Finder combining Panchanga, Pushkara Navamsha, KP Astrology, and BPHS Shashtiamsha (D60) with high-precision Placidus house calculations." />
+
+  <!-- PWA & Theme -->
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#3E1211" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#171210" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png" />
+
+  <!-- Apple iOS / iPadOS / macOS Safari Web App -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Vivaha" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Hero Header & 3-Step Workflow Bar -->
+    <header class="hero-header">
+      <div class="hero-scrim"></div>
+      <div class="hero-inner container">
+        <div class="hero-top-row">
+          <div class="brand-group">
+            <img src="./icons/icon-192.png" alt="Vivaha Muhurtha Emblem" class="brand-emblem" />
+            <div>
+              <h1 class="brand-title">Vivaha Muhurtha</h1>
+              <p class="brand-subtitle">Vedic Panchanga &middot; Pushkara D9 &middot; KP &middot; BPHS D60</p>
+            </div>
+          </div>
+          <div class="header-actions">
+            <button type="button" id="themeToggleBtn" class="ghost-header-btn" aria-label="Toggle dark or light theme" title="Toggle theme">
+              <span id="themeIcon" aria-hidden="true">&#9790;</span>
+            </button>
+            <button type="button" id="installBtn" class="install-pill-btn" aria-label="Install app on device">
+              <span>Install App</span>
+            </button>
+          </div>
+        </div>
+
+        <nav class="stepper" aria-label="Muhurtha Finder Steps">
+          <button type="button" class="step-pill active" data-step="1" id="stepTab1">
+            <span class="step-check" aria-hidden="true"></span>
+            <span>1. Dates</span>
+          </button>
+          <button type="button" class="step-pill" data-step="2" id="stepTab2" disabled>
+            <span class="step-check" aria-hidden="true"></span>
+            <span>2. Couple</span>
+          </button>
+          <button type="button" class="step-pill" data-step="3" id="stepTab3" disabled>
+            <span class="step-check" aria-hidden="true"></span>
+            <span>3. Muhurtha</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Main Responsive Workspace -->
+    <main class="main-content container">
+      <!-- STEP 1: Date Range Scanner -->
+      <section id="step1View" class="step-view active" aria-labelledby="step1Heading">
+        <div class="desktop-grid">
+          <!-- Left Config Panel -->
+          <div class="config-col">
+            <div class="card">
+              <div class="card-header-row">
+                <div>
+                  <h2 id="step1Heading" class="card-title">Vivaha Date Scanner</h2>
+                  <p class="card-subtitle">Vedic Panchanga &amp; Combustion Filter</p>
+                </div>
+                <button type="button" id="toggleRulesBtn" class="icon-btn" aria-expanded="false" aria-controls="rulesInfoBox" title="Show classical rules">
+                  <span aria-hidden="true">&#9432;</span>
+                </button>
+              </div>
+
+              <div id="rulesInfoBox" class="info-callout hidden">
+                <strong>Step 1 Classical Vivaha Criteria</strong>
+                <ul>
+                  <li><strong>Vara:</strong> Mon, Wed, Thu, Fri (optional Sun)</li>
+                  <li><strong>Tithi:</strong> Shukla 2, 3, 5, 7, 10, 11, 12, 13 &middot; Krishna 2, 3, 5, 7, 10</li>
+                  <li><strong>Nakshatra:</strong> Rohini, Mrigashira, Magha, U. Phalguni, Hasta, Swati, Anuradha, Mula, U. Ashadha, U. Bhadrapada, Revati</li>
+                  <li><strong>Combustion Excluded:</strong> Guru &lt; 11&deg; or Shukra &lt; 10&deg; from Sun</li>
+                </ul>
+              </div>
+
+              <div class="form-row-2">
+                <label class="field-box">
+                  <span class="field-label">START DATE</span>
+                  <input type="date" id="startDateInput" class="date-input" />
+                </label>
+                <label class="field-box">
+                  <span class="field-label">END DATE</span>
+                  <input type="date" id="endDateInput" class="date-input" />
+                </label>
+              </div>
+
+              <div class="chip-row" role="group" aria-label="Quick date span">
+                <button type="button" class="chip" data-span="30">30d</button>
+                <button type="button" class="chip active" data-span="60">60d</button>
+                <button type="button" class="chip" data-span="90">90d</button>
+                <button type="button" class="chip" data-span="180">6m</button>
+              </div>
+
+              <button type="button" id="openLocationBtn" class="location-tile">
+                <div class="location-pin" aria-hidden="true">&#9906;</div>
+                <div class="location-meta">
+                  <strong id="locationNameText">Bengaluru</strong>
+                  <span id="locationCoordsText" class="mono-small">12.9716&deg;N, 77.5946&deg;E (UTC+5.5 IST)</span>
+                </div>
+                <span class="location-edit-label">Edit</span>
+              </button>
+
+              <div class="controls-split">
+                <div class="segmented" role="group" aria-label="Ayanamsha selection">
+                  <button type="button" class="seg-btn active" data-ayanamsha="LAHIRI" id="ayanLahiriBtn">Lahiri</button>
+                  <button type="button" class="seg-btn" data-ayanamsha="KP" id="ayanKpBtn">KP</button>
+                </div>
+
+                <label class="switch-tile">
+                  <span class="switch-text">+Sun</span>
+                  <input type="checkbox" id="includeSundayToggle" />
+                  <span class="switch-slider" aria-hidden="true"></span>
+                </label>
+              </div>
+
+              <button type="button" id="scanDatesBtn" class="primary-btn">
+                Scan Auspicious Dates
+              </button>
+            </div>
+          </div>
+
+          <!-- Right Results Panel -->
+          <div class="results-col">
+            <div id="dateSummaryStrip" class="summary-strip hidden"></div>
+            <div id="dateResultsContainer" class="table-card"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 2: Couple Compatibility -->
+      <section id="step2View" class="step-view" aria-labelledby="step2Heading">
+        <div id="step2TransitBanner" class="context-banner"></div>
+
+        <div class="couple-grid">
+          <div class="card">
+            <h2 id="step2Heading" class="card-title-sm">Groom (Vara) Birth Details</h2>
+            <label class="field-stack">
+              <span class="field-label">JANMA NAKSHATRA</span>
+              <select id="groomNakSelect" class="select-input"></select>
+            </label>
+            <div class="field-stack">
+              <span id="groomRashiHint" class="field-label">VALID JANMA RASHI</span>
+              <div id="groomRashiChips" class="rashi-chip-group"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title-sm">Bride (Vadhu) Birth Details</h2>
+            <label class="field-stack">
+              <span class="field-label">JANMA NAKSHATRA</span>
+              <select id="brideNakSelect" class="select-input"></select>
+            </label>
+            <div class="field-stack">
+              <span id="brideRashiHint" class="field-label">VALID JANMA RASHI</span>
+              <div id="brideRashiChips" class="rashi-chip-group"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="coupleReportCard" class="card no-pad"></div>
+
+        <div class="step-nav-bar">
+          <button type="button" id="step2BackBtn" class="secondary-btn">&larr; Back to Dates</button>
+          <button type="button" id="proceedStep3Btn" class="primary-btn flex-grow">Proceed to Minute Scanner &rarr;</button>
+        </div>
+      </section>
+
+      <!-- STEP 3: Exact Muhurtha Scanner -->
+      <section id="step3View" class="step-view" aria-labelledby="step3Heading">
+        <div id="step3ContextBanner" class="context-banner"></div>
+
+        <div class="desktop-grid">
+          <div class="config-col">
+            <div class="card">
+              <h2 id="step3Heading" class="card-title">Exact Muhurtha Scanner</h2>
+              <p class="card-subtitle">Minute-by-minute Placidus + Pushkara D9 + KP + BPHS D60</p>
+
+              <div class="form-row-2">
+                <div class="stepper-box">
+                  <span id="startHourLabel" class="field-label">FROM (IST)</span>
+                  <div class="stepper-controls">
+                    <button type="button" id="startHourDec" class="mini-icon-btn" aria-label="Decrease start hour">&minus;</button>
+                    <span id="startHourVal" class="mono-val">05:00</span>
+                    <button type="button" id="startHourInc" class="mini-icon-btn" aria-label="Increase start hour">+</button>
+                  </div>
+                </div>
+                <div class="stepper-box">
+                  <span id="endHourLabel" class="field-label">TO (IST)</span>
+                  <div class="stepper-controls">
+                    <button type="button" id="endHourDec" class="mini-icon-btn" aria-label="Decrease end hour">&minus;</button>
+                    <span id="endHourVal" class="mono-val">20:00</span>
+                    <button type="button" id="endHourInc" class="mini-icon-btn" aria-label="Increase end hour">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="chip-row-wrap">
+                <div class="chip-group">
+                  <button type="button" class="chip" data-hours="5-12">05&ndash;12</button>
+                  <button type="button" class="chip active" data-hours="5-20">05&ndash;20</button>
+                  <button type="button" class="chip" data-hours="0-24">00&ndash;24</button>
+                </div>
+                <div class="chip-group">
+                  <span class="mini-label">Min:</span>
+                  <button type="button" class="chip active" data-mindur="4">4m</button>
+                  <button type="button" class="chip" data-mindur="8">8m</button>
+                  <button type="button" class="chip" data-mindur="12">12m</button>
+                </div>
+              </div>
+
+              <div class="step-nav-bar compact">
+                <button type="button" id="step3BackBtn" class="secondary-btn">&larr; Couple</button>
+                <button type="button" id="scanMuhurthaBtn" class="primary-btn flex-grow">Scan Placidus Windows</button>
+              </div>
+            </div>
+
+            <div id="muhurthaDiagCard" class="summary-strip stack hidden"></div>
+          </div>
+
+          <div class="results-col">
+            <div id="muhurthaResultsContainer" class="table-card"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer container">
+      <p>100% client-side ephemeris &middot; Works offline as a PWA on iPhone, iPad, Mac, Windows &amp; Linux &middot; No data leaves your device</p>
+    </footer>
+  </div>
+
+  <!-- Location Configuration Modal -->
+  <div id="locationModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="locationModalTitle">
+    <div class="modal-card">
+      <div class="card-header-row">
+        <h3 id="locationModalTitle" class="card-title">Location &amp; Timezone</h3>
+        <button type="button" id="closeLocationModalBtn" class="icon-btn" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="field-stack">
+        <span class="field-label">QUICK CITY PRESETS</span>
+        <div id="cityPresetsRow" class="chip-scroll"></div>
+      </div>
+      <label class="field-stack">
+        <span class="field-label">PLACE NAME</span>
+        <input type="text" id="locNameInput" class="text-input" placeholder="e.g., Bengaluru" />
+      </label>
+      <div class="form-row-2">
+        <label class="field-stack">
+          <span class="field-label">LATITUDE (+N)</span>
+          <input type="number" step="0.0001" id="locLatInput" class="text-input" />
+        </label>
+        <label class="field-stack">
+          <span class="field-label">LONGITUDE (+E)</span>
+          <input type="number" step="0.0001" id="locLonInput" class="text-input" />
+        </label>
+      </div>
+      <div class="form-row-2">
+        <label class="field-stack">
+          <span class="field-label">UTC OFFSET (HRS)</span>
+          <input type="number" step="0.5" id="locTzInput" class="text-input" />
+        </label>
+        <label class="field-stack">
+          <span class="field-label">TZ CODE</span>
+          <input type="text" id="locTzLabelInput" class="text-input" placeholder="IST" />
+        </label>
+      </div>
+      <p id="locErrorText" class="error-text hidden"></p>
+      <div class="modal-actions">
+        <button type="button" id="cancelLocationBtn" class="secondary-btn">Cancel</button>
+        <button type="button" id="applyLocationBtn" class="primary-btn">Apply Location</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Install PWA Guidance Modal (iOS Safari / Desktop Safari) -->
+  <div id="installModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="installModalTitle">
+    <div class="modal-card">
+      <div class="card-header-row">
+        <h3 id="installModalTitle" class="card-title">Install Vivaha Muhurtha</h3>
+        <button type="button" id="closeInstallModalBtn" class="icon-btn" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="install-steps-body">
+        <div class="install-platform-block">
+          <strong>iPhone &amp; iPad (Safari)</strong>
+          <ol>
+            <li>Tap the <strong>Share</strong> button (square with upward arrow) at the bottom or top of Safari.</li>
+            <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+            <li>Tap <strong>Add</strong> &mdash; it launches full-screen offline like a native app.</li>
+          </ol>
+        </div>
+        <div class="install-platform-block">
+          <strong>Mac (Safari)</strong>
+          <ol>
+            <li>Open the <strong>File</strong> menu in Safari and click <strong>Add to Dock...</strong>.</li>
+          </ol>
+        </div>
+        <div class="install-platform-block">
+          <strong>Laptop / Desktop (Chrome or Edge)</strong>
+          <ol>
+            <li>Click the <strong>Install</strong> icon inside the right side of the browser address bar.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="installModalOkBtn" class="primary-btn">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./ephemeris.js"></script>
+  <script src="./vedic.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

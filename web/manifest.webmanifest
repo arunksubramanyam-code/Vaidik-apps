@@ -1,0 +1,32 @@
+{
+  "name": "Vivaha Muhurtha",
+  "short_name": "Vivaha",
+  "description": "3-step Vedic Vivaha Muhurtha Finder combining Panchanga, Pushkara Navamsha, KP Astrology, and BPHS Shashtiamsha (D60) with Placidus houses.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#3E1211",
+  "theme_color": "#3E1211",
+  "categories": ["lifestyle", "utilities"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -1,0 +1,333 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.astrology.MasaSystem
+import com.example.astrology.PatrikaLanguage
+import com.example.ephemeris.AyanamshaType
+import com.example.ephemeris.GeoLocation
+
+@Composable
+fun ArunodayaTopBar(
+    currentStep: Int,
+    hasSelectedDate: Boolean,
+    shortlistCount: Int,
+    location: GeoLocation,
+    ayanamsha: AyanamshaType,
+    masaSystem: MasaSystem,
+    patrikaLanguage: PatrikaLanguage,
+    onOpenLocationDialog: () -> Unit,
+    onToggleAyanamsha: () -> Unit,
+    onToggleMasaSystem: () -> Unit,
+    onLanguageSelected: (PatrikaLanguage) -> Unit,
+    onStepSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showLangMenu by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = Color(0xFF3E1211),
+        tonalElevation = 0.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.img_vedic_hero_banner_1797064170858),
+                contentDescription = stringResource(R.string.cd_hero_banner),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color(0xEB340E0D),
+                                Color(0xCC340E0D),
+                                Color(0x88220D0A)
+                            )
+                        )
+                    )
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Brand + Language row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Arunodaya Studio",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFFFFF6EA),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Complete Muhurtha Engine · Vedic · KP · D60",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFE9C788),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Box {
+                        Surface(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { showLangMenu = true }
+                                .testTag("language_selector_button"),
+                            color = Color(0x3BE9C06B),
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, Color(0x88E9C06B))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Language,
+                                    contentDescription = "Script & Language",
+                                    tint = Color(0xFFFFF4E6),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = patrikaLanguage.shortCode,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color(0xFFFFF4E6)
+                                )
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = showLangMenu,
+                            onDismissRequest = { showLangMenu = false }
+                        ) {
+                            PatrikaLanguage.entries.forEach { lang ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "${lang.nativeLabel} (${lang.label})",
+                                            fontWeight = if (lang == patrikaLanguage) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    trailingIcon = if (lang == patrikaLanguage) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    } else null,
+                                    onClick = {
+                                        onLanguageSelected(lang)
+                                        showLangMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Global Settings Bar: Location, Ayanamsha, Masa System
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TopSettingPill(
+                        label = location.name,
+                        icon = Icons.Outlined.LocationOn,
+                        onClick = onOpenLocationDialog,
+                        testTag = "global_location_pill"
+                    )
+                    TopSettingPill(
+                        label = "Ayan: ${if (ayanamsha == AyanamshaType.LAHIRI) "Lahiri" else "KP"}",
+                        onClick = onToggleAyanamsha,
+                        testTag = "global_ayanamsha_pill"
+                    )
+                    TopSettingPill(
+                        label = "Masa: ${masaSystem.shortLabel}",
+                        onClick = onToggleMasaSystem,
+                        testTag = "global_masa_pill"
+                    )
+                }
+
+                // 4-Step Workflow Stepper
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FourStepPill(
+                        label = "1. Profile",
+                        isActive = currentStep == 1,
+                        isCompleted = currentStep > 1,
+                        isEnabled = true,
+                        onClick = { onStepSelected(1) },
+                        modifier = Modifier.weight(1f).testTag("step_tab_1")
+                    )
+                    FourStepPill(
+                        label = "2. Dates",
+                        isActive = currentStep == 2,
+                        isCompleted = currentStep > 2,
+                        isEnabled = true,
+                        onClick = { onStepSelected(2) },
+                        modifier = Modifier.weight(1f).testTag("step_tab_2")
+                    )
+                    FourStepPill(
+                        label = "3. Lagna",
+                        isActive = currentStep == 3,
+                        isCompleted = currentStep > 3,
+                        isEnabled = hasSelectedDate,
+                        onClick = { onStepSelected(3) },
+                        modifier = Modifier.weight(1f).testTag("step_tab_3")
+                    )
+                    FourStepPill(
+                        label = if (shortlistCount > 0) "4. Patrika ($shortlistCount)" else "4. Patrika",
+                        isActive = currentStep == 4,
+                        isCompleted = false,
+                        isEnabled = true,
+                        onClick = { onStepSelected(4) },
+                        modifier = Modifier.weight(1.15f).testTag("step_tab_4")
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopSettingPill(
+    label: String,
+    onClick: () -> Unit,
+    testTag: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null
+) {
+    Surface(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        color = Color(0x33FFFFFF),
+        shape = RoundedCornerShape(999.dp),
+        border = BorderStroke(1.dp, Color(0x55E9C06B))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color(0xFFE9C788),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                color = Color(0xFFFFF4E6),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun FourStepPill(
+    label: String,
+    isActive: Boolean,
+    isCompleted: Boolean,
+    isEnabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bgColor = when {
+        isActive -> Color(0xFFE9C06B)
+        isCompleted -> Color(0x40E9C06B)
+        else -> Color(0x28FFFFFF)
+    }
+    val textColor = when {
+        isActive -> Color(0xFF2B1600)
+        isEnabled -> Color(0xFFFFF4E6)
+        else -> Color(0x75FFF4E6)
+    }
+    Surface(
+        modifier = modifier
+            .heightIn(min = 38.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = isEnabled, onClick = onClick),
+        color = bgColor,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, if (isActive) Color(0xFFFFDF9B) else Color(0x38E9C06B))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isCompleted) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = Color(0xFFE9C06B),
+                    modifier = Modifier.size(12.dp)
+                )
+                Spacer(Modifier.width(2.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}

@@ -126,30 +126,43 @@ object MuhurthaPdfExporter {
             )
             y += 66f
 
-            // Section 2: Couple Tarabala & Chandrabala
+            // Section 2: Couple Birth Details, Tarabala, Chandrabala & Ashtama Shuddhi
             if (coupleReport != null) {
-                canvas.drawText("2. Couple Tarabala & Chandrabala (${coupleReport.overallStatus.label})", MARGIN, y, sectionPaint)
+                canvas.drawText("2. Couple Compatibility & Ashtama Shuddhi (${coupleReport.overallStatus.label})", MARGIN, y, sectionPaint)
                 y += 8f
-                canvas.drawRoundRect(MARGIN, y, MARGIN + CONTENT_WIDTH, y + 54f, 6f, 6f, cardBgPaint)
-                canvas.drawRoundRect(MARGIN, y, MARGIN + CONTENT_WIDTH, y + 54f, 6f, 6f, borderPaint)
-                listOf(coupleReport.groom to 20f, coupleReport.bride to 40f).forEach { (p, offset) ->
+                val cardHeight = 96f
+                canvas.drawRoundRect(MARGIN, y, MARGIN + CONTENT_WIDTH, y + cardHeight, 6f, 6f, cardBgPaint)
+                canvas.drawRoundRect(MARGIN, y, MARGIN + CONTENT_WIDTH, y + cardHeight, 6f, 6f, borderPaint)
+                listOf(coupleReport.groom to 18f, coupleReport.bride to 60f).forEach { (p, offset) ->
                     val statusPaint = if (p.tarabala.status == VivahaScannerService.MatchStatus.INAUSPICIOUS ||
-                        p.chandrabala.status == VivahaScannerService.MatchStatus.INAUSPICIOUS
+                        p.chandrabala.status == VivahaScannerService.MatchStatus.INAUSPICIOUS ||
+                        p.ashtamaShuddhi.status == VivahaScannerService.MatchStatus.INAUSPICIOUS
                     ) redPaint else greenPaint
+
+                    val birthLine = p.birthDetails?.let { bd ->
+                        if (bd.birthDate != null) {
+                            val lagnaStr = p.natalChart?.let { " | Lagna: ${it.janmaLagnaRashi.sanskritName} ${formatDegMin(it.janmaLagnaDeg % 30.0)}" }.orEmpty()
+                            "Born: ${bd.birthDate.formatIso()} ${bd.formattedBirthTime()}, ${bd.birthPlace.name}$lagnaStr"
+                        } else {
+                            "Manual Nakshatra/Rashi (add birth date, time & place for Lagna Ashtama)"
+                        }
+                    } ?: "Manual Nakshatra/Rashi"
+
                     canvas.drawText(
-                        "${p.role}: ${p.janmaNakshatra.displayName} (${p.janmaRashi.sanskritName})",
+                        "${p.displayLabel} (${p.role}): ${p.janmaNakshatra.displayName} / ${p.janmaRashi.sanskritName}",
                         MARGIN + 12f, y + offset, bodyBoldPaint
                     )
                     canvas.drawText(
-                        "Tarabala #${p.tarabala.index} ${p.tarabala.name} (${p.tarabala.status.label})",
-                        MARGIN + 185f, y + offset, statusPaint
+                        "Tara #${p.tarabala.index} ${p.tarabala.name}  |  Chandra H${p.chandrabala.houseFromJanma}  |  Ashtama: ${p.ashtamaShuddhi.status.label}",
+                        MARGIN + 225f, y + offset, statusPaint
                     )
+                    canvas.drawText(birthLine, MARGIN + 12f, y + offset + 13f, mutedPaint)
                     canvas.drawText(
-                        "Chandrabala H${p.chandrabala.houseFromJanma} (${p.chandrabala.status.label})",
-                        MARGIN + 360f, y + offset, statusPaint
+                        "Ashtama Shuddhi: ${p.ashtamaShuddhi.summaryText}",
+                        MARGIN + 12f, y + offset + 25f, mutedPaint
                     )
                 }
-                y += 72f
+                y += cardHeight + 16f
             }
 
             // Section 3: Placidus Audit Diagnostics

@@ -1,6 +1,6 @@
 {
-  "name": "Vivaha Muhurtha",
-  "description": "3-step Vedic Vivaha Muhurtha Finder combining Panchanga, Pushkara Navamsha, KP Astrology, and BPHS Shashtiamsha (D60) with high-precision Placidus house calculations.",
+  "name": "Arunodaya Studio",
+  "description": "Arunodaya Studio — Complete Muhurtha Engine with 9 Vedic Muhurtha profiles, Yajamana evaluation, Vimshottari Dasha, Panchaka Rahita, KP Astrology, BPHS D60, and Swastishree Unicode PDF Patrika.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

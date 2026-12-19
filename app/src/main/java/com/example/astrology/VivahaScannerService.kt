@@ -67,16 +67,61 @@ object VivahaScannerService {
         val status: MatchStatus
     )
 
+    data class PartnerBirthDetails(
+        val name: String = "",
+        val birthDate: CivilDate? = null,
+        val birthHour: Int = 6,
+        val birthMinute: Int = 0,
+        val birthPlace: GeoLocation = GeoLocation.BENGALURU
+    ) {
+        val hasBirthChartInput: Boolean get() = birthDate != null
+
+        fun formattedBirthTime(): String =
+            "${birthHour.toString().padStart(2, '0')}:${birthMinute.toString().padStart(2, '0')}"
+    }
+
+    data class NatalChartSummary(
+        val janmaLagnaDeg: Double,
+        val janmaLagnaRashi: Rashi,
+        val janmaNakshatra: Nakshatra,
+        val janmaNakshatraPada: Int,
+        val janmaRashi: Rashi,
+        val moonLongitude: Double
+    )
+
+    data class AshtamaShuddhiReport(
+        val janmaLagnaRashi: Rashi?,
+        val eighthFromLagnaRashi: Rashi?,
+        val maleficsInEighthFromLagna: List<Planet>,
+        val allPlanetsInEighthFromLagna: List<Planet>,
+        val eighthFromRashi: Rashi,
+        val maleficsInEighthFromRashi: List<Planet>,
+        val allPlanetsInEighthFromRashi: List<Planet>,
+        val moonInEighthFromRashi: Boolean,
+        val status: MatchStatus,
+        val summaryText: String
+    ) {
+        val isClean: Boolean get() = status == MatchStatus.AUSPICIOUS
+    }
+
     data class PartnerCompatibility(
         val role: String,
+        val name: String,
+        val birthDetails: PartnerBirthDetails?,
+        val natalChart: NatalChartSummary?,
         val janmaNakshatra: Nakshatra,
         val janmaRashi: Rashi,
         val tarabala: TarabalaResult,
-        val chandrabala: ChandrabalaResult
+        val chandrabala: ChandrabalaResult,
+        val ashtamaShuddhi: AshtamaShuddhiReport
     ) {
+        val displayLabel: String
+            get() = if (name.isNotBlank()) name else role
+
         val isRecommended: Boolean
             get() = tarabala.status != MatchStatus.INAUSPICIOUS &&
-                chandrabala.status != MatchStatus.INAUSPICIOUS
+                chandrabala.status != MatchStatus.INAUSPICIOUS &&
+                ashtamaShuddhi.status != MatchStatus.INAUSPICIOUS
     }
 
     data class CoupleCompatibilityReport(
@@ -87,16 +132,20 @@ object VivahaScannerService {
         val bride: PartnerCompatibility
     ) {
         val overallStatus: MatchStatus
-            get() = when {
-                groom.tarabala.status == MatchStatus.INAUSPICIOUS ||
-                    bride.tarabala.status == MatchStatus.INAUSPICIOUS ||
-                    groom.chandrabala.status == MatchStatus.INAUSPICIOUS ||
-                    bride.chandrabala.status == MatchStatus.INAUSPICIOUS -> MatchStatus.INAUSPICIOUS
-                groom.tarabala.status == MatchStatus.AUSPICIOUS &&
-                    bride.tarabala.status == MatchStatus.AUSPICIOUS &&
-                    groom.chandrabala.status == MatchStatus.AUSPICIOUS &&
-                    bride.chandrabala.status == MatchStatus.AUSPICIOUS -> MatchStatus.AUSPICIOUS
-                else -> MatchStatus.MODERATE
+            get() {
+                val allStatuses = listOf(
+                    groom.tarabala.status,
+                    bride.tarabala.status,
+                    groom.chandrabala.status,
+                    bride.chandrabala.status,
+                    groom.ashtamaShuddhi.status,
+                    bride.ashtamaShuddhi.status
+                )
+                return when {
+                    MatchStatus.INAUSPICIOUS in allStatuses -> MatchStatus.INAUSPICIOUS
+                    allStatuses.all { it == MatchStatus.AUSPICIOUS } -> MatchStatus.AUSPICIOUS
+                    else -> MatchStatus.MODERATE
+                }
             }
     }
 
@@ -254,30 +303,187 @@ object VivahaScannerService {
     }
 
     /**
-     * Step 2: Calculate Tarabala (1-9) and Chandrabala (1-12) for Groom & Bride on the selected date.
+     * Compute natal Janma Lagna, Janma Rashi, and Janma Nakshatra from birth date, time, and place.
+     */
+    fun computeNatalChart(
+        birthDetails: PartnerBirthDetails,
+        ayanamsha: AyanamshaType
+    ): NatalChartSummary? {
+        val birthDate = birthDetails.birthDate ?: return null
+        val localHours = birthDetails.birthHour.coerceIn(0, 23) +
+            birthDetails.birthMinute.coerceIn(0, 59) / 60.0
+        val jdUt = CivilDate.julianDay(
+            birthDate.year,
+            birthDate.month,
+            birthDate.day,
+            localHours - birthDetails.birthPlace.tzOffsetHours
+        )
+        val snapshot = EphemerisEngine.computePlanetarySnapshot(jdUt, ayanamsha)
+        val chart = EphemerisEngine.computePlacidusChart(
+            snapshot = snapshot,
+            latitudeDeg = birthDetails.birthPlace.latitude,
+            longitudeDeg = birthDetails.birthPlace.longitude
+        )
+        val moonLon = snapshot.siderealLongitudes.getValue(Planet.MOON)
+        val lagnaLon = chart.ascendantSidereal
+        return NatalChartSummary(
+            janmaLagnaDeg = lagnaLon,
+            janmaLagnaRashi = Rashi.fromLongitude(lagnaLon),
+            janmaNakshatra = Nakshatra.fromLongitude(moonLon),
+            janmaNakshatraPada = Nakshatra.padaFromLongitude(moonLon),
+            janmaRashi = Rashi.fromLongitude(moonLon),
+            moonLongitude = moonLon
+        )
+    }
+
+    /**
+     * Evaluate Ashtama Shuddhi (8th house purity) from Janma Lagna (when birth details are known)
+     * and Janma Rashi using transiting planets on the selected wedding date.
+     */
+    fun evaluateAshtamaShuddhi(
+        date: CivilDate,
+        location: GeoLocation,
+        ayanamsha: AyanamshaType,
+        janmaRashi: Rashi,
+        natalChart: NatalChartSummary?
+    ): AshtamaShuddhiReport {
+        val sunriseLocal = EphemerisEngine.computeSunriseLocalHours(date, location)
+        val jdSunriseUt = CivilDate.julianDay(
+            date.year, date.month, date.day, sunriseLocal - location.tzOffsetHours
+        )
+        val snapshot = EphemerisEngine.computePlanetarySnapshot(jdSunriseUt, ayanamsha)
+
+        fun eighthRashiFrom(rashi: Rashi): Rashi {
+            val idx0 = (rashi.number - 1 + 7) % 12
+            return Rashi.entries[idx0]
+        }
+
+        val transitRashiMap = snapshot.siderealLongitudes.mapValues { (_, lon) ->
+            Rashi.fromLongitude(lon)
+        }
+
+        val eighthFromRashi = eighthRashiFrom(janmaRashi)
+        val planetsInEighthFromRashi = transitRashiMap.filterValues { it == eighthFromRashi }.keys.toList()
+        val maleficsInEighthFromRashi = planetsInEighthFromRashi.filter { it.isNaturalMalefic }
+        val moonInEighth = transitRashiMap[Planet.MOON] == eighthFromRashi
+
+        val lagnaRashi = natalChart?.janmaLagnaRashi
+        val eighthFromLagna = lagnaRashi?.let { eighthRashiFrom(it) }
+        val planetsInEighthFromLagna = if (eighthFromLagna != null) {
+            transitRashiMap.filterValues { it == eighthFromLagna }.keys.toList()
+        } else {
+            emptyList()
+        }
+        val maleficsInEighthFromLagna = planetsInEighthFromLagna.filter { it.isNaturalMalefic }
+
+        val severeLagnaMalefics = maleficsInEighthFromLagna.filter {
+            it == Planet.SATURN || it == Planet.MARS || it == Planet.RAHU
+        }
+
+        val status = when {
+            moonInEighth -> MatchStatus.INAUSPICIOUS
+            severeLagnaMalefics.isNotEmpty() || maleficsInEighthFromLagna.size >= 2 -> MatchStatus.INAUSPICIOUS
+            maleficsInEighthFromLagna.isNotEmpty() || maleficsInEighthFromRashi.isNotEmpty() -> MatchStatus.MODERATE
+            else -> MatchStatus.AUSPICIOUS
+        }
+
+        val summaryText = buildString {
+            when {
+                moonInEighth ->
+                    append("Chandrashtama (Moon in 8th from ${janmaRashi.sanskritName}). ")
+                maleficsInEighthFromLagna.isNotEmpty() ->
+                    append("8th from Janma Lagna (${eighthFromLagna?.sanskritName}) has ${maleficsInEighthFromLagna.joinToString { it.displayName }}. ")
+                maleficsInEighthFromRashi.isNotEmpty() ->
+                    append("8th from Janma Rashi (${eighthFromRashi.sanskritName}) has ${maleficsInEighthFromRashi.joinToString { it.displayName }}. ")
+                lagnaRashi != null ->
+                    append("8th from both Lagna (${eighthFromLagna?.sanskritName}) and Rashi (${eighthFromRashi.sanskritName}) are free of natural malefics.")
+                else ->
+                    append("8th from Rashi (${eighthFromRashi.sanskritName}) is free of natural malefics. Add birth date/time/place for Lagna Ashtama check.")
+            }
+        }.trim()
+
+        return AshtamaShuddhiReport(
+            janmaLagnaRashi = lagnaRashi,
+            eighthFromLagnaRashi = eighthFromLagna,
+            maleficsInEighthFromLagna = maleficsInEighthFromLagna,
+            allPlanetsInEighthFromLagna = planetsInEighthFromLagna,
+            eighthFromRashi = eighthFromRashi,
+            maleficsInEighthFromRashi = maleficsInEighthFromRashi,
+            allPlanetsInEighthFromRashi = planetsInEighthFromRashi,
+            moonInEighthFromRashi = moonInEighth,
+            status = status,
+            summaryText = summaryText
+        )
+    }
+
+    /**
+     * Check whether a Step 3 Muhurtha window's Lagna falls in the 8th house from either partner's
+     * Janma Lagna or Janma Rashi (Ashtama Lagna check).
+     */
+    fun checkWindowAshtamaLagnaConflicts(
+        muhurthaLagnaRashi: Rashi,
+        coupleReport: CoupleCompatibilityReport?
+    ): List<String> {
+        if (coupleReport == null) return emptyList()
+        val warnings = mutableListOf<String>()
+        listOf(coupleReport.groom, coupleReport.bride).forEach { partner ->
+            val label = partner.displayLabel
+            val lagnaEighth = partner.ashtamaShuddhi.eighthFromLagnaRashi
+            if (lagnaEighth != null && muhurthaLagnaRashi == lagnaEighth) {
+                warnings += "$label's 8th from Janma Lagna (${lagnaEighth.sanskritName})"
+            }
+            if (muhurthaLagnaRashi == partner.ashtamaShuddhi.eighthFromRashi) {
+                warnings += "$label's 8th from Janma Rashi (${partner.ashtamaShuddhi.eighthFromRashi.sanskritName})"
+            }
+        }
+        return warnings
+    }
+
+    /**
+     * Step 2: Calculate Tarabala (1-9), Chandrabala (1-12), and Ashtama Shuddhi for Groom & Bride.
      */
     fun evaluateCoupleCompatibility(
         date: CivilDate,
+        location: GeoLocation = GeoLocation.BENGALURU,
+        ayanamsha: AyanamshaType = AyanamshaType.LAHIRI,
         transitNakshatra: Nakshatra,
         transitRashi: Rashi,
         groomNakshatra: Nakshatra,
         groomRashi: Rashi,
         brideNakshatra: Nakshatra,
-        brideRashi: Rashi
+        brideRashi: Rashi,
+        groomBirthDetails: PartnerBirthDetails? = null,
+        brideBirthDetails: PartnerBirthDetails? = null
     ): CoupleCompatibilityReport {
+        val groomNatal = groomBirthDetails?.let { computeNatalChart(it, ayanamsha) }
+        val brideNatal = brideBirthDetails?.let { computeNatalChart(it, ayanamsha) }
+
+        val effGroomNak = groomNatal?.janmaNakshatra ?: groomNakshatra
+        val effGroomRashi = groomNatal?.janmaRashi ?: groomRashi
+        val effBrideNak = brideNatal?.janmaNakshatra ?: brideNakshatra
+        val effBrideRashi = brideNatal?.janmaRashi ?: brideRashi
+
         val groom = PartnerCompatibility(
             role = "Groom",
-            janmaNakshatra = groomNakshatra,
-            janmaRashi = groomRashi,
-            tarabala = computeTarabala(groomNakshatra, transitNakshatra),
-            chandrabala = computeChandrabala(groomRashi, transitRashi)
+            name = groomBirthDetails?.name?.trim().orEmpty(),
+            birthDetails = groomBirthDetails,
+            natalChart = groomNatal,
+            janmaNakshatra = effGroomNak,
+            janmaRashi = effGroomRashi,
+            tarabala = computeTarabala(effGroomNak, transitNakshatra),
+            chandrabala = computeChandrabala(effGroomRashi, transitRashi),
+            ashtamaShuddhi = evaluateAshtamaShuddhi(date, location, ayanamsha, effGroomRashi, groomNatal)
         )
         val bride = PartnerCompatibility(
             role = "Bride",
-            janmaNakshatra = brideNakshatra,
-            janmaRashi = brideRashi,
-            tarabala = computeTarabala(brideNakshatra, transitNakshatra),
-            chandrabala = computeChandrabala(brideRashi, transitRashi)
+            name = brideBirthDetails?.name?.trim().orEmpty(),
+            birthDetails = brideBirthDetails,
+            natalChart = brideNatal,
+            janmaNakshatra = effBrideNak,
+            janmaRashi = effBrideRashi,
+            tarabala = computeTarabala(effBrideNak, transitNakshatra),
+            chandrabala = computeChandrabala(effBrideRashi, transitRashi),
+            ashtamaShuddhi = evaluateAshtamaShuddhi(date, location, ayanamsha, effBrideRashi, brideNatal)
         )
         return CoupleCompatibilityReport(
             date = date,

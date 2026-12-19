@@ -15,25 +15,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.ui.VivahaViewModel
-import com.example.ui.components.VivahaHeroHeader
-import com.example.ui.i18n.AppLanguage
-import com.example.ui.i18n.AppLocalization
-import com.example.ui.i18n.LocalAppStrings
-import com.example.ui.screens.Step1DateScannerScreen
-import com.example.ui.screens.Step2CoupleScreen
-import com.example.ui.screens.Step3MuhurthaScreen
+import com.example.astrology.MasaSystem
+import com.example.astrology.PatrikaLanguage
+import com.example.ui.ArunodayaViewModel
+import com.example.ui.components.ArunodayaTopBar
+import com.example.ui.components.LocationConfigDialog
+import com.example.ui.screens.Step1ProfileScreen
+import com.example.ui.screens.Step2SuiteDatesScreen
+import com.example.ui.screens.Step3SuiteLagnaScreen
+import com.example.ui.screens.Step4PatrikaScreen
 import com.example.ui.theme.VivahaMuhurthaTheme
 
 class MainActivity : ComponentActivity() {
@@ -44,101 +41,135 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             VivahaMuhurthaTheme {
-                VivahaMuhurthaApp()
+                ArunodayaStudioApp()
             }
         }
     }
 }
 
 @Composable
-fun VivahaMuhurthaApp(
-    viewModel: VivahaViewModel = viewModel()
+fun ArunodayaStudioApp(
+    viewModel: ArunodayaViewModel = viewModel()
 ) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("vivaha_prefs", Context.MODE_PRIVATE) }
+    val prefs = remember { context.getSharedPreferences("arunodaya_prefs", Context.MODE_PRIVATE) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showLocationDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val savedCode = prefs.getString("app_language", null)
-        if (savedCode != null) {
-            viewModel.setLanguage(AppLanguage.fromCode(savedCode))
+        prefs.getString("patrika_language", null)?.let { code ->
+            viewModel.setPatrikaLanguage(PatrikaLanguage.fromCode(code))
+        }
+        prefs.getString("masa_system", null)?.let { ms ->
+            runCatching { MasaSystem.valueOf(ms) }.getOrNull()?.let { viewModel.updateMasaSystem(it) }
         }
     }
-
-    val strings = remember(state.language) { AppLocalization.stringsFor(state.language) }
 
     BackHandler(enabled = state.currentStep > 1) {
         viewModel.goBackStep()
     }
 
-    CompositionLocalProvider(LocalAppStrings provides strings) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets.navigationBars,
-            topBar = {
-                VivahaHeroHeader(
-                    currentStep = state.currentStep,
-                    hasSelectedDate = state.selectedDateResult != null,
-                    currentLanguage = state.language,
-                    onLanguageSelected = { lang ->
-                        prefs.edit().putString("app_language", lang.code).apply()
-                        viewModel.setLanguage(lang)
-                    },
-                    onStepSelected = viewModel::goToStep
-                )
-            }
-        ) { innerPadding ->
-            Box(
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.navigationBars,
+        topBar = {
+            ArunodayaTopBar(
+                currentStep = state.currentStep,
+                hasSelectedDate = state.selectedDateResult != null,
+                shortlistCount = state.shortlist.size,
+                location = state.location,
+                ayanamsha = state.ayanamsha,
+                masaSystem = state.masaSystem,
+                patrikaLanguage = state.patrikaLanguage,
+                onOpenLocationDialog = { showLocationDialog = true },
+                onToggleAyanamsha = viewModel::toggleAyanamsha,
+                onToggleMasaSystem = {
+                    val next = if (state.masaSystem == MasaSystem.AMANTA) MasaSystem.PURNIMANTA else MasaSystem.AMANTA
+                    prefs.edit().putString("masa_system", next.name).apply()
+                    viewModel.updateMasaSystem(next)
+                },
+                onLanguageSelected = { lang ->
+                    prefs.edit().putString("patrika_language", lang.code).apply()
+                    viewModel.setPatrikaLanguage(lang)
+                },
+                onStepSelected = viewModel::goToStep
+            )
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            AnimatedContent(
+                targetState = state.currentStep,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "arunodaya_step_transition",
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .background(MaterialTheme.colorScheme.background),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                AnimatedContent(
-                    targetState = state.currentStep,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "step_transition",
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .widthIn(max = 720.dp)
-                        .fillMaxWidth()
-                ) { step ->
-                    when (step) {
-                        1 -> Step1DateScannerScreen(
-                            state = state,
-                            onStartDateChange = viewModel::updateStartDate,
-                            onEndDateChange = viewModel::updateEndDate,
-                            onQuickSpan = viewModel::applyQuickDateSpan,
-                            onLocationChange = viewModel::updateLocation,
-                            onAyanamshaChange = viewModel::updateAyanamsha,
-                            onIncludeSundayChange = viewModel::toggleIncludeSunday,
-                            onScanDates = viewModel::scanDateRange,
-                            onSelectDate = viewModel::selectDateForStep2
-                        )
-                        2 -> Step2CoupleScreen(
-                            state = state,
-                            onGroomNakshatraChange = viewModel::updateGroomNakshatra,
-                            onGroomRashiChange = viewModel::updateGroomRashi,
-                            onBrideNakshatraChange = viewModel::updateBrideNakshatra,
-                            onBrideRashiChange = viewModel::updateBrideRashi,
-                            onBackToStep1 = { viewModel.goToStep(1) },
-                            onProceedToStep3 = viewModel::proceedToStep3
-                        )
-                        else -> Step3MuhurthaScreen(
-                            state = state,
-                            onHourRangeChange = viewModel::updateScanHours,
-                            onApplyHourPreset = viewModel::applyHourPreset,
-                            onMinDurationChange = viewModel::updateMinDuration,
-                            onScanMuhurtha = viewModel::scanMuhurthaWindows,
-                            onToggleWindowExpanded = viewModel::toggleWindowExpanded,
-                            onBackToStep2 = { viewModel.goToStep(2) },
-                            onBackToStep1 = { viewModel.goToStep(1) }
-                        )
-                    }
+                    .fillMaxHeight()
+                    .widthIn(max = 760.dp)
+                    .fillMaxWidth()
+            ) { step ->
+                when (step) {
+                    1 -> Step1ProfileScreen(
+                        state = state,
+                        onSelectProfile = viewModel::selectProfile,
+                        onUpdateParticipant = viewModel::updateParticipant,
+                        onUpdateNakshatra = viewModel::updateParticipantNakshatra,
+                        onUpdateRashi = viewModel::updateParticipantRashi,
+                        onProceedToStep2 = viewModel::proceedToStep2
+                    )
+                    2 -> Step2SuiteDatesScreen(
+                        state = state,
+                        onStartDateChange = viewModel::updateStartDate,
+                        onEndDateChange = viewModel::updateEndDate,
+                        onQuickSpan = viewModel::applyQuickDateSpan,
+                        onToggleSunday = viewModel::toggleIncludeSunday,
+                        onToggleExcludeBadChandra = viewModel::toggleExcludeBadChandrabala,
+                        onSortChange = viewModel::updateSortOption,
+                        onScanDates = viewModel::scanDates,
+                        onSelectDate = viewModel::selectDateForStep3,
+                        onBackToStep1 = { viewModel.goToStep(1) }
+                    )
+                    3 -> Step3SuiteLagnaScreen(
+                        state = state,
+                        onHourRangeChange = viewModel::updateScanHours,
+                        onApplyHourPreset = viewModel::applyHourPreset,
+                        onMinDurationChange = viewModel::updateMinDuration,
+                        onToggleStrictPanchaka = viewModel::setStrictPanchakaRahita,
+                        onScanLagna = viewModel::scanLagnaWindows,
+                        onToggleExpanded = viewModel::toggleWindowExpanded,
+                        onToggleShortlist = viewModel::toggleShortlist,
+                        onBackToStep2 = { viewModel.goToStep(2) },
+                        onProceedToPatrika = { viewModel.goToStep(4) }
+                    )
+                    else -> Step4PatrikaScreen(
+                        state = state,
+                        onLanguageSelected = { lang ->
+                            prefs.edit().putString("patrika_language", lang.code).apply()
+                            viewModel.setPatrikaLanguage(lang)
+                        },
+                        onMetadataChange = viewModel::updatePatrikaMetadata,
+                        onMoveItem = viewModel::moveShortlistItem,
+                        onRemoveItem = viewModel::removeShortlistItem,
+                        onGoToDates = { viewModel.goToStep(2) }
+                    )
                 }
             }
         }
+    }
+
+    if (showLocationDialog) {
+        LocationConfigDialog(
+            current = state.location,
+            onDismiss = { showLocationDialog = false },
+            onApply = { loc ->
+                viewModel.updateLocation(loc)
+                showLocationDialog = false
+            }
+        )
     }
 }

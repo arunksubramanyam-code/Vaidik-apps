@@ -1,12 +1,13 @@
 <resources>
-    <string name="app_name">Vivaha Muhurtha</string>
-    <string name="app_subtitle">Vedic Panchanga · Pushkara D9 · KP · BPHS D60</string>
-    <string name="step_1_label">1. Dates</string>
-    <string name="step_2_label">2. Couple</string>
-    <string name="step_3_label">3. Muhurtha</string>
-    <string name="step_1_title">Vivaha Date Scanner</string>
-    <string name="step_2_title">Couple Tarabala &amp; Chandrabala</string>
-    <string name="step_3_title">Exact Muhurtha Scanner</string>
+    <string name="app_name">Arunodaya Studio</string>
+    <string name="app_subtitle">Complete Muhurtha Engine · Vedic · KP · D60</string>
+    <string name="step_1_label">1. Profile</string>
+    <string name="step_2_label">2. Dates</string>
+    <string name="step_3_label">3. Lagna</string>
+    <string name="step_4_label">4. Patrika</string>
+    <string name="step_1_title">Muhurtha Profile &amp; Yajamana</string>
+    <string name="step_2_title">Personalized Date Scanner</string>
+    <string name="step_3_title">Exact Muhurtha &amp; Panchaka</string>
     <string name="scan_dates_cta">Scan Auspicious Dates</string>
     <string name="scan_muhurtha_cta">Scan Placidus Windows</string>
     <string name="proceed_step_3_cta">Proceed to Minute Scanner</string>

@@ -31,6 +31,8 @@ data class VivahaUiState(
     val dateScanSummary: VivahaScannerService.DateScanSummary? = null,
     // Step 2 selection & couple compatibility
     val selectedDateResult: VivahaScannerService.AuspiciousDateResult? = null,
+    val groomBirthDetails: VivahaScannerService.PartnerBirthDetails = VivahaScannerService.PartnerBirthDetails(),
+    val brideBirthDetails: VivahaScannerService.PartnerBirthDetails = VivahaScannerService.PartnerBirthDetails(),
     val groomNakshatra: Nakshatra = Nakshatra.ROHINI,
     val groomRashi: Rashi = Rashi.VRISHABHA,
     val brideNakshatra: Nakshatra = Nakshatra.HASTA,
@@ -143,16 +145,24 @@ class VivahaViewModel : ViewModel() {
         val state = _uiState.value
         val report = VivahaScannerService.evaluateCoupleCompatibility(
             date = result.date,
+            location = state.location,
+            ayanamsha = state.ayanamsha,
             transitNakshatra = result.nakshatra,
             transitRashi = result.moonRashi,
             groomNakshatra = state.groomNakshatra,
             groomRashi = state.groomRashi,
             brideNakshatra = state.brideNakshatra,
-            brideRashi = state.brideRashi
+            brideRashi = state.brideRashi,
+            groomBirthDetails = state.groomBirthDetails,
+            brideBirthDetails = state.brideBirthDetails
         )
         _uiState.update {
             it.copy(
                 selectedDateResult = result,
+                groomNakshatra = report.groom.janmaNakshatra,
+                groomRashi = report.groom.janmaRashi,
+                brideNakshatra = report.bride.janmaNakshatra,
+                brideRashi = report.bride.janmaRashi,
                 coupleReport = report,
                 muhurthaReport = null,
                 expandedWindowKey = null,
@@ -163,6 +173,16 @@ class VivahaViewModel : ViewModel() {
 
     // --- Step 2 actions ---
 
+    fun updateGroomBirthDetails(details: VivahaScannerService.PartnerBirthDetails) {
+        _uiState.update { it.copy(groomBirthDetails = details) }
+        recomputeCoupleCompatibility()
+    }
+
+    fun updateBrideBirthDetails(details: VivahaScannerService.PartnerBirthDetails) {
+        _uiState.update { it.copy(brideBirthDetails = details) }
+        recomputeCoupleCompatibility()
+    }
+
     fun updateGroomNakshatra(nakshatra: Nakshatra) {
         _uiState.update { state ->
             val validRashi = if (state.groomRashi in nakshatra.validRashis) {
@@ -170,7 +190,11 @@ class VivahaViewModel : ViewModel() {
             } else {
                 nakshatra.validRashis.first()
             }
-            state.copy(groomNakshatra = nakshatra, groomRashi = validRashi)
+            state.copy(
+                groomBirthDetails = state.groomBirthDetails.copy(birthDate = null),
+                groomNakshatra = nakshatra,
+                groomRashi = validRashi
+            )
         }
         recomputeCoupleCompatibility()
     }
@@ -178,7 +202,12 @@ class VivahaViewModel : ViewModel() {
     fun updateGroomRashi(rashi: Rashi) {
         val state = _uiState.value
         if (rashi !in state.groomNakshatra.validRashis) return
-        _uiState.update { it.copy(groomRashi = rashi) }
+        _uiState.update {
+            it.copy(
+                groomBirthDetails = it.groomBirthDetails.copy(birthDate = null),
+                groomRashi = rashi
+            )
+        }
         recomputeCoupleCompatibility()
     }
 
@@ -189,7 +218,11 @@ class VivahaViewModel : ViewModel() {
             } else {
                 nakshatra.validRashis.first()
             }
-            state.copy(brideNakshatra = nakshatra, brideRashi = validRashi)
+            state.copy(
+                brideBirthDetails = state.brideBirthDetails.copy(birthDate = null),
+                brideNakshatra = nakshatra,
+                brideRashi = validRashi
+            )
         }
         recomputeCoupleCompatibility()
     }
@@ -197,7 +230,12 @@ class VivahaViewModel : ViewModel() {
     fun updateBrideRashi(rashi: Rashi) {
         val state = _uiState.value
         if (rashi !in state.brideNakshatra.validRashis) return
-        _uiState.update { it.copy(brideRashi = rashi) }
+        _uiState.update {
+            it.copy(
+                brideBirthDetails = it.brideBirthDetails.copy(birthDate = null),
+                brideRashi = rashi
+            )
+        }
         recomputeCoupleCompatibility()
     }
 
@@ -206,14 +244,26 @@ class VivahaViewModel : ViewModel() {
         val selected = state.selectedDateResult ?: return
         val report = VivahaScannerService.evaluateCoupleCompatibility(
             date = selected.date,
+            location = state.location,
+            ayanamsha = state.ayanamsha,
             transitNakshatra = selected.nakshatra,
             transitRashi = selected.moonRashi,
             groomNakshatra = state.groomNakshatra,
             groomRashi = state.groomRashi,
             brideNakshatra = state.brideNakshatra,
-            brideRashi = state.brideRashi
+            brideRashi = state.brideRashi,
+            groomBirthDetails = state.groomBirthDetails,
+            brideBirthDetails = state.brideBirthDetails
         )
-        _uiState.update { it.copy(coupleReport = report) }
+        _uiState.update {
+            it.copy(
+                groomNakshatra = report.groom.janmaNakshatra,
+                groomRashi = report.groom.janmaRashi,
+                brideNakshatra = report.bride.janmaNakshatra,
+                brideRashi = report.bride.janmaRashi,
+                coupleReport = report
+            )
+        }
     }
 
     fun proceedToStep3() {

@@ -429,27 +429,167 @@
     return 'Ashubha';
   }
 
-  function evaluateCoupleCompatibility(date, transitNakshatra, transitRashi, groomNak, groomRashi, brideNak, brideRashi) {
+  function computeNatalChart(birthDetails, ayanamshaId) {
+    if (!birthDetails || !birthDetails.birthDateIso) return null;
+    const birthDate = E.CivilDate.fromIso(birthDetails.birthDateIso);
+    const timeParts = String(birthDetails.birthTime || '06:00').split(':');
+    const hour = Math.max(0, Math.min(23, Number(timeParts[0]) || 0));
+    const minute = Math.max(0, Math.min(59, Number(timeParts[1]) || 0));
+    const place = birthDetails.birthPlace || E.LOCATION_PRESETS[0];
+    const localHours = hour + minute / 60.0;
+    const jdUt = julianDay(birthDate.year, birthDate.month, birthDate.day, localHours - place.tzOffsetHours);
+    const snapshot = E.computePlanetarySnapshot(jdUt, ayanamshaId);
+    const chart = E.computePlacidusChart(snapshot, place.latitude, place.longitude);
+    const moonLon = snapshot.siderealLongitudes.MOON;
+    const lagnaLon = chart.ascendantSidereal;
+    return {
+      janmaLagnaDeg: lagnaLon,
+      janmaLagnaRashi: rashiFromLongitude(lagnaLon),
+      janmaNakshatra: nakshatraFromLongitude(moonLon),
+      janmaNakshatraPada: padaFromLongitude(moonLon),
+      janmaRashi: rashiFromLongitude(moonLon),
+      moonLongitude: moonLon
+    };
+  }
+
+  function evaluateAshtamaShuddhi(date, location, ayanamshaId, janmaRashi, natalChart) {
+    const sunriseLocal = E.computeSunriseLocalHours(date, location);
+    const jdSunriseUt = julianDay(date.year, date.month, date.day, sunriseLocal - location.tzOffsetHours);
+    const snapshot = E.computePlanetarySnapshot(jdSunriseUt, ayanamshaId);
+
+    function eighthRashiFrom(rashi) {
+      return RASHIS[(rashi.number - 1 + 7) % 12];
+    }
+
+    const transitRashiMap = {};
+    E.PLANET_LIST.forEach((p) => {
+      transitRashiMap[p.id] = rashiFromLongitude(snapshot.siderealLongitudes[p.id]);
+    });
+
+    const eighthFromRashi = eighthRashiFrom(janmaRashi);
+    const planetsInEighthFromRashi = E.PLANET_LIST.filter((p) => transitRashiMap[p.id].id === eighthFromRashi.id);
+    const maleficsInEighthFromRashi = planetsInEighthFromRashi.filter((p) => p.isNaturalMalefic);
+    const moonInEighthFromRashi = transitRashiMap.MOON.id === eighthFromRashi.id;
+
+    const lagnaRashi = natalChart ? natalChart.janmaLagnaRashi : null;
+    const eighthFromLagna = lagnaRashi ? eighthRashiFrom(lagnaRashi) : null;
+    const planetsInEighthFromLagna = eighthFromLagna
+      ? E.PLANET_LIST.filter((p) => transitRashiMap[p.id].id === eighthFromLagna.id)
+      : [];
+    const maleficsInEighthFromLagna = planetsInEighthFromLagna.filter((p) => p.isNaturalMalefic);
+    const severeLagnaMalefics = maleficsInEighthFromLagna.filter(
+      (p) => p.id === 'SATURN' || p.id === 'MARS' || p.id === 'RAHU'
+    );
+
+    let status = 'AUSPICIOUS';
+    if (moonInEighthFromRashi || severeLagnaMalefics.length > 0 || maleficsInEighthFromLagna.length >= 2) {
+      status = 'INAUSPICIOUS';
+    } else if (maleficsInEighthFromLagna.length > 0 || maleficsInEighthFromRashi.length > 0) {
+      status = 'MODERATE';
+    }
+
+    let summaryText = '';
+    if (moonInEighthFromRashi) {
+      summaryText = `Chandrashtama (Moon in 8th from ${janmaRashi.sanskritName}).`;
+    } else if (maleficsInEighthFromLagna.length > 0) {
+      summaryText = `8th from Janma Lagna (${eighthFromLagna.sanskritName}) has ${maleficsInEighthFromLagna.map((p) => p.displayName).join(', ')}.`;
+    } else if (maleficsInEighthFromRashi.length > 0) {
+      summaryText = `8th from Janma Rashi (${eighthFromRashi.sanskritName}) has ${maleficsInEighthFromRashi.map((p) => p.displayName).join(', ')}.`;
+    } else if (lagnaRashi) {
+      summaryText = `8th from both Lagna (${eighthFromLagna.sanskritName}) and Rashi (${eighthFromRashi.sanskritName}) are free of natural malefics.`;
+    } else {
+      summaryText = `8th from Rashi (${eighthFromRashi.sanskritName}) is free of natural malefics. Add birth date, time & place for Lagna Ashtama check.`;
+    }
+
+    return {
+      janmaLagnaRashi: lagnaRashi,
+      eighthFromLagnaRashi: eighthFromLagna,
+      maleficsInEighthFromLagna,
+      allPlanetsInEighthFromLagna: planetsInEighthFromLagna,
+      eighthFromRashi,
+      maleficsInEighthFromRashi,
+      allPlanetsInEighthFromRashi: planetsInEighthFromRashi,
+      moonInEighthFromRashi,
+      status,
+      summaryText
+    };
+  }
+
+  function checkWindowAshtamaLagnaConflicts(muhurthaLagnaRashi, coupleReport) {
+    if (!coupleReport) return [];
+    const warnings = [];
+    [coupleReport.groom, coupleReport.bride].forEach((partner) => {
+      const label = partner.displayLabel || partner.role;
+      const lagnaEighth = partner.ashtamaShuddhi.eighthFromLagnaRashi;
+      if (lagnaEighth && muhurthaLagnaRashi.id === lagnaEighth.id) {
+        warnings.push(`${label}'s 8th from Janma Lagna (${lagnaEighth.sanskritName})`);
+      }
+      if (muhurthaLagnaRashi.id === partner.ashtamaShuddhi.eighthFromRashi.id) {
+        warnings.push(`${label}'s 8th from Janma Rashi (${partner.ashtamaShuddhi.eighthFromRashi.sanskritName})`);
+      }
+    });
+    return warnings;
+  }
+
+  function evaluateCoupleCompatibility(
+    date,
+    transitNakshatra,
+    transitRashi,
+    groomNak,
+    groomRashi,
+    brideNak,
+    brideRashi,
+    options
+  ) {
+    const opts = options || {};
+    const location = opts.location || E.LOCATION_PRESETS[0];
+    const ayanamshaId = opts.ayanamshaId || 'LAHIRI';
+    const groomBirth = opts.groomBirthDetails || null;
+    const brideBirth = opts.brideBirthDetails || null;
+
+    const groomNatal = groomBirth ? computeNatalChart(groomBirth, ayanamshaId) : null;
+    const brideNatal = brideBirth ? computeNatalChart(brideBirth, ayanamshaId) : null;
+
+    const effGroomNak = groomNatal ? groomNatal.janmaNakshatra : groomNak;
+    const effGroomRashi = groomNatal ? groomNatal.janmaRashi : groomRashi;
+    const effBrideNak = brideNatal ? brideNatal.janmaNakshatra : brideNak;
+    const effBrideRashi = brideNatal ? brideNatal.janmaRashi : brideRashi;
+
+    const groomName = groomBirth && groomBirth.name ? groomBirth.name.trim() : '';
+    const brideName = brideBirth && brideBirth.name ? brideBirth.name.trim() : '';
+
     const groom = {
       role: 'Groom',
-      janmaNakshatra: groomNak,
-      janmaRashi: groomRashi,
-      tarabala: computeTarabala(groomNak, transitNakshatra),
-      chandrabala: computeChandrabala(groomRashi, transitRashi)
+      name: groomName,
+      displayLabel: groomName || 'Groom',
+      birthDetails: groomBirth,
+      natalChart: groomNatal,
+      janmaNakshatra: effGroomNak,
+      janmaRashi: effGroomRashi,
+      tarabala: computeTarabala(effGroomNak, transitNakshatra),
+      chandrabala: computeChandrabala(effGroomRashi, transitRashi),
+      ashtamaShuddhi: evaluateAshtamaShuddhi(date, location, ayanamshaId, effGroomRashi, groomNatal)
     };
     const bride = {
       role: 'Bride',
-      janmaNakshatra: brideNak,
-      janmaRashi: brideRashi,
-      tarabala: computeTarabala(brideNak, transitNakshatra),
-      chandrabala: computeChandrabala(brideRashi, transitRashi)
+      name: brideName,
+      displayLabel: brideName || 'Bride',
+      birthDetails: brideBirth,
+      natalChart: brideNatal,
+      janmaNakshatra: effBrideNak,
+      janmaRashi: effBrideRashi,
+      tarabala: computeTarabala(effBrideNak, transitNakshatra),
+      chandrabala: computeChandrabala(effBrideRashi, transitRashi),
+      ashtamaShuddhi: evaluateAshtamaShuddhi(date, location, ayanamshaId, effBrideRashi, brideNatal)
     };
 
     const statuses = [
       groom.tarabala.status,
       groom.chandrabala.status,
+      groom.ashtamaShuddhi.status,
       bride.tarabala.status,
-      bride.chandrabala.status
+      bride.chandrabala.status,
+      bride.ashtamaShuddhi.status
     ];
 
     let overallStatus = 'MODERATE';
@@ -606,6 +746,9 @@
     computeSignifications,
     evaluateThreeLayerD60Chain,
     scanDateRange,
+    computeNatalChart,
+    evaluateAshtamaShuddhi,
+    checkWindowAshtamaLagnaConflicts,
     computeTarabala,
     computeChandrabala,
     evaluateCoupleCompatibility,

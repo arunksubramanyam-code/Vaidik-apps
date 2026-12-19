@@ -165,4 +165,115 @@ class VivahaAstronomyUnitTest {
         }
         assertTrue("Expected at least one passing Muhurtha window across candidate dates", foundAtLeastOneWindow)
     }
+
+    @Test
+    fun testNatalChartAndAshtamaShuddhi() {
+        val groomDetails = VivahaScannerService.PartnerBirthDetails(
+            name = "Arjun",
+            birthDate = CivilDate(1995, 5, 15),
+            birthHour = 8,
+            birthMinute = 30,
+            birthPlace = GeoLocation.BENGALURU
+        )
+        val brideDetails = VivahaScannerService.PartnerBirthDetails(
+            name = "Meera",
+            birthDate = CivilDate(1997, 8, 22),
+            birthHour = 10,
+            birthMinute = 15,
+            birthPlace = GeoLocation.BENGALURU
+        )
+        val groomNatal = VivahaScannerService.computeNatalChart(groomDetails, AyanamshaType.LAHIRI)
+        assertNotNull(groomNatal)
+        assertTrue(groomNatal!!.janmaLagnaDeg in 0.0..360.0)
+        assertTrue(groomNatal.janmaNakshatraPada in 1..4)
+
+        val report = VivahaScannerService.evaluateCoupleCompatibility(
+            date = CivilDate(2026, 11, 20),
+            location = GeoLocation.BENGALURU,
+            ayanamsha = AyanamshaType.LAHIRI,
+            transitNakshatra = Nakshatra.ROHINI,
+            transitRashi = Rashi.VRISHABHA,
+            groomNakshatra = Nakshatra.ASHWINI,
+            groomRashi = Rashi.MESHA,
+            brideNakshatra = Nakshatra.ASHWINI,
+            brideRashi = Rashi.MESHA,
+            groomBirthDetails = groomDetails,
+            brideBirthDetails = brideDetails
+        )
+        assertEquals("Arjun", report.groom.displayLabel)
+        assertEquals("Meera", report.bride.displayLabel)
+        assertNotNull(report.groom.ashtamaShuddhi.janmaLagnaRashi)
+        assertNotNull(report.groom.ashtamaShuddhi.eighthFromLagnaRashi)
+        assertNotNull(report.bride.ashtamaShuddhi.janmaLagnaRashi)
+        assertEquals(groomNatal.janmaNakshatra, report.groom.janmaNakshatra)
+        assertEquals(groomNatal.janmaRashi, report.groom.janmaRashi)
+
+        val eighth = report.groom.ashtamaShuddhi.eighthFromLagnaRashi!!
+        val conflicts = VivahaScannerService.checkWindowAshtamaLagnaConflicts(eighth, report)
+        assertTrue(conflicts.any { it.contains("Arjun") && it.contains("Janma Lagna") })
+    }
+
+    @Test
+    fun testArunodayaNineProfilesAndPanchaka() {
+        assertEquals(9, MuhurthaProfiles.ALL.size)
+        assertEquals(setOf(10), MuhurthaProfiles.ANNA_PRASHANA.completelyEmptyHouses)
+        assertTrue(MuhurthaProfiles.NEW_JOB.avoidVishtiBhadra)
+        assertTrue(MuhurthaProfiles.SEEMANTA.requireShuklaPaksha)
+        assertTrue(MuhurthaProfiles.GRUHA_PRAVESHA.blockedContextualPanchakas.contains(PanchakaType.AGNI))
+        assertTrue(MuhurthaProfiles.SHOP_OPENING.blockedContextualPanchakas.contains(PanchakaType.CHORA))
+        assertTrue(MuhurthaProfiles.NEW_JOB.blockedContextualPanchakas.contains(PanchakaType.RAJA))
+
+        // Panchaka Rahita classification: (Tithi + Vara + Nakshatra + Lagna) % 9
+        assertEquals(PanchakaType.MRITYU, VedicPanchangaExtras.computePanchaka(1, 1, 1, 7).type) // 10 % 9 = 1
+        assertEquals(PanchakaType.AGNI, VedicPanchangaExtras.computePanchaka(2, 1, 1, 7).type)   // 11 % 9 = 2
+        assertEquals(PanchakaType.SHUBHA, VedicPanchangaExtras.computePanchaka(3, 1, 1, 7).type) // 12 % 9 = 3
+        assertEquals(PanchakaType.RAJA, VedicPanchangaExtras.computePanchaka(4, 1, 1, 7).type)   // 13 % 9 = 4
+        assertEquals(PanchakaType.CHORA, VedicPanchangaExtras.computePanchaka(6, 1, 1, 7).type)  // 15 % 9 = 6
+        assertEquals(PanchakaType.ROGA, VedicPanchangaExtras.computePanchaka(8, 1, 1, 7).type)   // 17 % 9 = 8
+        assertTrue(VedicPanchangaExtras.computePanchaka(9, 1, 1, 7).isShubha)                   // 18 % 9 = 0 (9)
+    }
+
+    @Test
+    fun testShakaSamvatsaraDashaAndSwastishreeSankalpa() {
+        val date = CivilDate(2026, 5, 14)
+        val tithi = TithiInfo(13, Paksha.SHUKLA, 13, "Trayodashi", true)
+        val full = VedicPanchangaExtras.buildFullPanchangaContext(
+            date = date,
+            tithi = tithi,
+            tropicalSun = 53.0,
+            tropicalMoon = 200.0,
+            siderealSun = 29.0,
+            siderealMoon = 176.0,
+            masaSystem = MasaSystem.AMANTA
+        )
+        assertEquals(1948, full.shakaYear)
+        assertEquals("Parabhava", full.samvatsaraEn)
+        assertEquals("ಪರಾಭವ", full.samvatsaraKn)
+        assertEquals("पराभव", full.samvatsaraSa)
+
+        val dasha = VedicPanchangaExtras.computeVimshottariDasha(
+            birthDate = CivilDate(1995, 5, 15),
+            birthMoonSidereal = 42.0,
+            targetDate = CivilDate(2026, 5, 14)
+        )
+        assertNotNull(dasha.summary)
+        assertTrue(dasha.summary.contains("MD"))
+
+        val pan = VedicPanchangaExtras.computePanchaka(13, 5, 4, 2)
+        val en = VedicPanchangaExtras.formatSwastishreeSankalpa(
+            PatrikaLanguage.EN, MuhurthaProfiles.VIVAHA, date, tithi, Nakshatra.HASTA,
+            full, Rashi.VRISHABHA, BphsD60Deity.fromLongitude(30.2), pan, "08:12 – 08:28", "IST"
+        )
+        val kn = VedicPanchangaExtras.formatSwastishreeSankalpa(
+            PatrikaLanguage.KN, MuhurthaProfiles.VIVAHA, date, tithi, Nakshatra.HASTA,
+            full, Rashi.VRISHABHA, BphsD60Deity.fromLongitude(30.2), pan, "08:12 – 08:28", "IST"
+        )
+        val sa = VedicPanchangaExtras.formatSwastishreeSankalpa(
+            PatrikaLanguage.SA, MuhurthaProfiles.VIVAHA, date, tithi, Nakshatra.HASTA,
+            full, Rashi.VRISHABHA, BphsD60Deity.fromLongitude(30.2), pan, "08:12 – 08:28", "IST"
+        )
+        assertTrue(en.startsWith("Swasti Shri Vijayabhyudaya Shalivahana Shaka 1948, Parabhava"))
+        assertTrue(kn.startsWith("ಸ್ವಸ್ತಿ ಶ್ರೀ ವಿಜಯಾಭ್ಯುದಯ ಶಾಲಿವಾಹನ ಶಕ 1948"))
+        assertTrue(sa.startsWith("स्वस्ति श्री विजयाभ्युदय शालिवाहन शक 1948"))
+    }
 }

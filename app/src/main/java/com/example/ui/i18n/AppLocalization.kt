@@ -68,7 +68,16 @@ data class AppStrings(
     val col7thCsl: String,
     val colD60: String,
     val noDatesTitle: String,
-    val noWindowsTitle: String
+    val noWindowsTitle: String,
+    val fullNameLabel: String,
+    val birthDateLabel: String,
+    val birthTimeLabel: String,
+    val birthPlaceLabel: String,
+    val janmaLagnaLabel: String,
+    val ashtamaShuddhiTitle: String,
+    val manualOverrideHint: String,
+    val selectDateHint: String,
+    val clearBirthDate: String
 )
 
 object AppLocalization {
@@ -131,7 +140,16 @@ object AppLocalization {
         col7thCsl = "7TH CSL",
         colD60 = "D60",
         noDatesTitle = "No Vivaha Dates in This Span",
-        noWindowsTitle = "No Passing Windows Found"
+        noWindowsTitle = "No Passing Windows Found",
+        fullNameLabel = "Full Name",
+        birthDateLabel = "Birth Date",
+        birthTimeLabel = "Birth Time",
+        birthPlaceLabel = "Birth Place",
+        janmaLagnaLabel = "Janma Lagna",
+        ashtamaShuddhiTitle = "Ashtama Shuddhi (8th House)",
+        manualOverrideHint = "Or select Nakshatra & Rashi manually below if birth time is unknown.",
+        selectDateHint = "Select date",
+        clearBirthDate = "Clear"
     )
 
     val HINDI = ENGLISH.copy(
@@ -184,7 +202,16 @@ object AppLocalization {
         colLagna = "लग्न · D9 · D60",
         col7thCsl = "7म CSL",
         noDatesTitle = "इस अवधि में कोई शुभ तिथि नहीं",
-        noWindowsTitle = "कोई शुभ मुहूर्त नहीं मिला"
+        noWindowsTitle = "कोई शुभ मुहूर्त नहीं मिला",
+        fullNameLabel = "पूरा नाम",
+        birthDateLabel = "जन्म तिथि",
+        birthTimeLabel = "जन्म समय",
+        birthPlaceLabel = "जन्म स्थान",
+        janmaLagnaLabel = "जन्म लग्न",
+        ashtamaShuddhiTitle = "अष्टम शुद्धि (8वाँ भाव)",
+        manualOverrideHint = "यदि जन्म समय ज्ञात न हो, तो नीचे से नक्षत्र व राशि चुनें।",
+        selectDateHint = "तिथि चुनें",
+        clearBirthDate = "हटाएँ"
     )
 
     val KANNADA = ENGLISH.copy(
@@ -237,7 +264,16 @@ object AppLocalization {
         colLagna = "ಲಗ್ನ · D9 · D60",
         col7thCsl = "7ನೇ CSL",
         noDatesTitle = "ಈ ಅವಧಿಯಲ್ಲಿ ಶುಭ ದಿನಾಂಕಗಳಿಲ್ಲ",
-        noWindowsTitle = "ಯಾವುದೇ ಶುಭ ಮುಹೂರ್ತ ಕಂಡುಬಂದಿಲ್ಲ"
+        noWindowsTitle = "ಯಾವುದೇ ಶುಭ ಮುಹೂರ್ತ ಕಂಡುಬಂದಿಲ್ಲ",
+        fullNameLabel = "ಪೂರ್ಣ ಹೆಸರು",
+        birthDateLabel = "ಜನ್ಮ ದಿನಾಂಕ",
+        birthTimeLabel = "ಜನ್ಮ ಸಮಯ",
+        birthPlaceLabel = "ಜನ್ಮ ಸ್ಥಳ",
+        janmaLagnaLabel = "ಜನ್ಮ ಲಗ್ನ",
+        ashtamaShuddhiTitle = "ಅಷ್ಟಮ ಶುದ್ಧಿ (8ನೇ ಮನೆ)",
+        manualOverrideHint = "ಜನ್ಮ ಸಮಯ ತಿಳಿದಿಲ್ಲದಿದ್ದರೆ ಕೆಳಗೆ ನಕ್ಷತ್ರ ಮತ್ತು ರಾಶಿಯನ್ನು ಆಯ್ಕೆ ಮಾಡಿ.",
+        selectDateHint = "ದಿನಾಂಕ ಆಯ್ಕೆ",
+        clearBirthDate = "ತೆರವುಗೊಳಿಸಿ"
     )
 
     val TAMIL = ENGLISH.copy(
@@ -290,7 +326,16 @@ object AppLocalization {
         colLagna = "லக்னம் · D9 · D60",
         col7thCsl = "7ம் CSL",
         noDatesTitle = "இந்தக் காலத்தில் சுப நாட்கள் இல்லை",
-        noWindowsTitle = "சுப முகூர்த்த நேரம் கிடைக்கவில்லை"
+        noWindowsTitle = "சுப முகூர்த்த நேரம் கிடைக்கவில்லை",
+        fullNameLabel = "முழுப் பெயர்",
+        birthDateLabel = "பிறந்த தேதி",
+        birthTimeLabel = "பிறந்த நேரம்",
+        birthPlaceLabel = "பிறந்த இடம்",
+        janmaLagnaLabel = "ஜன்ம லக்னம்",
+        ashtamaShuddhiTitle = "அஷ்டம சுத்தி (8ம் வீடு)",
+        manualOverrideHint = "பிறந்த நேரம் தெரியாவிட்டால் கீழே நட்சத்திரம் மற்றும் ராசியைத் தேர்ந்தெடுக்கவும்.",
+        selectDateHint = "தேதியைத் தேர்ந்தெடு",
+        clearBirthDate = "அழி"
     )
 
     val TELUGU = ENGLISH.copy(
@@ -343,7 +388,16 @@ object AppLocalization {
         colLagna = "లగ్నం · D9 · D60",
         col7thCsl = "7వ CSL",
         noDatesTitle = "ఈ వ్యవధిలో శుభ తేదీలు లేవు",
-        noWindowsTitle = "శుభ ముహూర్తాలు కనుగొనబడలేదు"
+        noWindowsTitle = "శుభ ముహూర్తాలు కనుగొనబడలేదు",
+        fullNameLabel = "పూర్తి పేరు",
+        birthDateLabel = "జన్మ తేదీ",
+        birthTimeLabel = "జన్మ సమయం",
+        birthPlaceLabel = "జన్మ స్థలం",
+        janmaLagnaLabel = "జన్మ లగ్నం",
+        ashtamaShuddhiTitle = "అష్టమ శుద్ధి (8వ ఇల్లు)",
+        manualOverrideHint = "జన్మ సమయం తెలియకపోతే దిగువన నక్షత్రం & రాశిని ఎంచుకోండి.",
+        selectDateHint = "తేదీ ఎంచుకోండి",
+        clearBirthDate = "క్లియర్"
     )
 }
 

@@ -329,6 +329,7 @@ fun Step3MuhurthaScreen(
                 val isLast = idx == report.windows.lastIndex
                 MuhurthaWindowRow(
                     window = window,
+                    coupleReport = state.coupleReport,
                     isExpanded = isExpanded,
                     isLast = isLast,
                     onClick = { onToggleWindowExpanded(window.startMinuteOfDay) }
@@ -474,6 +475,7 @@ private fun DiagBadge(label: String, count: Int) {
 @Composable
 private fun MuhurthaWindowRow(
     window: VivahaScannerService.MuhurthaWindow,
+    coupleReport: VivahaScannerService.CoupleCompatibilityReport?,
     isExpanded: Boolean,
     isLast: Boolean,
     onClick: () -> Unit
@@ -638,6 +640,23 @@ private fun MuhurthaWindowRow(
                             title = "Placidus 7th & 8th House Purity (No Su/Ma/Sa/Ra/Ke)",
                             value = "House 7: $h7Text · House 8: $h8Text · Verified Free of Natural Malefics"
                         )
+
+                        // 5. Couple Ashtama Lagna Check
+                        if (coupleReport != null) {
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            val conflicts = VivahaScannerService.checkWindowAshtamaLagnaConflicts(
+                                muhurthaLagnaRashi = window.lagnaRashi,
+                                coupleReport = coupleReport
+                            )
+                            AuditDetailLine(
+                                title = "Couple Ashtama Lagna Check (${window.lagnaRashi.sanskritName})",
+                                value = if (conflicts.isEmpty()) {
+                                    "Clean — not in 8th house from ${coupleReport.groom.displayLabel} or ${coupleReport.bride.displayLabel}'s Janma Lagna/Rashi."
+                                } else {
+                                    "Caution — coincides with ${conflicts.joinToString(", ")}"
+                                }
+                            )
+                        }
                     }
                 }
             }

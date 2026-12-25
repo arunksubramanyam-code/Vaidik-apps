@@ -53,6 +53,7 @@
     strictPanchaka: true,
     scanStartHour: 5,
     scanEndHour: 21,
+    useCustomScanBounds: false,
     minDuration: 4,
     lagnaReport: null,
     shortlist: [],
@@ -146,7 +147,8 @@
     const profile = S.profileById(state.profileId);
     state.lagnaReport = S.scanExactMuhurthaWindows(
       profile, state.selectedDate, state.readiness, state.location, state.ayanamshaId,
-      state.masaSystem, state.strictPanchaka, state.scanStartHour, state.scanEndHour, state.minDuration
+      state.masaSystem, state.strictPanchaka, state.scanStartHour, state.scanEndHour, state.minDuration,
+      !state.useCustomScanBounds
     );
   }
 
@@ -413,7 +415,7 @@
     el.querySelectorAll('[data-sort]').forEach((b) => b.onclick = () => { state.sortKey = b.dataset.sort; render(); });
     el.querySelectorAll('[data-pick-date]').forEach((trEl) => trEl.onclick = () => {
       const picked = sum.passingDates.find((x) => x.date.formatIso() === trEl.dataset.pickDate);
-      if (picked) { state.selectedDate = picked; state.lagnaReport = null; goToStep(3); }
+      if (picked) { state.selectedDate = picked; state.useCustomScanBounds = false; state.lagnaReport = null; goToStep(3); }
     });
   }
 
@@ -440,20 +442,45 @@
         </div>
       </div>
       <div class="stat-strip">
-        <div><div class="stat-val">${d.totalScanned}m</div><div class="stat-lbl">${esc(tr.scanned || 'Scanned')}</div></div>
-        <div><div class="stat-val">${d.cPush}m</div><div class="stat-lbl">Push+D60</div></div>
-        <div><div class="stat-val">${d.cCsl}m</div><div class="stat-lbl">KP CSL</div></div>
-        <div><div class="stat-val">${d.cChain}m</div><div class="stat-lbl">Chain≥0</div></div>
-        <div><div class="stat-val">${d.cPure}m</div><div class="stat-lbl">Pure H</div></div>
-        <div><div class="stat-val">${d.cPan}m</div><div class="stat-lbl">Panchaka</div></div>
-        <div><div class="stat-val">${d.cTier1 || 0}m</div><div class="stat-lbl">Tier-1</div></div>
+        <div><div class="stat-val">${d.totalSlotsScanned || 0}×${d.intervalMinutes || 15}m</div><div class="stat-lbl">${esc(tr.scanned || 'Scanned')}</div></div>
+        <div><div class="stat-val" style="color:var(--ok)">${d.cTier1 || 0}</div><div class="stat-lbl">Tier-1</div></div>
+        <div><div class="stat-val">${d.cPush}</div><div class="stat-lbl">Push+D60</div></div>
+        <div><div class="stat-val">${d.cCsl}</div><div class="stat-lbl">KP CSL</div></div>
+        <div><div class="stat-val">${d.cChain}</div><div class="stat-lbl">Chain≥0</div></div>
+        <div><div class="stat-val">${d.cPure}</div><div class="stat-lbl">Pure H</div></div>
+        <div><div class="stat-val">${d.cPan}</div><div class="stat-lbl">Panchaka</div></div>
       </div>
-      ${d.cPreNoon > 0 ? `<div class="card"><p class="muted" style="color:var(--warn)">Upanayana pre-noon rule excluded ${d.cPreNoon} afternoon minutes.</p></div>` : ''}
+      ${((d.trimmedGandantaSlices || 0) > 0 || (d.trimmedDurmuhurthaSlices || 0) > 0) ? `
+        <div class="card card-warm"><p class="muted" style="color:var(--warn)">
+          Trimmed ${d.trimmedGandantaSlices || 0} Gandanta and ${d.trimmedDurmuhurthaSlices || 0} Durmuhurtha 15m slice(s) while preserving clean portions of each Lagna.
+        </p></div>
+      ` : ''}
+      ${d.cPreNoon > 0 ? `<div class="card"><p class="muted" style="color:var(--warn)">Upanayana pre-noon rule excluded ${d.cPreNoon} afternoon slice(s).</p></div>` : ''}
+      ${(() => {
+        const rejEntries = Object.entries(d.rejectionCounts || {}).sort((a, b) => b[1] - a[1]);
+        const openAttr = rep.windows.length <= 2 ? 'open' : '';
+        return `
+          <details class="diag-box" ${openAttr}>
+            <summary>Filter Diagnostics · ${rep.windows.length} window(s) found · ${rejEntries.reduce((s, x) => s + x[1], 0)} blocked/trimmed slice event(s)</summary>
+            <div class="diag-body">
+              <div class="muted" style="margin-bottom:6px">
+                Daytime scan: ${d.totalSlotsScanned || 0} × ${d.intervalMinutes || 15}m intervals (${d.cTier1 || 0} passed Tier-1 · ${d.cAll || 0} passed all 5 gates)
+              </div>
+              ${rejEntries.length ? `
+                <div class="diag-list">
+                  ${rejEntries.map(([label, cnt]) => `<div class="diag-row"><span>${esc(label)}</span><strong class="mono">${cnt}</strong></div>`).join('')}
+                </div>
+              ` : `<div class="muted" style="color:var(--ok)">Zero slices were blocked or trimmed during this scan.</div>`}
+            </div>
+          </details>
+        `;
+      })()}
       ${rep.windows.map((w, idx) => {
         const checked = keys.has(w.shortlistKey);
         const se = w.shastricEval || { shields: [], bonusBadges: [], clearedPenalties: [], activePenalties: [] };
         const comp = typeof w.compositeScore === 'number' ? w.compositeScore : w.d60Chain.totalScore;
         const locPanchaka = JI ? JI.panchakaName(w.panchaka.key || 'SHUBHA', state.lang) : w.panchaka.en;
+        const trimmedNotes = w.trimmedNotes || [];
         return `
           <div class="window-card ${checked ? 'checked' : ''}">
             <div class="window-head">
@@ -461,7 +488,10 @@
               <div style="flex:1;min-width:0">
                 <div class="row between">
                   <strong class="mono" style="color:var(--maroon);font-size:0.94rem">${esc(w.timeRangeText)} ${esc(w.location.tzLabel)} (${w.durationMinutes} min)</strong>
-                  <span class="badge badge-ok">Score ${comp >= 0 ? '+' : ''}${comp}</span>
+                  <div class="row" style="gap:6px">
+                    ${w.passedAllFiveGates ? `<span class="badge badge-bonus">★ 5-Gate</span>` : ''}
+                    <span class="badge badge-ok">Score ${comp >= 0 ? '+' : ''}${comp}</span>
+                  </div>
                 </div>
                 <div class="muted" style="margin-top:2px">
                   Lagna <strong>${esc(w.lagnaSpanText)}</strong> · Pushkara D9 #${w.lagnaD9.navamshaInSign} (${esc(JI ? JI.rashi(Math.max(0, w.lagnaD9.navamshaRashi.number - 1), state.lang) : w.lagnaD9.navamshaRashi.sanskritName)}) · D60 ${esc(w.representativeLagnaD60.name)} #${w.representativeLagnaD60.number}
@@ -469,19 +499,20 @@
                 <div class="muted ${fontClass()}">
                   KP Cusp ${w.targetCusp} CSL: <strong>${esc(w.targetCsl.displayName)}</strong> → H[${w.matchedHouses.join(',')}] · Panchaka: <strong>${esc(locPanchaka)}</strong> (Rem ${w.panchaka.remDisplay})
                 </div>
-                ${(se.shields.length || se.bonusBadges.length || se.clearedPenalties.length || se.activePenalties.length) ? `
+                ${(se.shields.length || se.bonusBadges.length || se.clearedPenalties.length || se.activePenalties.length || trimmedNotes.length) ? `
                   <div class="row" style="margin-top:6px;gap:6px">
                     ${se.shields.map((s) => `<span class="badge badge-shield ${fontClass()}">🛡 ${esc(JI ? JI.translateShield(s, state.lang) : s)}</span>`).join('')}
                     ${se.bonusBadges.map((b) => `<span class="badge badge-bonus ${fontClass()}">★ ${esc(b)}</span>`).join('')}
                     ${se.clearedPenalties.map((p) => `<span class="badge badge-cleared ${fontClass()}">${esc(p)}</span>`).join('')}
                     ${se.activePenalties.map((p) => `<span class="badge badge-warn ${fontClass()}">${esc(tr.tier2Prefix || 'Tier 2')}: ${esc(p)}</span>`).join('')}
+                    ${trimmedNotes.map((n) => `<span class="badge badge-warn">✂ ${esc(n)}</span>`).join('')}
                   </div>
                 ` : ''}
               </div>
             </div>
           </div>
         `;
-      }).join('') || `<div class="card"><p class="muted">No windows ≥${rep.minDuration}m passed all 5 gates and Tier-1 Shastric checks. Try Contextual Exceptions, hours 0–24, or another date.</p></div>`}
+      }).join('') || `<div class="card"><p class="muted">No daytime Lagna windows passed core Tier-1 Shastric checks. Expand Filter Diagnostics above to see which rule blocked each slice, or try another date.</p></div>`}
     `;
 
     document.getElementById('pStrict').onclick = () => { state.strictPanchaka = true; runLagnaScan(); render(); };
@@ -490,6 +521,7 @@
       state.scanStartHour = Number(document.getElementById('hStart').value) || 0;
       state.scanEndHour = Number(document.getElementById('hEnd').value) || 24;
       state.minDuration = Number(document.getElementById('mDur').value) || 4;
+      state.useCustomScanBounds = true;
       runLagnaScan(); render();
     };
     el.querySelectorAll('[data-shortlist-idx]').forEach((cb) => cb.onchange = () => {

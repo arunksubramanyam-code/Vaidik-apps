@@ -15,6 +15,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -201,10 +205,13 @@ fun Step3SuiteLagnaScreen(
                 }
             }
 
-            // 5-Gate Diagnostics
+            // Daytime 15-min Lagna Audit + Collapsible Filter Diagnostics
             if (report != null) {
                 item {
                     val d = report.diagnostics
+                    var showDiagnostics by remember(report.date, report.windows.size) {
+                        mutableStateOf(report.windows.size <= 2)
+                    }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -214,9 +221,13 @@ fun Step3SuiteLagnaScreen(
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("2-Tier Shastric + 5-Gate Audit (${d.totalMinutesScanned}m)", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    text = "Daytime Audit (${d.totalSlotsScanned} × ${d.intervalMinutes}m)",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
                                 Text(
                                     text = "${report.windows.size} window(s)",
                                     fontFamily = TabularMono,
@@ -228,16 +239,16 @@ fun Step3SuiteLagnaScreen(
                                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                GateStat("Tier-1", d.passedTier1Shastric)
                                 GateStat("Push+D60", d.passedPushkaraAndD60)
                                 GateStat("KP CSL", d.passedTargetCsl)
                                 GateStat("Chain≥0", d.passedD60Chain)
                                 GateStat("Pure H", d.passedPureHouses)
                                 GateStat("Panchaka", d.passedPanchaka)
-                                GateStat("Tier-1", d.passedTier1Shastric)
                             }
-                            if (d.blockedByPreNoon > 0) {
+                            if (d.trimmedGandantaSlices > 0 || d.trimmedDurmuhurthaSlices > 0) {
                                 Text(
-                                    text = "Upanayana pre-noon rule excluded ${d.blockedByPreNoon} afternoon min.",
+                                    text = "Trimmed slices — Gandanta: ${d.trimmedGandantaSlices}, Durmuhurtha: ${d.trimmedDurmuhurthaSlices} (adjacent Lagna preserved).",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = statusColors.caution
                                 )
@@ -248,6 +259,68 @@ fun Step3SuiteLagnaScreen(
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = statusColors.auspicious
                                 )
+                            }
+
+                            // Collapsible Filter Diagnostics Summary
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { showDiagnostics = !showDiagnostics }
+                                    .padding(horizontal = 4.dp)
+                                    .testTag("filter_diagnostics_toggle"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Filter Diagnostics (${d.rejectionCounts.values.sum()} rule hits)",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Icon(
+                                    imageVector = if (showDiagnostics) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                    contentDescription = if (showDiagnostics) "Collapse filter diagnostics" else "Expand filter diagnostics",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            AnimatedVisibility(visible = showDiagnostics) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp, bottom = 2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (d.rejectionCounts.isEmpty()) {
+                                        Text(
+                                            text = "No slots were rejected by Tier 1 core rules or slice trims.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        d.rejectionCounts.entries
+                                            .sortedByDescending { it.value }
+                                            .forEach { (rule, count) ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text(
+                                                        text = rule,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    Text(
+                                                        text = "$count",
+                                                        fontFamily = TabularMono,
+                                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = statusColors.dosha
+                                                    )
+                                                }
+                                            }
+                                    }
+                                }
                             }
                         }
                     }
@@ -375,7 +448,7 @@ private fun GateStat(label: String, count: Int) {
     val statusColors = LocalStatusColors.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = "${count}m",
+            text = "$count",
             fontFamily = TabularMono,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,
@@ -436,9 +509,11 @@ private fun SuiteWindowCard(
                 ScoreBadge(score = window.compositeScore)
             }
 
-            // Dosha Nullification Shield & Benefic Bonus / Tier 2 Penalty chips
+            // Dosha Nullification Shield, 5-Gate, Trimmed-Slice & Tier 2 Penalty chips
             val eval = window.shastricEval
-            if (eval != null && (eval.shields.isNotEmpty() || eval.bonusBadges.isNotEmpty() || eval.activePenalties.isNotEmpty() || eval.clearedPenalties.isNotEmpty())) {
+            val hasChips = window.passedAllFiveGates || window.trimmedNotes.isNotEmpty() ||
+                (eval != null && (eval.shields.isNotEmpty() || eval.bonusBadges.isNotEmpty() || eval.activePenalties.isNotEmpty() || eval.clearedPenalties.isNotEmpty()))
+            if (hasChips) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -447,7 +522,34 @@ private fun SuiteWindowCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    eval.shields.forEach { badgeText ->
+                    if (window.passedAllFiveGates) {
+                        Surface(
+                            color = statusColors.auspiciousBg,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, statusColors.auspicious.copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                text = "★ 5-Gate",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = statusColors.auspicious,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    window.trimmedNotes.forEach { note ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = "✂ $note",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    eval?.shields?.forEach { badgeText ->
                         Surface(
                             color = statusColors.auspiciousBg,
                             shape = RoundedCornerShape(999.dp),
@@ -461,7 +563,7 @@ private fun SuiteWindowCard(
                             )
                         }
                     }
-                    eval.bonusBadges.forEach { bonus ->
+                    eval?.bonusBadges?.forEach { bonus ->
                         Surface(
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             shape = RoundedCornerShape(999.dp)
@@ -474,7 +576,7 @@ private fun SuiteWindowCard(
                             )
                         }
                     }
-                    eval.clearedPenalties.forEach { pen ->
+                    eval?.clearedPenalties?.forEach { pen ->
                         Surface(
                             color = statusColors.auspiciousBg.copy(alpha = 0.55f),
                             shape = RoundedCornerShape(999.dp)
@@ -487,7 +589,7 @@ private fun SuiteWindowCard(
                             )
                         }
                     }
-                    eval.activePenalties.forEach { pen ->
+                    eval?.activePenalties?.forEach { pen ->
                         Surface(
                             color = statusColors.cautionBg,
                             shape = RoundedCornerShape(999.dp)

@@ -12,37 +12,79 @@ import kotlin.math.floor
  * 2-Tier Shastric Filter + Dosha Nullification Shield (Parihara)
  * aligned with assets/muhurtha_rules_21.json.
  *
- * Tier 1 (Hard Blocks — Never Override):
- *  - Shoonya Masa (both Solar Rashi & Lunar Masa; Meena/Chaitra allowed for Upanayana)
- *  - Upanayana pre-noon (Purvahna, < 12:00 PM)
- *  - Strictly excluded Tithis: 1, 4, 6, 8, 12, 14, 15 (and Amavasya)
- *  - Strictly excluded Weekdays: Tuesday (2), Saturday (6); Sunday (0) conditional
- *  - Critical Mahadoshas: Guru/Shukra Asta, Eclipse (Grahanotpata), Surya Sankramana (±16 Ghatis),
- *    Vishkambha/Vyatipata/Parigha/Vaidhriti Yogas, Bhadra (Vishti), Durmuhurtha, Gandanta,
- *    Moon in 6/8/12, Ashtama Lagna (8th from Janma Lagna), Karthari (H2 & H12 malefics),
- *    Bhrigu Shatka (Venus in H6 for Vivaha), Kujashtama (Mars in H8 for Vivaha/Gruha Pravesha).
+ * All Rashi / Lagna comparisons are normalized to numeric indices:
+ *   0 = Aries/Mesha .. 11 = Pisces/Meena
+ * so English/Sanskrit string mismatches (e.g. "Taurus" vs "Vrishabha") never silently reject valid Lagnas.
  *
- * Tier 2 (Soft Penalties — Cancellable by Shield):
- *  - Papashadvarga, Kunavamsa, Sagraha Chandra (non-Vivaha), Rashi Visha Ghatika,
- *    Ekargala, Sunday Vara (minor).
+ * Tier 1 (Core Hard Blocks — Never Override):
+ *  - Shoonya Masa (Solar 2/5/8/11 & Lunar Ashadha/Bhadrapada/Pausha/Chaitra; Meena/Chaitra allowed for Upanayana)
+ *  - Excluded Tithis: 1, 4, 6, 8, 12, 14, 15 (and Amavasya)
+ *  - Excluded Weekdays: Tuesday (2), Saturday (6)
+ *  - Guru Asta (<11°) / Shukra Asta (<10° direct, <8° retro)
+ *  - Eclipses (Grahanotpata)
+ *  - Vyatipata (17) / Vaidhriti (27) Yogas
+ *  - Bhadra (Vishti Karana)
+ *  - Moon in 6/8/12 from Lagna
+ *  - Ashtama Lagna (8th from Janma Lagna, numeric index)
+ *  - Bhrigu Shatka (Venus in 6th — Vivaha only)
+ *  - Kujashtama (Mars in 8th — Vivaha / Gruha Pravesha only)
+ *  - Lagna not in event's allowed list (numeric index 0..11)
+ *  - Upanayana after noon (>= 12:00 PM)
+ *
+ * Slice-Trimmed (do NOT reject entire Lagna window — trim only the overlapping slice):
+ *  - Gandanta (water–fire junction)
+ *  - Durmuhurtha
+ *
+ * Tier 2 (Soft Penalties — Never Hard Block; clearable by Shield):
+ *  - Karthari Dosha (H2 & H12 malefics)
+ *  - Papashadvarga, Kunavamsa, Sagraha Chandra, Rashi Visha Ghatika, Ekargala
+ *  - Minor Sthana Shuddhi notes, Sunday Vara (minor), Vishkambha/Parigha Yoga, Surya Sankramana
  *
  * Dosha Nullification Shield (when Tier 1 passes):
  *  - Unafflicted, non-combust Jupiter in 1, 4, 5, 9, or 10 (NOT 7th) -> Laksha Dosha Hara
  *  - Sun in 11th house from Muhurtha Lagna -> Surya in 11th
- *  - Bonus score for Venus or Mercury in 1, 4, 5, 9, or 10.
  */
 object ShastricFilterEngine {
 
     val STRICTLY_EXCLUDED_TITHIS: Set<Int> = setOf(1, 4, 6, 8, 12, 14, 15)
     val STRICTLY_EXCLUDED_VARAS: Set<Int> = setOf(2, 6) // Tue, Sat
-    val BLOCKED_YOGAS: Set<Int> = setOf(1, 17, 19, 27) // Vishkambha, Vyatipata, Parigha, Vaidhriti
+    val BLOCKED_YOGAS: Set<Int> = setOf(17, 27) // Vyatipata, Vaidhriti (Core Tier 1)
+    val SOFT_PENALTY_YOGAS: Set<Int> = setOf(1, 19) // Vishkambha, Parigha (Tier 2 minor)
     val SHIELD_GURU_HOUSES: Set<Int> = setOf(1, 4, 5, 9, 10) // Excludes 7th
     val BONUS_BENEFIC_HOUSES: Set<Int> = setOf(1, 4, 5, 9, 10)
 
     // Shoonya Solar Rashis (0-based): Mithuna(2), Kanya(5), Dhanu(8), Meena(11)
-    private val SHOONYA_SOLAR_RASHIS = setOf(2, 5, 8, 11)
+    val SHOONYA_SOLAR_RASHIS: Set<Int> = setOf(2, 5, 8, 11)
     // Shoonya Lunar Masas (canonical lowercase names)
     private val SHOONYA_LUNAR_MASAS = setOf("ashadha", "bhadrapada", "pausha", "pushya", "chaitra")
+
+    // Normalized 0..11 allowed Lagna indices per core Muhurtha profile (mirrors muhurtha_rules_21.json)
+    val ALLOWED_LAGNA_INDICES_BY_PROFILE: Map<MuhurthaProfileId, Set<Int>> = mapOf(
+        MuhurthaProfileId.VIVAHA to setOf(1, 2, 3, 5, 6, 8, 11),           // Tau, Gem, Can, Vir, Lib, Sag, Pis
+        MuhurthaProfileId.NAMAKARANA to setOf(1, 4, 7, 10),                // Tau, Leo, Sco, Aqu
+        MuhurthaProfileId.GRUHA_PRAVESHA to setOf(1, 4, 10),               // Tau, Leo, Aqu
+        MuhurthaProfileId.ANNA_PRASHANA to setOf(1, 2, 3, 8, 11),          // Tau, Gem, Can, Sag, Pis
+        MuhurthaProfileId.UPANAYANA to setOf(0, 1, 2, 3, 4, 10, 11),       // Ari, Tau, Gem, Can, Leo, Aqu, Pis
+        MuhurthaProfileId.GRUHARAMBHA to setOf(0, 1, 3, 4, 6, 10),         // Tau, Leo, Aqu, Ari, Can, Lib
+        MuhurthaProfileId.SHOP_OPENING to setOf(1, 2, 4, 5, 6, 8, 10, 11), // Sthira + benefic commercial signs
+        MuhurthaProfileId.NEW_JOB to setOf(0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11),
+        MuhurthaProfileId.SEEMANTA to setOf(0, 8, 11)                      // Ari, Sag, Pis
+    )
+
+    private val RASHI_NAME_TO_INDEX: Map<String, Int> = mapOf(
+        "0" to 0, "aries" to 0, "mesha" to 0, "ari" to 0, "mesh" to 0,
+        "1" to 1, "taurus" to 1, "vrishabha" to 1, "vrishaba" to 1, "vrsabha" to 1, "tau" to 1,
+        "2" to 2, "gemini" to 2, "mithuna" to 2, "mithun" to 2, "gem" to 2,
+        "3" to 3, "cancer" to 3, "karka" to 3, "karkataka" to 3, "kark" to 3, "can" to 3,
+        "4" to 4, "leo" to 4, "simha" to 4, "singha" to 4, "sinha" to 4,
+        "5" to 5, "virgo" to 5, "kanya" to 5, "vir" to 5,
+        "6" to 6, "libra" to 6, "tula" to 6, "thula" to 6, "lib" to 6,
+        "7" to 7, "scorpio" to 7, "vrishchika" to 7, "vrischika" to 7, "vruschika" to 7, "sco" to 7,
+        "8" to 8, "sagittarius" to 8, "dhanu" to 8, "dhanus" to 8, "dhanur" to 8, "sag" to 8,
+        "9" to 9, "capricorn" to 9, "makara" to 9, "makar" to 9, "cap" to 9,
+        "10" to 10, "aquarius" to 10, "kumbha" to 10, "kumbh" to 10, "aqu" to 10,
+        "11" to 11, "pisces" to 11, "meena" to 11, "mina" to 11, "meen" to 11, "pis" to 11
+    )
 
     // Classical Durmuhurtha daytime muhurtha indices (1..15) per weekday (0=Sun..6=Sat)
     private val DURMUHURTHA_SLOTS: Map<Int, Set<Int>> = mapOf(
@@ -79,18 +121,51 @@ object ShastricFilterEngine {
         val clearedPenalties: List<String>,
         val shields: List<String>,
         val bonusBadges: List<String>,
-        val bonusScore: Int
+        val bonusScore: Int,
+        val hasGandantaSlice: Boolean = false,
+        val hasDurmuhurthaSlice: Boolean = false,
+        val blockCodes: List<String> = emptyList()
     ) {
         val isShielded: Boolean get() = shields.isNotEmpty() && clearedPenalties.isNotEmpty()
+        val isSliceTrimmed: Boolean get() = hasGandantaSlice || hasDurmuhurthaSlice
     }
 
-    /** Check whether a date/snapshot falls in Shoonya Masa (both Solar Rashi & Lunar Masa). */
+    /** Maps any English/Sanskrit Rashi string or 0-based numeric token to 0..11 (or null). */
+    fun normalizeRashiIndex(raw: String?): Int? {
+        if (raw.isNullOrBlank()) return null
+        val key = raw.trim().lowercase().replace(Regex("[^a-z0-9]"), "")
+        RASHI_NAME_TO_INDEX[key]?.let { return it }
+        if (key.length >= 3) {
+            val prefix = key.substring(0, 3)
+            RASHI_NAME_TO_INDEX[prefix]?.let { return it }
+        }
+        return null
+    }
+
+    /** Returns 0-based Rashi index (0=Aries/Mesha .. 11=Pisces/Meena) from sidereal longitude. */
+    fun rashiIndexFromLongitude(siderealLon: Double): Int =
+        floor(normalize360(siderealLon) / 30.0).toInt().coerceIn(0, 11)
+
+    /** Returns 0-based Rashi index (0..11) from a Rashi enum. */
+    fun rashiIndex(rashi: Rashi): Int = (rashi.number - 1).coerceIn(0, 11)
+
+    /** Normalized 0..11 allowed Lagna indices for a given Muhurtha profile. */
+    fun allowedLagnaIndicesFor(
+        profile: MuhurthaProfile,
+        rulesConfig: MuhurthaRulesConfig? = null
+    ): Set<Int> {
+        val fromJson = rulesConfig?.eventForProfile(profile.id)?.allowedLagnaIndices.orEmpty()
+        if (fromJson.isNotEmpty()) return fromJson
+        return ALLOWED_LAGNA_INDICES_BY_PROFILE[profile.id] ?: (0..11).toSet()
+    }
+
+    /** Check whether a date/snapshot falls in Shoonya Masa (numeric Solar Rashi 0..11 & Lunar Masa). */
     fun checkShoonyaMasa(
         profile: MuhurthaProfile,
         siderealSunLon: Double,
         masaEn: String
     ): String? {
-        val sunSignIdx = floor(normalize360(siderealSunLon) / 30.0).toInt().coerceIn(0, 11)
+        val sunSignIdx = rashiIndexFromLongitude(siderealSunLon)
         val allowUpanayanaException = profile.id == MuhurthaProfileId.UPANAYANA
         val masaNorm = masaEn.trim().lowercase()
 
@@ -178,7 +253,7 @@ object ShastricFilterEngine {
         return slotIdx in slots
     }
 
-    /** Day-level Tier 1 hard-block check (reused in Step 2 date scanning). */
+    /** Day-level Tier 1 core hard-block check (reused in Step 2 date scanning). */
     fun evaluateDayTier1Blocks(
         profile: MuhurthaProfile,
         dayOfWeek: Int,
@@ -198,13 +273,18 @@ object ShastricFilterEngine {
         }
         blocks += checkSunMoonCombustion(snap, isVenusRetrograde)
         if (isEclipseProximity(snap)) blocks += "Grahanotpata (Eclipse)"
-        if (isSuryaSankramana(siderealSunLon)) blocks += "Surya Sankramana (±16 Ghatis)"
         if (yogaNumber in BLOCKED_YOGAS) blocks += "Blocked Yoga (#$yogaNumber)"
         if (isVishtiBhadra) blocks += "Bhadra (Vishti Karana)"
         return blocks
     }
 
-    /** Full minute-level 2-Tier Shastric Evaluation + Dosha Nullification Shield + Benefic Bonus. */
+    /**
+     * Full slice-level 2-Tier Shastric Evaluation + Dosha Nullification Shield + Benefic Bonus.
+     *
+     * Note: Gandanta and Durmuhurtha are returned as slice-trimming flags (`hasGandantaSlice`,
+     * `hasDurmuhurthaSlice`) rather than full-Lagna Tier 1 blocks, so the scanner trims only
+     * the overlapping slice instead of rejecting the entire Lagna.
+     */
     fun evaluateWindow(
         profile: MuhurthaProfile,
         dayOfWeek: Int,
@@ -217,76 +297,100 @@ object ShastricFilterEngine {
         nakshatra: Nakshatra,
         fullPanchanga: FullPanchangaContext,
         participantJanmaLagnas: List<Pair<String, Rashi>>,
-        isVenusRetrograde: Boolean = false
+        isVenusRetrograde: Boolean = false,
+        rulesConfig: MuhurthaRulesConfig? = null,
+        enforceAllowedLagna: Boolean = true
     ): ShastricEvaluation {
         val localHour = minuteOfDay / 60.0
         val sunSid = snap.siderealLongitudes.getValue(Planet.SUN)
         val moonSid = snap.siderealLongitudes.getValue(Planet.MOON)
         val lagnaLon = chart.ascendantSidereal
-        val lagnaRashi = Rashi.fromLongitude(lagnaLon)
+        val lagnaIdx = rashiIndexFromLongitude(lagnaLon)
+        val moonIdx = rashiIndexFromLongitude(moonSid)
+        val allowedLagnas = allowedLagnaIndicesFor(profile, rulesConfig)
 
-        // --- TIER 1: HARD BLOCKS (Never Override) ---
+        // --- TIER 1: CORE HARD BLOCKS ONLY (Never Override) ---
         val tier1 = mutableListOf<String>()
-        if (dayOfWeek in STRICTLY_EXCLUDED_VARAS) tier1 += "Excluded Vara"
-        if (profile.preNoonOnly && minuteOfDay >= 720) tier1 += "Upanayana After Noon"
-        checkShoonyaMasa(profile, sunSid, fullPanchanga.masaEn)?.let { tier1 += it }
-        if (tithi.pakshaNumber in STRICTLY_EXCLUDED_TITHIS || tithi.absoluteNumber == 30) {
-            tier1 += "Excluded Tithi (${tithi.name})"
+        val blockCodes = mutableListOf<String>()
+        fun addBlock(code: String, label: String) {
+            blockCodes += code
+            tier1 += label
         }
-        tier1 += checkSunMoonCombustion(snap, isVenusRetrograde)
-        if (isEclipseProximity(snap)) tier1 += "Grahanotpata (Eclipse)"
-        if (isSuryaSankramana(sunSid)) tier1 += "Surya Sankramana (±16 Ghatis)"
-        if (fullPanchanga.yoga.number in BLOCKED_YOGAS) {
-            tier1 += "${fullPanchanga.yoga.en} Yoga"
-        }
-        if (fullPanchanga.karana.isVishtiBhadra) tier1 += "Bhadra (Vishti Karana)"
-        if (isDurmuhurtha(dayOfWeek, localHour, sunriseLocal, sunsetLocal)) tier1 += "Durmuhurtha"
-        if (isGandanta(moonSid) || isGandanta(lagnaLon)) tier1 += "Gandanta"
 
-        val moonHouse = chart.planetHouses[Planet.MOON] ?: wholeSignHouse(lagnaRashi, Rashi.fromLongitude(moonSid))
-        if (moonHouse in setOf(6, 8, 12)) tier1 += "Moon in H$moonHouse"
+        if (dayOfWeek in STRICTLY_EXCLUDED_VARAS) addBlock("vara", "Excluded Vara")
+        if (profile.preNoonOnly && minuteOfDay >= 720) addBlock("pre_noon", "Upanayana After Noon")
+        checkShoonyaMasa(profile, sunSid, fullPanchanga.masaEn)?.let { addBlock("shoonya", it) }
+        if (tithi.pakshaNumber in STRICTLY_EXCLUDED_TITHIS || tithi.absoluteNumber == 30) {
+            addBlock("tithi", "Excluded Tithi (${tithi.name})")
+        }
+        val combustBlocks = checkSunMoonCombustion(snap, isVenusRetrograde)
+        combustBlocks.forEach { addBlock("combustion", it) }
+        if (isEclipseProximity(snap)) addBlock("eclipse", "Grahanotpata (Eclipse)")
+        if (fullPanchanga.yoga.number in BLOCKED_YOGAS) {
+            addBlock("yoga", "${fullPanchanga.yoga.en} Yoga")
+        }
+        if (fullPanchanga.karana.isVishtiBhadra) addBlock("bhadra", "Bhadra (Vishti Karana)")
+        if (enforceAllowedLagna && lagnaIdx !in allowedLagnas) {
+            addBlock("lagna_not_allowed", "Lagna not allowed (${Rashi.entries[lagnaIdx].sanskritName})")
+        }
+
+        val moonHouse = ((moonIdx - lagnaIdx + 12) % 12) + 1
+        if (moonHouse in setOf(6, 8, 12)) addBlock("moon_6_8_12", "Moon in H$moonHouse")
 
         participantJanmaLagnas.forEach { (label, janmaLagna) ->
-            val eighthFromLagna = Rashi.entries[(janmaLagna.number - 1 + 7) % 12]
-            if (lagnaRashi == eighthFromLagna) {
-                tier1 += "Ashtama Lagna ($label)"
+            val janmaIdx = rashiIndex(janmaLagna)
+            val eighthIdx = (janmaIdx + 7) % 12
+            if (lagnaIdx == eighthIdx) {
+                addBlock("ashtama_lagna", "Ashtama Lagna ($label)")
             }
         }
 
+        val venusHouse = chart.planetHouses[Planet.VENUS] ?: (((rashiIndexFromLongitude(snap.siderealLongitudes.getValue(Planet.VENUS)) - lagnaIdx + 12) % 12) + 1)
+        if (profile.id == MuhurthaProfileId.VIVAHA && venusHouse == 6) {
+            addBlock("bhrigu_shatka", "Bhrigu Shatka (Venus in 6th)")
+        }
+
+        val marsHouse = chart.planetHouses[Planet.MARS] ?: (((rashiIndexFromLongitude(snap.siderealLongitudes.getValue(Planet.MARS)) - lagnaIdx + 12) % 12) + 1)
+        if (profile.id in setOf(MuhurthaProfileId.VIVAHA, MuhurthaProfileId.GRUHA_PRAVESHA) && marsHouse == 8) {
+            addBlock("kujashtama", "Kujashtama (Mars in 8th)")
+        }
+
+        // --- SLICE-TRIMMING FLAGS (Trim only overlapping slice, NOT entire Lagna) ---
+        val hasDurmuhurtha = isDurmuhurtha(dayOfWeek, localHour, sunriseLocal, sunsetLocal)
+        val hasGandanta = isGandanta(moonSid) || isGandanta(lagnaLon)
+
+        // --- TIER 2: SOFT PENALTIES (Never Hard Block; Cancellable by Shield) ---
+        val tier2 = mutableListOf<String>()
         val h2Planets = chart.planetHouses.filterValues { it == 2 }.keys
         val h12Planets = chart.planetHouses.filterValues { it == 12 }.keys
         if (h2Planets.any { it.isNaturalMalefic } && h12Planets.any { it.isNaturalMalefic }) {
-            tier1 += "Karthari Dosha (H2 & H12)"
+            tier2 += "Karthari Dosha (H2 & H12)"
         }
-
-        val venusHouse = chart.planetHouses[Planet.VENUS] ?: 0
-        if (profile.id == MuhurthaProfileId.VIVAHA && venusHouse == 6) {
-            tier1 += "Bhrigu Shatka (Venus in 6th)"
-        }
-
-        val marsHouse = chart.planetHouses[Planet.MARS] ?: 0
-        if (profile.id in setOf(MuhurthaProfileId.VIVAHA, MuhurthaProfileId.GRUHA_PRAVESHA) && marsHouse == 8) {
-            tier1 += "Kujashtama (Mars in 8th)"
-        }
-
-        // --- TIER 2: SOFT PENALTIES (Cancellable by Shield) ---
-        val tier2 = mutableListOf<String>()
         if (isPapashadvarga(lagnaLon)) tier2 += "Papashadvarga"
         if (isKunavamsa(lagnaLon)) tier2 += "Kunavamsa"
         if (profile.id != MuhurthaProfileId.VIVAHA) {
-            val moonRashi = Rashi.fromLongitude(moonSid)
             val moonCoOccupants = Planet.entries.filter { p ->
-                p != Planet.MOON && (chart.planetHouses[p] == moonHouse || Rashi.fromLongitude(snap.siderealLongitudes.getValue(p)) == moonRashi)
+                p != Planet.MOON && (chart.planetHouses[p] == moonHouse || rashiIndexFromLongitude(snap.siderealLongitudes.getValue(p)) == moonIdx)
             }
             if (moonCoOccupants.isNotEmpty()) tier2 += "Sagraha Chandra"
         }
         if (isVishaGhatika(moonSid)) tier2 += "Rashi Visha Ghatika"
         if (isEkargala(sunSid, moonSid, fullPanchanga.yoga.number)) tier2 += "Ekargala"
+        if (fullPanchanga.yoga.number in SOFT_PENALTY_YOGAS) {
+            tier2 += "${fullPanchanga.yoga.en} Yoga (minor)"
+        }
+        if (isSuryaSankramana(sunSid)) tier2 += "Surya Sankramana (minor)"
         if (dayOfWeek == 0) tier2 += "Sunday Vara (minor)"
+        // Minor Sthana Shuddhi notes for non-core pure houses
+        profile.pureMaleficFreeHouses.forEach { h ->
+            if (chart.planetHouses.filterValues { it == h }.keys.any { it.isNaturalMalefic }) {
+                tier2 += "Sthana Shuddhi H$h (minor)"
+            }
+        }
 
         // --- DOSHA NULLIFICATION SHIELD (Parihara) ---
         val shields = mutableListOf<String>()
-        val guruHouse = chart.planetHouses[Planet.JUPITER] ?: 0
+        val guruHouse = chart.planetHouses[Planet.JUPITER] ?: (((rashiIndexFromLongitude(snap.siderealLongitudes.getValue(Planet.JUPITER)) - lagnaIdx + 12) % 12) + 1)
         val guruSep = angularSeparation(snap.siderealLongitudes.getValue(Planet.JUPITER), sunSid)
         val guruCoPlanets = chart.planetHouses.filterValues { it == guruHouse }.keys
         val guruUnafflicted = guruSep >= MuhurthaSuiteEngine.GURU_COMBUSTION_MIN_DEG &&
@@ -295,7 +399,7 @@ object ShastricFilterEngine {
         if (tier1.isEmpty() && guruHouse in SHIELD_GURU_HOUSES && guruUnafflicted) {
             shields += BADGE_GURU_SHIELD
         }
-        val sunHouse = chart.planetHouses[Planet.SUN] ?: 0
+        val sunHouse = chart.planetHouses[Planet.SUN] ?: (((rashiIndexFromLongitude(sunSid) - lagnaIdx + 12) % 12) + 1)
         if (tier1.isEmpty() && sunHouse == 11) {
             shields += BADGE_SURYA_SHIELD
         }
@@ -331,16 +435,19 @@ object ShastricFilterEngine {
             clearedPenalties = clearedPenalties,
             shields = shields,
             bonusBadges = bonusBadges,
-            bonusScore = bonusScore
+            bonusScore = bonusScore,
+            hasGandantaSlice = hasGandanta,
+            hasDurmuhurthaSlice = hasDurmuhurtha,
+            blockCodes = blockCodes.distinct()
         )
     }
 
     /** Majority (>=4 of 6) of Lagna's Shadvargas (D1, D2, D3, D9, D12, D30) ruled by natural malefics. */
     fun isPapashadvarga(lagnaLon: Double): Boolean {
         val norm = normalize360(lagnaLon)
-        val rashiIdx = floor(norm / 30.0).toInt().coerceIn(0, 11)
+        val rashiIdx = rashiIndexFromLongitude(norm)
         val deg = norm % 30.0
-        val isOdd = (rashiIdx % 2 == 0) // 0=Mesha (odd)
+        val isOdd = (rashiIdx % 2 == 0)
 
         val d1Lord = Rashi.entries[rashiIdx].lord
         val d2Lord = if (isOdd) {
@@ -385,7 +492,7 @@ object ShastricFilterEngine {
     /** Lagna's Navamsha falling in 6, 8, or 12 from Lagna Rashi. */
     fun isKunavamsa(lagnaLon: Double): Boolean {
         val nav = NavamshaInfo.fromLongitude(lagnaLon)
-        val houseFromRashi = ((nav.navamshaRashi.number - nav.rashi.number + 12) % 12) + 1
+        val houseFromRashi = ((rashiIndex(nav.navamshaRashi) - rashiIndex(nav.rashi) + 12) % 12) + 1
         return houseFromRashi in setOf(6, 8, 12)
     }
 
@@ -407,7 +514,4 @@ object ShastricFilterEngine {
         val dist = ((moonNak - sunNak + 27) % 27) + 1
         return dist % 2 == 1
     }
-
-    private fun wholeSignHouse(lagnaRashi: Rashi, targetRashi: Rashi): Int =
-        ((targetRashi.number - lagnaRashi.number + 12) % 12) + 1
 }

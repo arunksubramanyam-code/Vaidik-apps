@@ -396,6 +396,7 @@ class VivahaAstronomyUnitTest {
             guruSepDeg: Double = 60.0,
             sunHouse: Int = 3,
             moonHouse: Int = 4,
+            moonLon: Double = 95.0,
             venusHouse: Int = 1,
             marsHouse: Int = 3,
             mercuryHouse: Int = 10,
@@ -409,7 +410,7 @@ class VivahaAstronomyUnitTest {
             val sunLon = 45.0
             val lons = mapOf(
                 Planet.SUN to sunLon,
-                Planet.MOON to 95.0,
+                Planet.MOON to moonLon,
                 Planet.MARS to 105.0,
                 Planet.MERCURY to 315.0,
                 Planet.JUPITER to (sunLon + guruSepDeg) % 360.0,
@@ -469,12 +470,136 @@ class VivahaAstronomyUnitTest {
         assertTrue(buildEval(profile = MuhurthaProfiles.VIVAHA, venusHouse = 6).tier1Blocks.any { it.contains("Bhrigu") })
         assertTrue(buildEval(profile = MuhurthaProfiles.VIVAHA, marsHouse = 8).tier1Blocks.any { it.contains("Kujashtama") })
         assertTrue(buildEval(profile = MuhurthaProfiles.GRUHA_PRAVESHA, marsHouse = 8).tier1Blocks.any { it.contains("Kujashtama") })
-        assertTrue(buildEval(moonHouse = 8).tier1Blocks.any { it.contains("Moon in H8") })
-        assertTrue(buildEval(marsHouse = 2, saturnHouse = 12).tier1Blocks.any { it.contains("Karthari") })
+        // Sagittarius (255°) is 8th sign from Lagna Vrishabha (45°)
+        assertTrue(buildEval(moonHouse = 8, moonLon = 255.0).tier1Blocks.any { it.contains("Moon in H8") })
+        // Karthari Dosha is now Tier 2 (soft penalty, NOT a Tier 1 hard block)
+        val karthari = buildEval(marsHouse = 2, saturnHouse = 12, sunHouse = 3, guruHouse = 7)
+        assertTrue("Karthari must not hard-block Tier 1", karthari.tier1Passed)
+        assertTrue(karthari.rawTier2Penalties.any { it.contains("Karthari") })
         assertTrue(buildEval(yogaNum = 17).tier1Blocks.any { it.contains("Yoga") })
         assertTrue(buildEval(isVishti = true).tier1Blocks.any { it.contains("Bhadra") })
         // Ashtama Lagna: Lagna Vrishabha(2) is 8th from Tula(7)
         assertTrue(buildEval(janmaLagnas = listOf("Groom" to Rashi.TULA)).tier1Blocks.any { it.contains("Ashtama Lagna") })
+    }
+
+    @Test
+    fun testNormalizedRashiIndicesSliceTrimmingAndDaytimeScan() {
+        // 1. Numeric Rashi index normalization prevents English vs Sanskrit mismatches
+        assertEquals(0, ShastricFilterEngine.normalizeRashiIndex("Aries"))
+        assertEquals(0, ShastricFilterEngine.normalizeRashiIndex("Mesha"))
+        assertEquals(1, ShastricFilterEngine.normalizeRashiIndex("Taurus"))
+        assertEquals(1, ShastricFilterEngine.normalizeRashiIndex("Vrishabha"))
+        assertEquals(11, ShastricFilterEngine.normalizeRashiIndex("Pisces"))
+        assertEquals(11, ShastricFilterEngine.normalizeRashiIndex("Meena"))
+        assertEquals(
+            ShastricFilterEngine.normalizeRashiIndex("Taurus"),
+            ShastricFilterEngine.normalizeRashiIndex("Vrishabha")
+        )
+
+        // 2. JSON config maps English Lagna strings to normalized 0..11 indices
+        val rawJson = java.io.File("src/main/assets/muhurtha_rules_21.json").readText()
+        val cfg = MuhurthaRulesConfig.parseJson(rawJson)
+        val vivahaAllowed = ShastricFilterEngine.allowedLagnaIndicesFor(MuhurthaProfiles.VIVAHA, cfg)
+        assertTrue("Taurus (1) must be allowed for Vivaha", 1 in vivahaAllowed)
+        assertTrue("Allowed indices must stay in 0..11", vivahaAllowed.all { it in 0..11 })
+
+        // 3. Gandanta & Durmuhurtha flag slice trimming without hard-blocking Tier 1
+        val sunLon = 45.0
+        val lons = mapOf(
+            Planet.SUN to sunLon,
+            Planet.MOON to 160.0, // Virgo (5): 2nd from Leo (4), avoids Moon in 6/8/12
+            Planet.MARS to 105.0,
+            Planet.MERCURY to 315.0,
+            Planet.JUPITER to 105.0,
+            Planet.VENUS to 65.0,
+            Planet.SATURN to 340.0,
+            Planet.RAHU to 200.0,
+            Planet.KETU to 20.0
+        )
+        val snap = EphemerisEngine.PlanetarySnapshot(2461175.0, 24.2, 23.4, 0.0, lons, 69.2, 119.2)
+        val houses = mapOf(
+            Planet.SUN to 3, Planet.MOON to 4, Planet.MARS to 3, Planet.MERCURY to 10,
+            Planet.JUPITER to 5, Planet.VENUS to 1, Planet.SATURN to 11, Planet.RAHU to 6, Planet.KETU to 12
+        )
+        // Lagna at 120.5° is Gandanta (water-fire junction at Cancer/Leo boundary)
+        val gandantaCusps = DoubleArray(12) { (120.5 + it * 30.0) % 360.0 }
+        val gandantaChart = EphemerisEngine.PlacidusChart(snap, gandantaCusps, gandantaCusps, 120.5, 30.5, houses)
+        val tithi = TithiInfo(2, Paksha.SHUKLA, 2, "Dwitiya", true)
+        val gandantaEval = ShastricFilterEngine.evaluateWindow(
+            profile = MuhurthaProfiles.VIVAHA,
+            dayOfWeek = 1, // Monday
+            minuteOfDay = 540,
+            sunriseLocal = 6.0,
+            sunsetLocal = 18.0,
+            snap = snap,
+            chart = gandantaChart,
+            tithi = tithi,
+            nakshatra = Nakshatra.ROHINI,
+            fullPanchanga = FullPanchangaContext(
+                1948, "Parabhava", "ಪರಾಭವ", "पराभव", "Uttarayana", "ಉತ್ತರಾಯಣ", "उत्तरायण",
+                true, "Vasanta", "ವಸಂತ", "वसन्त", "Vaishakha", "", "", MasaSystem.AMANTA,
+                YogaInfo(2, "Priti", "", ""), KaranaInfo(2, "Bava", "", "", false)
+            ),
+            participantJanmaLagnas = emptyList(),
+            enforceAllowedLagna = false
+        )
+        assertTrue("Gandanta should NOT hard-block Tier 1", gandantaEval.tier1Passed)
+        assertTrue("Gandanta flag must be set for slice trimming", gandantaEval.hasGandantaSlice)
+
+        // 4. Full daytime 15-min Lagna scan returns valid windows & diagnostics
+        val readiness = MuhurthaSuiteEngine.evaluateYajamanaReadiness(
+            MuhurthaSuiteEngine.defaultParticipantsFor(MuhurthaProfiles.VIVAHA),
+            CivilDate(2026, 11, 1),
+            GeoLocation.BENGALURU,
+            AyanamshaType.LAHIRI
+        )
+        val dateSummary = MuhurthaSuiteEngine.scanPersonalizedDates(
+            profile = MuhurthaProfiles.VIVAHA,
+            participants = readiness,
+            startDate = CivilDate(2026, 11, 1),
+            endDate = CivilDate(2026, 12, 31),
+            location = GeoLocation.BENGALURU,
+            ayanamsha = AyanamshaType.LAHIRI,
+            masaSystem = MasaSystem.AMANTA
+        )
+        assertTrue("Expected passing Vivaha dates", dateSummary.passingDates.isNotEmpty())
+        val firstDate = dateSummary.passingDates.first()
+        val scanReport = MuhurthaSuiteEngine.scanExactMuhurthaWindows(
+            profile = MuhurthaProfiles.VIVAHA,
+            dateResult = firstDate,
+            participants = readiness,
+            location = GeoLocation.BENGALURU,
+            ayanamsha = AyanamshaType.LAHIRI,
+            masaSystem = MasaSystem.AMANTA,
+            rulesConfig = cfg,
+            useDaytimeBounds = true
+        )
+        assertEquals(15, scanReport.diagnostics.intervalMinutes)
+        assertTrue(scanReport.diagnostics.totalSlotsScanned > 0)
+        assertTrue(
+            "Expected clean daytime Lagna windows or populated rejection diagnostics",
+            scanReport.windows.isNotEmpty() || scanReport.diagnostics.rejectionCounts.isNotEmpty()
+        )
+        var anyWindowFound = scanReport.windows.isNotEmpty()
+        if (!anyWindowFound) {
+            for (d in dateSummary.passingDates.drop(1).take(5)) {
+                val r = MuhurthaSuiteEngine.scanExactMuhurthaWindows(
+                    profile = MuhurthaProfiles.VIVAHA,
+                    dateResult = d,
+                    participants = readiness,
+                    location = GeoLocation.BENGALURU,
+                    ayanamsha = AyanamshaType.LAHIRI,
+                    masaSystem = MasaSystem.AMANTA,
+                    rulesConfig = cfg,
+                    useDaytimeBounds = true
+                )
+                if (r.windows.isNotEmpty()) {
+                    anyWindowFound = true
+                    break
+                }
+            }
+        }
+        assertTrue("Expected at least one clean daytime Lagna window across passing Vivaha dates", anyWindowFound)
     }
 
     @Test

@@ -2,6 +2,9 @@
  * Arunodaya Darpana — 2-Tier Shastric Filter + Dosha Nullification Shield (Parihara)
  * Mirrors app/src/main/java/com/example/astrology/ShastricFilterEngine.kt
  * and aligns with ./muhurtha_rules_21.json.
+ *
+ * All Rashi / Lagna comparisons are normalized to numeric indices:
+ *   0 = Aries/Mesha .. 11 = Pisces/Meena
  */
 (function (root) {
   'use strict';
@@ -12,11 +15,39 @@
 
   const STRICTLY_EXCLUDED_TITHIS = [1, 4, 6, 8, 12, 14, 15];
   const STRICTLY_EXCLUDED_VARAS = [2, 6]; // Tue, Sat
-  const BLOCKED_YOGAS = [1, 17, 19, 27]; // Vishkambha, Vyatipata, Parigha, Vaidhriti
+  const BLOCKED_YOGAS = [17, 27]; // Vyatipata, Vaidhriti (Core Tier 1)
+  const SOFT_PENALTY_YOGAS = [1, 19]; // Vishkambha, Parigha (Tier 2 minor)
   const SHIELD_GURU_HOUSES = [1, 4, 5, 9, 10]; // Excludes 7th
   const BONUS_BENEFIC_HOUSES = [1, 4, 5, 9, 10];
   const SHOONYA_SOLAR_RASHIS = [2, 5, 8, 11]; // Mithuna, Kanya, Dhanu, Meena
   const SHOONYA_LUNAR_MASAS = ['ashadha', 'bhadrapada', 'pausha', 'pushya', 'chaitra'];
+
+  const ALLOWED_LAGNA_INDICES_BY_PROFILE = {
+    VIVAHA: [1, 2, 3, 5, 6, 8, 11],
+    NAMAKARANA: [1, 4, 7, 10],
+    GRUHA_PRAVESHA: [1, 4, 10],
+    ANNA_PRASHANA: [1, 2, 3, 8, 11],
+    UPANAYANA: [0, 1, 2, 3, 4, 10, 11],
+    GRUHARAMBHA: [0, 1, 3, 4, 6, 10],
+    SHOP_OPENING: [1, 2, 4, 5, 6, 8, 10, 11],
+    NEW_JOB: [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11],
+    SEEMANTA: [0, 8, 11]
+  };
+
+  const RASHI_NAME_TO_INDEX = {
+    0: 0, aries: 0, mesha: 0, ari: 0, mesh: 0,
+    1: 1, taurus: 1, vrishabha: 1, vrishaba: 1, vrsabha: 1, tau: 1,
+    2: 2, gemini: 2, mithuna: 2, mithun: 2, gem: 2,
+    3: 3, cancer: 3, karka: 3, karkataka: 3, kark: 3, can: 3,
+    4: 4, leo: 4, simha: 4, singha: 4, sinha: 4,
+    5: 5, virgo: 5, kanya: 5, vir: 5,
+    6: 6, libra: 6, tula: 6, thula: 6, lib: 6,
+    7: 7, scorpio: 7, vrishchika: 7, vrischika: 7, vruschika: 7, sco: 7,
+    8: 8, sagittarius: 8, dhanu: 8, dhanus: 8, dhanur: 8, sag: 8,
+    9: 9, capricorn: 9, makara: 9, makar: 9, cap: 9,
+    10: 10, aquarius: 10, kumbha: 10, kumbh: 10, aqu: 10,
+    11: 11, pisces: 11, meena: 11, mina: 11, meen: 11, pis: 11
+  };
 
   const DURMUHURTHA_SLOTS = {
     0: [14],
@@ -42,8 +73,43 @@
 
   const MALEFIC_SET = new Set(['SUN', 'MARS', 'SATURN', 'RAHU', 'KETU']);
 
+  function normalizeRashiIndex(raw) {
+    if (raw === null || raw === undefined) return null;
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      const n = Math.floor(raw);
+      return n >= 0 && n <= 11 ? n : null;
+    }
+    if (typeof raw === 'object') {
+      if (typeof raw.number === 'number') return ((raw.number - 1) % 12 + 12) % 12;
+      if (raw.id) return normalizeRashiIndex(raw.id);
+      if (raw.sanskritName) return normalizeRashiIndex(raw.sanskritName);
+      if (raw.englishName) return normalizeRashiIndex(raw.englishName);
+    }
+    const key = String(raw).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (Object.prototype.hasOwnProperty.call(RASHI_NAME_TO_INDEX, key)) {
+      return RASHI_NAME_TO_INDEX[key];
+    }
+    if (key.length >= 3) {
+      const pref = key.slice(0, 3);
+      if (Object.prototype.hasOwnProperty.call(RASHI_NAME_TO_INDEX, pref)) {
+        return RASHI_NAME_TO_INDEX[pref];
+      }
+    }
+    return null;
+  }
+
+  function rashiIndexFromLongitude(siderealLon) {
+    return Math.max(0, Math.min(11, Math.floor(normalize360(siderealLon) / 30)));
+  }
+
+  function allowedLagnaIndicesFor(profile) {
+    const id = profile && profile.id;
+    const list = ALLOWED_LAGNA_INDICES_BY_PROFILE[id];
+    return Array.isArray(list) ? list : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  }
+
   function checkShoonyaMasa(profile, siderealSunLon, masaEn) {
-    const sunSignIdx = Math.max(0, Math.min(11, Math.floor(normalize360(siderealSunLon) / 30)));
+    const sunSignIdx = rashiIndexFromLongitude(siderealSunLon);
     const allowUpanayana = profile.id === 'UPANAYANA';
     const masaNorm = String(masaEn || '').trim().toLowerCase();
 
@@ -130,7 +196,7 @@
 
   function isPapashadvarga(lagnaLon) {
     const norm = normalize360(lagnaLon);
-    const rIdx = Math.max(0, Math.min(11, Math.floor(norm / 30)));
+    const rIdx = rashiIndexFromLongitude(norm);
     const deg = norm % 30;
     const isOdd = rIdx % 2 === 0;
     const lordId = (idx) => V.RASHIS[idx].lordId || V.RASHIS[idx].lord.id;
@@ -148,7 +214,9 @@
 
   function isKunavamsa(lagnaLon) {
     const nav = V.navamshaFromLongitude(lagnaLon);
-    const h = ((nav.navamshaRashi.number - nav.rashi.number + 12) % 12) + 1;
+    const nIdx = normalizeRashiIndex(nav.navamshaRashi);
+    const rIdx = normalizeRashiIndex(nav.rashi);
+    const h = ((nIdx - rIdx + 12) % 12) + 1;
     return h === 6 || h === 8 || h === 12;
   }
 
@@ -178,71 +246,91 @@
   function evaluateWindow(opts) {
     const {
       profile, dayOfWeek, minuteOfDay, sunriseLocal, sunsetLocal,
-      snap, chart, tithi, fullPanchanga, participantJanmaLagnas, isVenusRetro
+      snap, chart, tithi, fullPanchanga, participantJanmaLagnas, isVenusRetro,
+      enforceAllowedLagna = true
     } = opts;
     const localHour = minuteOfDay / 60;
     const sunSid = snap.siderealLongitudes.SUN;
     const moonSid = snap.siderealLongitudes.MOON;
     const lagnaLon = chart.ascendantSidereal;
-    const lagnaRashi = V.rashiFromLongitude(lagnaLon);
+    const lagnaIdx = rashiIndexFromLongitude(lagnaLon);
+    const moonIdx = rashiIndexFromLongitude(moonSid);
+    const allowedLagnas = allowedLagnaIndicesFor(profile);
 
-    // Tier 1: Hard Blocks
+    // Tier 1: Core Hard Blocks ONLY
     const tier1 = [];
-    if (STRICTLY_EXCLUDED_VARAS.includes(dayOfWeek)) tier1.push('Excluded Vara');
-    if (profile.preNoonOnly && minuteOfDay >= 720) tier1.push('Upanayana After Noon');
-    const shoonyaMsg = checkShoonyaMasa(profile, sunSid, fullPanchanga.masaEn);
-    if (shoonyaMsg) tier1.push(shoonyaMsg);
-    if (STRICTLY_EXCLUDED_TITHIS.includes(tithi.pakshaNumber) || tithi.absoluteNumber === 30) {
-      tier1.push(`Excluded Tithi (${tithi.name})`);
-    }
-    tier1.push(...checkSunMoonCombustion(snap, isVenusRetro));
-    if (isEclipseProximity(snap)) tier1.push('Grahanotpata (Eclipse)');
-    if (isSuryaSankramana(sunSid)) tier1.push('Surya Sankramana (±16 Ghatis)');
-    if (BLOCKED_YOGAS.includes(fullPanchanga.yoga.number)) tier1.push(`${fullPanchanga.yoga.en} Yoga`);
-    if (fullPanchanga.karana.isVishti) tier1.push('Bhadra (Vishti Karana)');
-    if (isDurmuhurtha(dayOfWeek, localHour, sunriseLocal, sunsetLocal)) tier1.push('Durmuhurtha');
-    if (isGandanta(moonSid) || isGandanta(lagnaLon)) tier1.push('Gandanta');
+    const blockCodes = [];
+    const addBlock = (code, label) => {
+      if (!blockCodes.includes(code)) blockCodes.push(code);
+      tier1.push(label);
+    };
 
-    const moonHouse = chart.planetHouses.MOON || (((V.rashiFromLongitude(moonSid).number - lagnaRashi.number + 12) % 12) + 1);
-    if ([6, 8, 12].includes(moonHouse)) tier1.push(`Moon in H${moonHouse}`);
+    if (STRICTLY_EXCLUDED_VARAS.includes(dayOfWeek)) addBlock('vara', 'Excluded Vara');
+    if (profile.preNoonOnly && minuteOfDay >= 720) addBlock('pre_noon', 'Upanayana After Noon');
+    const shoonyaMsg = checkShoonyaMasa(profile, sunSid, fullPanchanga.masaEn);
+    if (shoonyaMsg) addBlock('shoonya', shoonyaMsg);
+    if (STRICTLY_EXCLUDED_TITHIS.includes(tithi.pakshaNumber) || tithi.absoluteNumber === 30) {
+      addBlock('tithi', `Excluded Tithi (${tithi.name})`);
+    }
+    checkSunMoonCombustion(snap, isVenusRetro).forEach((m) => addBlock('combustion', m));
+    if (isEclipseProximity(snap)) addBlock('eclipse', 'Grahanotpata (Eclipse)');
+    if (BLOCKED_YOGAS.includes(fullPanchanga.yoga.number)) addBlock('yoga', `${fullPanchanga.yoga.en} Yoga`);
+    if (fullPanchanga.karana.isVishti) addBlock('bhadra', 'Bhadra (Vishti Karana)');
+    if (enforceAllowedLagna && !allowedLagnas.includes(lagnaIdx)) {
+      const rName = V.RASHIS[lagnaIdx] ? V.RASHIS[lagnaIdx].sanskritName : String(lagnaIdx);
+      addBlock('lagna_not_allowed', `Lagna not allowed (${rName})`);
+    }
+
+    const moonHouse = ((moonIdx - lagnaIdx + 12) % 12) + 1;
+    if ([6, 8, 12].includes(moonHouse)) addBlock('moon_6_8_12', `Moon in H${moonHouse}`);
 
     (participantJanmaLagnas || []).forEach(({ label, rashi }) => {
-      const eighth = V.RASHIS[(rashi.number - 1 + 7) % 12];
-      if (lagnaRashi.number === eighth.number) tier1.push(`Ashtama Lagna (${label})`);
+      const jIdx = normalizeRashiIndex(rashi);
+      if (jIdx !== null && lagnaIdx === (jIdx + 7) % 12) {
+        addBlock('ashtama_lagna', `Ashtama Lagna (${label})`);
+      }
     });
 
+    const venusHouse = chart.planetHouses.VENUS || (((rashiIndexFromLongitude(snap.siderealLongitudes.VENUS) - lagnaIdx + 12) % 12) + 1);
+    if (profile.id === 'VIVAHA' && venusHouse === 6) addBlock('bhrigu_shatka', 'Bhrigu Shatka (Venus in 6th)');
+    const marsHouse = chart.planetHouses.MARS || (((rashiIndexFromLongitude(snap.siderealLongitudes.MARS) - lagnaIdx + 12) % 12) + 1);
+    if ((profile.id === 'VIVAHA' || profile.id === 'GRUHA_PRAVESHA') && marsHouse === 8) addBlock('kujashtama', 'Kujashtama (Mars in 8th)');
+
+    // Slice-trimming flags (NOT full-Lagna rejections)
+    const hasDurmuhurthaSlice = isDurmuhurtha(dayOfWeek, localHour, sunriseLocal, sunsetLocal);
+    const hasGandantaSlice = isGandanta(moonSid) || isGandanta(lagnaLon);
+
+    // Tier 2: Soft Penalties (Never Hard Block; Cancellable by Shield)
+    const tier2 = [];
     const h2Mal = E.PLANET_LIST.some((p) => chart.planetHouses[p.id] === 2 && p.isNaturalMalefic);
     const h12Mal = E.PLANET_LIST.some((p) => chart.planetHouses[p.id] === 12 && p.isNaturalMalefic);
-    if (h2Mal && h12Mal) tier1.push('Karthari Dosha (H2 & H12)');
-
-    const venusHouse = chart.planetHouses.VENUS || 0;
-    if (profile.id === 'VIVAHA' && venusHouse === 6) tier1.push('Bhrigu Shatka (Venus in 6th)');
-    const marsHouse = chart.planetHouses.MARS || 0;
-    if ((profile.id === 'VIVAHA' || profile.id === 'GRUHA_PRAVESHA') && marsHouse === 8) tier1.push('Kujashtama (Mars in 8th)');
-
-    // Tier 2: Soft Penalties (Cancellable)
-    const tier2 = [];
+    if (h2Mal && h12Mal) tier2.push('Karthari Dosha (H2 & H12)');
     if (isPapashadvarga(lagnaLon)) tier2.push('Papashadvarga');
     if (isKunavamsa(lagnaLon)) tier2.push('Kunavamsa');
     if (profile.id !== 'VIVAHA') {
-      const moonRashi = V.rashiFromLongitude(moonSid);
       const coOcc = E.PLANET_LIST.some((p) => p.id !== 'MOON' &&
-        (chart.planetHouses[p.id] === moonHouse || V.rashiFromLongitude(snap.siderealLongitudes[p.id]).number === moonRashi.number));
+        (chart.planetHouses[p.id] === moonHouse || rashiIndexFromLongitude(snap.siderealLongitudes[p.id]) === moonIdx));
       if (coOcc) tier2.push('Sagraha Chandra');
     }
     if (isVishaGhatika(moonSid)) tier2.push('Rashi Visha Ghatika');
     if (isEkargala(sunSid, moonSid, fullPanchanga.yoga.number)) tier2.push('Ekargala');
+    if (SOFT_PENALTY_YOGAS.includes(fullPanchanga.yoga.number)) tier2.push(`${fullPanchanga.yoga.en} Yoga (minor)`);
+    if (isSuryaSankramana(sunSid)) tier2.push('Surya Sankramana (minor)');
     if (dayOfWeek === 0) tier2.push('Sunday Vara (minor)');
+    (profile.pureHouses || []).forEach((h) => {
+      const malInH = E.PLANET_LIST.some((p) => chart.planetHouses[p.id] === h && p.isNaturalMalefic);
+      if (malInH) tier2.push(`Sthana Shuddhi H${h} (minor)`);
+    });
 
     // Dosha Nullification Shield (Parihara)
     const shields = [];
-    const guruHouse = chart.planetHouses.JUPITER || 0;
+    const guruHouse = chart.planetHouses.JUPITER || (((rashiIndexFromLongitude(snap.siderealLongitudes.JUPITER) - lagnaIdx + 12) % 12) + 1);
     const guruSep = angularSeparation(snap.siderealLongitudes.JUPITER, sunSid);
     const guruAfflicted = E.PLANET_LIST.some((p) => chart.planetHouses[p.id] === guruHouse && GURU_AFFLICTION_MALEFICS.includes(p.id));
     if (tier1.length === 0 && SHIELD_GURU_HOUSES.includes(guruHouse) && guruSep >= 11.0 && !guruAfflicted) {
       shields.push(BADGE_GURU_SHIELD);
     }
-    const sunHouse = chart.planetHouses.SUN || 0;
+    const sunHouse = chart.planetHouses.SUN || (((rashiIndexFromLongitude(sunSid) - lagnaIdx + 12) % 12) + 1);
     if (tier1.length === 0 && sunHouse === 11) {
       shields.push(BADGE_SURYA_SHIELD);
     }
@@ -266,12 +354,15 @@
     return {
       tier1Passed: tier1.length === 0,
       tier1Blocks: tier1,
+      blockCodes,
       rawTier2Penalties: tier2,
       activePenalties,
       clearedPenalties,
       shields,
       bonusBadges,
-      bonusScore
+      bonusScore,
+      hasGandantaSlice,
+      hasDurmuhurthaSlice
     };
   }
 
@@ -279,10 +370,15 @@
     STRICTLY_EXCLUDED_TITHIS,
     STRICTLY_EXCLUDED_VARAS,
     BLOCKED_YOGAS,
+    SOFT_PENALTY_YOGAS,
     SHIELD_GURU_HOUSES,
     BONUS_BENEFIC_HOUSES,
+    ALLOWED_LAGNA_INDICES_BY_PROFILE,
     BADGE_GURU_SHIELD,
     BADGE_SURYA_SHIELD,
+    normalizeRashiIndex,
+    rashiIndexFromLongitude,
+    allowedLagnaIndicesFor,
     checkShoonyaMasa,
     checkSunMoonCombustion,
     isEclipseProximity,

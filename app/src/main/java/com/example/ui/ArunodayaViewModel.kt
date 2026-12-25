@@ -80,6 +80,7 @@ data class ArunodayaUiState(
     val scanStartHour: Int = 5,
     val scanEndHour: Int = 21,
     val minDurationMinutes: Int = 4,
+    val useCustomScanBounds: Boolean = false,
     val isScanningLagna: Boolean = false,
     val muhurthaReport: SuiteMuhurthaScanReport? = null,
     val expandedWindowKey: String? = null,
@@ -357,6 +358,7 @@ class ArunodayaViewModel : ViewModel() {
                 selectedDateResult = dateResult,
                 muhurthaReport = null,
                 expandedWindowKey = null,
+                useCustomScanBounds = false,
                 currentStep = 3
             )
         }
@@ -368,7 +370,7 @@ class ArunodayaViewModel : ViewModel() {
     fun updateScanHours(startHour: Int, endHour: Int) {
         val safeStart = startHour.coerceIn(0, 23)
         val safeEnd = endHour.coerceIn(safeStart + 1, 24)
-        _uiState.update { it.copy(scanStartHour = safeStart, scanEndHour = safeEnd) }
+        _uiState.update { it.copy(scanStartHour = safeStart, scanEndHour = safeEnd, useCustomScanBounds = true) }
     }
 
     fun applyHourPreset(startHour: Int, endHour: Int) {
@@ -409,7 +411,8 @@ class ArunodayaViewModel : ViewModel() {
                     strictPanchakaRahita = state.strictPanchakaRahita,
                     startHour = state.scanStartHour,
                     endHour = state.scanEndHour,
-                    minDurationMinutes = state.minDurationMinutes
+                    minDurationMinutes = state.minDurationMinutes,
+                    useDaytimeBounds = !state.useCustomScanBounds
                 )
             }
             _uiState.update {

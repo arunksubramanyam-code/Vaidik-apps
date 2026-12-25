@@ -405,7 +405,7 @@
 
         const fullPanchanga = buildFullPanchanga(date, tithi, snap.tropicalSunLon, snap.tropicalMoonLon, sunSid, moonSid, masaSystem);
         if (SF.checkShoonyaMasa(profile, sunSid, fullPanchanga.masaEn)) { hitShoonya = true; continue; }
-        if (SF.BLOCKED_YOGAS.includes(yoga.number) || SF.isEclipseProximity(snap) || SF.isSuryaSankramana(sunSid)) {
+        if (SF.BLOCKED_YOGAS.includes(yoga.number) || SF.isEclipseProximity(snap)) {
           hitMahadosha = true;
           continue;
         }
@@ -447,15 +447,28 @@
     return { totalDaysScanned: totalDays, excludedVara, excludedShoonya, excludedCombust, excludedMahadosha, excludedVishti, excludedPanchanga, passingDates: passing };
   }
 
-  function scanExactMuhurthaWindows(profile, dateResult, readiness, location, ayanamshaId, masaSystem, strictPanchaka, startHour, endHour, minDuration) {
+  const LAGNA_SLICE_MINUTES = 15;
+
+  function scanExactMuhurthaWindows(profile, dateResult, readiness, location, ayanamshaId, masaSystem, strictPanchaka, startHour, endHour, minDuration, useDaytimeBounds = true) {
     const date = dateResult.date;
     const safeStart = Math.max(0, Math.min(23, startHour));
     const safeEnd = Math.max(safeStart + 1, Math.min(24, endHour));
-    const startMin = safeStart * 60;
-    const endMin = Math.min(1439, safeEnd * 60 - 1);
     const dow = date.dayOfWeek();
     const varaSunOne = dow + 1;
     const sunTimes = E.computeSunriseSunsetLocalHours(date, location);
+    const sunriseMin = Math.max(0, Math.min(1424, Math.floor(sunTimes.sunrise * 60)));
+    const sunsetMin = Math.max(sunriseMin + LAGNA_SLICE_MINUTES, Math.min(1439, Math.floor(sunTimes.sunset * 60)));
+
+    let startMin, endMin;
+    if (useDaytimeBounds) {
+      startMin = sunriseMin;
+      endMin = profile.preNoonOnly ? Math.min(sunsetMin, 720) : sunsetMin;
+    } else {
+      startMin = safeStart * 60;
+      endMin = profile.preNoonOnly ? Math.min(safeEnd * 60, 720) : Math.min(1439, safeEnd * 60);
+    }
+    const effectiveEnd = Math.max(startMin, endMin);
+
     const jdNoon = julianDay(date.year, date.month, date.day, 12 - location.tzOffsetHours);
     const venusRetroDay = SF.isVenusRetrograde(
       E.computePlanetarySnapshot(jdNoon - 0.05, ayanamshaId),
@@ -465,17 +478,46 @@
       .filter((r) => r.natalChart && r.natalChart.janmaLagnaRashi)
       .map((r) => ({ label: r.displayLabel, rashi: r.natalChart.janmaLagnaRashi }));
 
-    let totalScanned = 0, cPush = 0, cCsl = 0, cChain = 0, cPure = 0, cPan = 0, cTier1 = 0, cPreNoon = 0, cAll = 0;
+    let totalSlots = 0, cPush = 0, cCsl = 0, cChain = 0, cPure = 0, cPan = 0, cTier1 = 0, cPreNoon = 0, cAll = 0;
+    let trimmedGandantaSlices = 0, trimmedDurmuhurthaSlices = 0;
+    const rejectionCounts = {};
+    const countRej = (label) => { rejectionCounts[label] = (rejectionCounts[label] || 0) + 1; };
+    const trimmedByLagnaIdx = {};
+    const labelMap = {
+      shoonya: 'Shoonya Masa',
+      tithi: 'Excluded Tithi',
+      vara: 'Excluded Vara (Tue/Sat)',
+      combustion: 'Guru/Shukra Asta',
+      eclipse: 'Eclipse (Grahanotpata)',
+      yoga: 'Vyatipata / Vaidhriti Yoga',
+      bhadra: 'Bhadra (Vishti Karana)',
+      lagna_not_allowed: 'Lagna not allowed',
+      moon_6_8_12: 'Moon in 6/8/12',
+      ashtama_lagna: 'Ashtama Lagna',
+      bhrigu_shatka: 'Bhrigu Shatka (Vivaha)',
+      kujashtama: 'Kujashtama (Vivaha/Gruha)',
+      pre_noon: 'Upanayana after noon'
+    };
+
     const samples = [];
 
-    for (let m = startMin; m <= endMin; m++) {
-      totalScanned++;
-      if (profile.preNoonOnly && m >= 720) { cPreNoon++; continue; }
+    for (let m = startMin; m < effectiveEnd || (m === startMin && startMin === effectiveEnd); m += LAGNA_SLICE_MINUTES) {
+      totalSlots++;
+      const sliceEnd = Math.max(m, Math.min(effectiveEnd, m + LAGNA_SLICE_MINUTES));
+      const sampleMin = m + Math.floor((sliceEnd - m) / 2);
 
-      const snap = E.computePlanetarySnapshot(julianDay(date.year, date.month, date.day, m / 60 - location.tzOffsetHours), ayanamshaId);
+      if (profile.preNoonOnly && m >= 720) {
+        cPreNoon++;
+        countRej('Upanayana after noon');
+        continue;
+      }
+
+      const snap = E.computePlanetarySnapshot(julianDay(date.year, date.month, date.day, sampleMin / 60 - location.tzOffsetHours), ayanamshaId);
       const chart = E.computePlacidusChart(snap, location.latitude, location.longitude);
 
       const lagnaLon = chart.ascendantSidereal;
+      const lagnaIdx = SF.rashiIndexFromLongitude(lagnaLon);
+      const lagnaRashi = V.RASHIS[lagnaIdx];
       const lagnaD9 = V.navamshaFromLongitude(lagnaLon);
       const lagnaD60 = V.d60DeityFromLongitude(lagnaLon);
       const p1 = lagnaD9.isPushkaraNavamsha && lagnaD60.isSaumya;
@@ -515,45 +557,74 @@
       const moonSid = snap.siderealLongitudes.MOON;
       const tithi = V.tithiFromLongitudes(snap.tropicalSunLon, snap.tropicalMoonLon);
       const nak = V.nakshatraFromLongitude(moonSid);
-      const panchaka = computePanchaka(tithi.pakshaNumber, varaSunOne, nak.number, lagnaD9.rashi.number);
+      const panchaka = computePanchaka(tithi.pakshaNumber, varaSunOne, nak.number, lagnaIdx + 1);
       const p5 = strictPanchaka ? panchaka.isShubha : !profile.blockedContextualPanchakas.includes(panchaka.key);
       if (p5) cPan++;
 
       const fullPanchanga = buildFullPanchanga(date, tithi, snap.tropicalSunLon, snap.tropicalMoonLon, snap.siderealLongitudes.SUN, moonSid, masaSystem);
       const shastricEval = SF.evaluateWindow({
-        profile, dayOfWeek: dow, minuteOfDay: m,
+        profile, dayOfWeek: dow, minuteOfDay: sampleMin,
         sunriseLocal: sunTimes.sunrise, sunsetLocal: sunTimes.sunset,
         snap, chart, tithi, fullPanchanga,
-        participantJanmaLagnas, isVenusRetro: venusRetroDay
+        participantJanmaLagnas, isVenusRetro: venusRetroDay,
+        enforceAllowedLagna: true
       });
-      if (shastricEval.tier1Passed) cTier1++;
 
-      if (p1 && p2 && p3 && p4 && p5 && shastricEval.tier1Passed) {
-        cAll++;
-        samples.push({
-          minuteOfDay: m, lagnaLon, lagnaRashi: lagnaD9.rashi, lagnaD9, lagnaD60,
-          targetCusp: chosenCusp, cuspLon, cuspRashi: cuspKp.rashi, targetCsl: cuspKp.subLord,
-          sig, matchedHouses, d60Chain, panchaka, tithi, nak,
-          fullPanchanga, shastricEval
-        });
+      if (!shastricEval.tier1Passed) {
+        (shastricEval.blockCodes || []).forEach((code) => countRej(labelMap[code] || code));
+        continue;
       }
+      cTier1++;
+
+      if (shastricEval.hasGandantaSlice || shastricEval.hasDurmuhurthaSlice) {
+        const rangeTxt = `${formatTimeMinutes(m)}–${formatTimeMinutes(sliceEnd)}`;
+        const reasons = [];
+        if (shastricEval.hasGandantaSlice) {
+          trimmedGandantaSlices++;
+          countRej('Trimmed: Gandanta slice');
+          reasons.push('Gandanta');
+        }
+        if (shastricEval.hasDurmuhurthaSlice) {
+          trimmedDurmuhurthaSlices++;
+          countRej('Trimmed: Durmuhurtha slice');
+          reasons.push('Durmuhurtha');
+        }
+        if (!trimmedByLagnaIdx[lagnaIdx]) trimmedByLagnaIdx[lagnaIdx] = [];
+        trimmedByLagnaIdx[lagnaIdx].push(`Trimmed ${reasons.join('/')} (${rangeTxt})`);
+        continue;
+      }
+
+      const allFive = p1 && p2 && p3 && p4 && p5;
+      if (allFive) cAll++;
+
+      samples.push({
+        minuteOfDay: m, lagnaLon, lagnaIdx, lagnaRashi, lagnaD9, lagnaD60,
+        targetCusp: chosenCusp, cuspLon, cuspRashi: cuspKp.rashi, targetCsl: cuspKp.subLord,
+        sig, matchedHouses, d60Chain, panchaka, tithi, nak,
+        fullPanchanga, shastricEval, allFive
+      });
     }
 
     const windows = [];
     if (samples.length) {
       let block = [samples[0]];
       const flush = (items) => {
-        if (items.length < minDuration) return;
+        const winStart = items[0].minuteOfDay;
+        const winEnd = Math.max(winStart + 1, Math.min(effectiveEnd, items[items.length - 1].minuteOfDay + LAGNA_SLICE_MINUTES));
+        const duration = Math.max(LAGNA_SLICE_MINUTES, winEnd - winStart);
+        if (duration < minDuration) return;
         const first = items[0], last = items[items.length - 1], mid = items[Math.floor(items.length / 2)];
         const dMap = new Map();
         items.forEach((it) => dMap.set(it.lagnaD60.number, it.lagnaD60));
-        const timeRangeText = `${formatTimeMinutes(first.minuteOfDay)} – ${formatTimeMinutes(last.minuteOfDay)}`;
+        const timeRangeText = `${formatTimeMinutes(winStart)} – ${formatTimeMinutes(winEnd)}`;
         const se = mid.shastricEval;
-        const compositeScore = mid.d60Chain.totalScore + se.bonusScore - se.activePenalties.length;
+        const allFiveAny = items.some((it) => it.allFive);
+        const compositeScore = mid.d60Chain.totalScore + se.bonusScore - se.activePenalties.length + (allFiveAny ? 3 : 0);
+        const trimmedNotes = Array.from(new Set(trimmedByLagnaIdx[mid.lagnaIdx] || []));
         windows.push({
-          shortlistKey: `${profile.id}_${date.formatIso()}_${first.minuteOfDay}_${last.minuteOfDay}`,
+          shortlistKey: `${profile.id}_${date.formatIso()}_${winStart}_${winEnd}`,
           profileId: profile.id, date, location, ayanamshaId, masaSystem,
-          startMinuteOfDay: first.minuteOfDay, endMinuteOfDay: last.minuteOfDay, durationMinutes: items.length,
+          startMinuteOfDay: winStart, endMinuteOfDay: winEnd, durationMinutes: duration,
           timeRangeText,
           lagnaSpanText: `${mid.lagnaRashi.shortCode} ${formatDegMin(first.lagnaLon % 30)}–${formatDegMin(last.lagnaLon % 30)}`,
           lagnaRashi: mid.lagnaRashi, lagnaD9: mid.lagnaD9, lagnaD60Deities: Array.from(dMap.values()),
@@ -563,11 +634,13 @@
           panchaka: mid.panchaka, tithi: mid.tithi, nakshatra: mid.nak, fullPanchanga: mid.fullPanchanga,
           evals: dateResult.evals,
           shastricEval: se,
-          compositeScore
+          compositeScore,
+          trimmedNotes,
+          passedAllFiveGates: allFiveAny
         });
       };
       for (let i = 1; i < samples.length; i++) {
-        if (samples[i].minuteOfDay === samples[i - 1].minuteOfDay + 1 && samples[i].lagnaRashi.id === samples[i - 1].lagnaRashi.id) {
+        if (samples[i].minuteOfDay === samples[i - 1].minuteOfDay + LAGNA_SLICE_MINUTES && samples[i].lagnaIdx === samples[i - 1].lagnaIdx) {
           block.push(samples[i]);
         } else {
           flush(block); block = [samples[i]];
@@ -579,8 +652,19 @@
     const shieldedWindows = windows.filter((w) => w.shastricEval.shields.length > 0).length;
     return {
       profile, date, location, ayanamshaId, masaSystem, strictPanchaka,
-      startHour: safeStart, endHour: safeEnd, minDuration, windows,
-      diagnostics: { totalScanned, cPush, cCsl, cChain, cPure, cPan, cTier1, cPreNoon, shieldedWindows, cAll }
+      startHour: Math.floor(startMin / 60),
+      endHour: Math.min(24, Math.max(1, Math.ceil(effectiveEnd / 60))),
+      minDuration, windows,
+      diagnostics: {
+        totalScanned: Math.max(0, effectiveEnd - startMin),
+        intervalMinutes: LAGNA_SLICE_MINUTES,
+        totalSlotsScanned: totalSlots,
+        effectiveStartMinute: startMin,
+        effectiveEndMinute: effectiveEnd,
+        cPush, cCsl, cChain, cPure, cPan, cTier1, cPreNoon, shieldedWindows, cAll,
+        trimmedGandantaSlices, trimmedDurmuhurthaSlices,
+        rejectionCounts
+      }
     };
   }
 

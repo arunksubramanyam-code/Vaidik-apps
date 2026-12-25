@@ -172,7 +172,9 @@ object MuhurthaSuiteEngine {
         val fullPanchanga: FullPanchangaContext,
         val participantEvals: List<ParticipantDateEval>,
         val ashtamaWarnings: List<String> = emptyList(),
-        val shastricEval: ShastricFilterEngine.ShastricEvaluation? = null
+        val shastricEval: ShastricFilterEngine.ShastricEvaluation? = null,
+        val trimmedNotes: List<String> = emptyList(),
+        val passedAllFiveGates: Boolean = false
     ) {
         val shortlistKey: String
             get() = "${profileId.name}_${date.formatIso()}_${startMinuteOfDay}_${endMinuteOfDay}"
@@ -212,7 +214,14 @@ object MuhurthaSuiteEngine {
         val passedAllFive: Int,
         val passedTier1Shastric: Int = 0,
         val shieldedWindows: Int = 0,
-        val blockedByPreNoon: Int = 0
+        val blockedByPreNoon: Int = 0,
+        val intervalMinutes: Int = 15,
+        val totalSlotsScanned: Int = 0,
+        val trimmedGandantaSlices: Int = 0,
+        val trimmedDurmuhurthaSlices: Int = 0,
+        val effectiveStartMinute: Int = 0,
+        val effectiveEndMinute: Int = 0,
+        val rejectionCounts: Map<String, Int> = emptyMap()
     )
 
     data class SuiteMuhurthaScanReport(
@@ -475,10 +484,9 @@ object MuhurthaSuiteEngine {
                     continue
                 }
 
-                // Tier 1 Yoga, Eclipse, Surya Sankramana blocks
+                // Tier 1 core Yoga (Vyatipata/Vaidhriti) & Eclipse blocks
                 if (yoga.number in ShastricFilterEngine.BLOCKED_YOGAS ||
-                    ShastricFilterEngine.isEclipseProximity(snap) ||
-                    ShastricFilterEngine.isSuryaSankramana(chkSunSid)
+                    ShastricFilterEngine.isEclipseProximity(snap)
                 ) {
                     hitMahadosha = true
                     continue
@@ -585,8 +593,11 @@ object MuhurthaSuiteEngine {
         val nakshatraPada: Int,
         val moonRashi: Rashi,
         val fullPanchanga: FullPanchangaContext,
-        val shastricEval: ShastricFilterEngine.ShastricEvaluation
+        val shastricEval: ShastricFilterEngine.ShastricEvaluation,
+        val passedAllFive: Boolean = false
     )
+
+    private const val LAGNA_SLICE_MINUTES = 15
 
     fun scanExactMuhurthaWindows(
         profile: MuhurthaProfile,
@@ -598,17 +609,32 @@ object MuhurthaSuiteEngine {
         strictPanchakaRahita: Boolean = true,
         startHour: Int = 5,
         endHour: Int = 21,
-        minDurationMinutes: Int = 4
+        minDurationMinutes: Int = 4,
+        rulesConfig: MuhurthaRulesConfig? = null,
+        useDaytimeBounds: Boolean = true
     ): SuiteMuhurthaScanReport {
         val date = dateResult.date
         val safeStart = startHour.coerceIn(0, 23)
         val safeEnd = endHour.coerceIn(safeStart + 1, 24)
-        val startMin = safeStart * 60
-        val endMin = (safeEnd * 60 - 1).coerceAtMost(1439)
         val dow = date.dayOfWeek()
         val varaSunOne = dow + 1 // 1=Sun..7=Sat
 
         val (sunriseLocal, sunsetLocal) = EphemerisEngine.computeSunriseSunsetLocalHours(date, location)
+        val sunriseMin = (sunriseLocal * 60.0).toInt().coerceIn(0, 1424)
+        val sunsetMin = (sunsetLocal * 60.0).toInt().coerceIn(sunriseMin + LAGNA_SLICE_MINUTES, 1439)
+
+        // Default: scan full daytime window (sunrise to sunset, or sunrise to 12:00 PM for Upanayana).
+        // If user explicitly requests another range (useDaytimeBounds = false), honor startHour..endHour.
+        val startMin: Int
+        val endMin: Int
+        if (useDaytimeBounds) {
+            startMin = sunriseMin
+            endMin = if (profile.preNoonOnly) minOf(sunsetMin, 720) else sunsetMin
+        } else {
+            startMin = safeStart * 60
+            endMin = if (profile.preNoonOnly) minOf(safeEnd * 60, 720) else (safeEnd * 60).coerceAtMost(1439)
+        }
+
         val jdNoonUt = CivilDate.julianDay(date.year, date.month, date.day, 12.0 - location.tzOffsetHours)
         val venusRetroDay = isVenusRetrograde(
             EphemerisEngine.computePlanetarySnapshot(jdNoonUt - 0.05, ayanamsha),
@@ -618,7 +644,7 @@ object MuhurthaSuiteEngine {
             p.natalChart?.janmaLagnaRashi?.let { p.displayLabel to it }
         }
 
-        var totalScanned = 0
+        var totalSlotsScanned = 0
         var cPushkaraD60 = 0
         var cTargetCsl = 0
         var cD60Chain = 0
@@ -627,17 +653,33 @@ object MuhurthaSuiteEngine {
         var cTier1Shastric = 0
         var cPreNoonBlocked = 0
         var cAllFive = 0
+        var trimmedGandantaSlices = 0
+        var trimmedDurmuhurthaSlices = 0
+
+        val rejectionCounts = linkedMapOf<String, Int>()
+        fun countRejection(label: String) {
+            rejectionCounts[label] = (rejectionCounts[label] ?: 0) + 1
+        }
+        // Track trimmed slices per Lagna index (0..11) so surviving Lagna windows show what was trimmed
+        val trimmedByLagnaIdx = mutableMapOf<Int, MutableList<String>>()
 
         val passingSamples = mutableListOf<PassingSuiteSample>()
 
-        for (minute in startMin..endMin) {
-            totalScanned++
+        val effectiveEnd = endMin.coerceAtLeast(startMin)
+        var minute = startMin
+        while (minute < effectiveEnd || (minute == startMin && startMin == effectiveEnd)) {
+            totalSlotsScanned++
+            val sliceEnd = (minute + LAGNA_SLICE_MINUTES).coerceAtMost(effectiveEnd).coerceAtLeast(minute)
+            val sampleMinute = minute + ((sliceEnd - minute) / 2)
+
             if (profile.preNoonOnly && minute >= 720) {
                 cPreNoonBlocked++
+                countRejection("Upanayana after noon")
+                minute += LAGNA_SLICE_MINUTES
                 continue
             }
 
-            val localHours = minute / 60.0
+            val localHours = sampleMinute / 60.0
             val jdUt = CivilDate.julianDay(
                 date.year, date.month, date.day, localHours - location.tzOffsetHours
             )
@@ -648,8 +690,10 @@ object MuhurthaSuiteEngine {
                 longitudeDeg = location.longitude
             )
 
-            // Gate 1: Lagna Pushkara Navamsha AND Saumya BPHS D60 deity
+            // Gate 1: Lagna Pushkara Navamsha AND Saumya BPHS D60 deity (quality indicator)
             val lagnaLon = chart.ascendantSidereal
+            val lagnaIdx = ShastricFilterEngine.rashiIndexFromLongitude(lagnaLon)
+            val lagnaRashi = Rashi.entries[lagnaIdx]
             val lagnaNavamsha = NavamshaInfo.fromLongitude(lagnaLon)
             val lagnaD60 = BphsD60Deity.fromLongitude(lagnaLon)
             val pass1 = lagnaNavamsha.isPushkaraNavamsha && lagnaD60.isSaumya
@@ -709,7 +753,7 @@ object MuhurthaSuiteEngine {
                 tithiNumber = tithi.pakshaNumber,
                 varaSundayOne = varaSunOne,
                 nakshatraNumber = nak.number,
-                lagnaSignNumber = lagnaNavamsha.rashi.number
+                lagnaSignNumber = lagnaIdx + 1
             )
             val pass5 = if (strictPanchakaRahita) {
                 panchaka.isShubha
@@ -728,11 +772,11 @@ object MuhurthaSuiteEngine {
                 masaSystem = masaSystem
             )
 
-            // Tier 1 / Tier 2 Shastric Evaluation + Dosha Nullification Shield
+            // Tier 1 / Tier 2 Shastric Evaluation + Dosha Nullification Shield (with 0..11 numeric Lagna check)
             val shastricEval = ShastricFilterEngine.evaluateWindow(
                 profile = profile,
                 dayOfWeek = dow,
-                minuteOfDay = minute,
+                minuteOfDay = sampleMinute,
                 sunriseLocal = sunriseLocal,
                 sunsetLocal = sunsetLocal,
                 snap = snapshot,
@@ -741,35 +785,85 @@ object MuhurthaSuiteEngine {
                 nakshatra = nak,
                 fullPanchanga = fullPanchanga,
                 participantJanmaLagnas = participantJanmaLagnas,
-                isVenusRetrograde = venusRetroDay
+                isVenusRetrograde = venusRetroDay,
+                rulesConfig = rulesConfig,
+                enforceAllowedLagna = true
             )
-            if (shastricEval.tier1Passed) cTier1Shastric++
 
-            if (pass1 && pass2 && pass3 && pass4 && pass5 && shastricEval.tier1Passed) {
-                cAllFive++
-                passingSamples += PassingSuiteSample(
-                    minuteOfDay = minute,
-                    lagnaDeg = lagnaLon,
-                    lagnaRashi = lagnaNavamsha.rashi,
-                    lagnaNavamsha = lagnaNavamsha,
-                    lagnaD60 = lagnaD60,
-                    targetCuspNumber = chosenCusp,
-                    targetCuspDeg = chosenCuspLon,
-                    targetCuspRashi = chosenKp.rashi,
-                    targetCsl = chosenKp.subLord,
-                    targetCslSig = chosenSig,
-                    matchedHouses = matchedHouses,
-                    d60Chain = d60Chain,
-                    panchaka = panchaka,
-                    houseOccupancy = occupancy,
-                    tithi = tithi,
-                    nakshatra = nak,
-                    nakshatraPada = pada,
-                    moonRashi = Rashi.fromLongitude(moonSid),
-                    fullPanchanga = fullPanchanga,
-                    shastricEval = shastricEval
-                )
+            if (!shastricEval.tier1Passed) {
+                shastricEval.blockCodes.forEach { code ->
+                    val label = when (code) {
+                        "shoonya" -> "Shoonya Masa"
+                        "tithi" -> "Excluded Tithi"
+                        "vara" -> "Excluded Vara (Tue/Sat)"
+                        "combustion" -> "Guru/Shukra Asta"
+                        "eclipse" -> "Eclipse (Grahanotpata)"
+                        "yoga" -> "Vyatipata / Vaidhriti Yoga"
+                        "bhadra" -> "Bhadra (Vishti Karana)"
+                        "lagna_not_allowed" -> "Lagna not allowed"
+                        "moon_6_8_12" -> "Moon in 6/8/12"
+                        "ashtama_lagna" -> "Ashtama Lagna"
+                        "bhrigu_shatka" -> "Bhrigu Shatka (Vivaha)"
+                        "kujashtama" -> "Kujashtama (Vivaha/Gruha)"
+                        "pre_noon" -> "Upanayana after noon"
+                        else -> code
+                    }
+                    countRejection(label)
+                }
+                minute += LAGNA_SLICE_MINUTES
+                continue
             }
+
+            cTier1Shastric++
+
+            // Slice trimming: if ONLY this 15-min slice hits Gandanta or Durmuhurtha,
+            // trim this slice instead of rejecting the entire Lagna window.
+            if (shastricEval.hasGandantaSlice || shastricEval.hasDurmuhurthaSlice) {
+                val rangeTxt = "${formatTimeMinutes(minute)}–${formatTimeMinutes(sliceEnd)}"
+                val reasons = mutableListOf<String>()
+                if (shastricEval.hasGandantaSlice) {
+                    trimmedGandantaSlices++
+                    countRejection("Trimmed: Gandanta slice")
+                    reasons += "Gandanta"
+                }
+                if (shastricEval.hasDurmuhurthaSlice) {
+                    trimmedDurmuhurthaSlices++
+                    countRejection("Trimmed: Durmuhurtha slice")
+                    reasons += "Durmuhurtha"
+                }
+                trimmedByLagnaIdx.getOrPut(lagnaIdx) { mutableListOf() } +=
+                    "Trimmed ${reasons.joinToString("/")} ($rangeTxt)"
+                minute += LAGNA_SLICE_MINUTES
+                continue
+            }
+
+            val allFiveOk = pass1 && pass2 && pass3 && pass4 && pass5
+            if (allFiveOk) cAllFive++
+
+            passingSamples += PassingSuiteSample(
+                minuteOfDay = minute,
+                lagnaDeg = lagnaLon,
+                lagnaRashi = lagnaRashi,
+                lagnaNavamsha = lagnaNavamsha,
+                lagnaD60 = lagnaD60,
+                targetCuspNumber = chosenCusp,
+                targetCuspDeg = chosenCuspLon,
+                targetCuspRashi = chosenKp.rashi,
+                targetCsl = chosenKp.subLord,
+                targetCslSig = chosenSig,
+                matchedHouses = matchedHouses,
+                d60Chain = d60Chain,
+                panchaka = panchaka,
+                houseOccupancy = occupancy,
+                tithi = tithi,
+                nakshatra = nak,
+                nakshatraPada = pada,
+                moonRashi = Rashi.fromLongitude(moonSid),
+                fullPanchanga = fullPanchanga,
+                shastricEval = shastricEval,
+                passedAllFive = allFiveOk
+            )
+            minute += LAGNA_SLICE_MINUTES
         }
 
         val mergedWindows = mutableListOf<SuiteMuhurthaWindow>()
@@ -777,23 +871,21 @@ object MuhurthaSuiteEngine {
             var block = mutableListOf(passingSamples.first())
 
             fun finalizeBlock(items: List<PassingSuiteSample>) {
-                val duration = items.size
+                val winStart = items.first().minuteOfDay
+                val winEnd = (items.last().minuteOfDay + LAGNA_SLICE_MINUTES).coerceAtMost(effectiveEnd).coerceAtLeast(winStart + 1)
+                val duration = (winEnd - winStart).coerceAtLeast(LAGNA_SLICE_MINUTES)
                 if (duration >= minDurationMinutes) {
                     val first = items.first()
                     val last = items.last()
                     val mid = items[items.size / 2]
                     val distinctDeities = items.map { it.lagnaD60 }.distinctBy { it.number }
+                    val lagnaIdx = ShastricFilterEngine.rashiIndex(mid.lagnaRashi)
                     val ashtamaWarnings = mutableListOf<String>()
                     participants.forEach { p ->
-                        val eighthFromRashi = Rashi.entries[(p.janmaRashi.number - 1 + 7) % 12]
-                        if (mid.lagnaRashi == eighthFromRashi) {
-                            ashtamaWarnings += "${p.displayLabel}'s 8th from Janma Rashi (${eighthFromRashi.sanskritName})"
-                        }
-                        p.natalChart?.janmaLagnaRashi?.let { jl ->
-                            val eighthFromLagna = Rashi.entries[(jl.number - 1 + 7) % 12]
-                            if (mid.lagnaRashi == eighthFromLagna) {
-                                ashtamaWarnings += "${p.displayLabel}'s 8th from Janma Lagna (${eighthFromLagna.sanskritName})"
-                            }
+                        val eighthIdxFromRashi = (ShastricFilterEngine.rashiIndex(p.janmaRashi) + 7) % 12
+                        if (lagnaIdx == eighthIdxFromRashi) {
+                            val eighthRashi = Rashi.entries[eighthIdxFromRashi]
+                            ashtamaWarnings += "${p.displayLabel}'s 8th from Janma Rashi (${eighthRashi.sanskritName})"
                         }
                     }
 
@@ -803,8 +895,8 @@ object MuhurthaSuiteEngine {
                         location = location,
                         ayanamsha = ayanamsha,
                         masaSystem = masaSystem,
-                        startMinuteOfDay = first.minuteOfDay,
-                        endMinuteOfDay = last.minuteOfDay,
+                        startMinuteOfDay = winStart,
+                        endMinuteOfDay = winEnd,
                         durationMinutes = duration,
                         startLagnaDeg = first.lagnaDeg,
                         endLagnaDeg = last.lagnaDeg,
@@ -828,7 +920,9 @@ object MuhurthaSuiteEngine {
                         fullPanchanga = mid.fullPanchanga,
                         participantEvals = dateResult.participantEvals,
                         ashtamaWarnings = ashtamaWarnings,
-                        shastricEval = mid.shastricEval
+                        shastricEval = mid.shastricEval,
+                        trimmedNotes = trimmedByLagnaIdx[lagnaIdx].orEmpty().distinct(),
+                        passedAllFiveGates = items.any { it.passedAllFive }
                     )
                 }
             }
@@ -836,7 +930,9 @@ object MuhurthaSuiteEngine {
             for (i in 1 until passingSamples.size) {
                 val curr = passingSamples[i]
                 val prev = passingSamples[i - 1]
-                if (curr.minuteOfDay == prev.minuteOfDay + 1 && curr.lagnaRashi == prev.lagnaRashi) {
+                if (curr.minuteOfDay == prev.minuteOfDay + LAGNA_SLICE_MINUTES &&
+                    ShastricFilterEngine.rashiIndex(curr.lagnaRashi) == ShastricFilterEngine.rashiIndex(prev.lagnaRashi)
+                ) {
                     block += curr
                 } else {
                     finalizeBlock(block)
@@ -855,12 +951,12 @@ object MuhurthaSuiteEngine {
             ayanamsha = ayanamsha,
             masaSystem = masaSystem,
             strictPanchakaRahita = strictPanchakaRahita,
-            startHour = safeStart,
-            endHour = safeEnd,
+            startHour = startMin / 60,
+            endHour = ((effectiveEnd + 59) / 60).coerceIn(1, 24),
             minDurationMinutes = minDurationMinutes,
             windows = mergedWindows,
             diagnostics = SuiteMinuteDiagnostics(
-                totalMinutesScanned = totalScanned,
+                totalMinutesScanned = (effectiveEnd - startMin).coerceAtLeast(0),
                 passedPushkaraAndD60 = cPushkaraD60,
                 passedTargetCsl = cTargetCsl,
                 passedD60Chain = cD60Chain,
@@ -869,7 +965,14 @@ object MuhurthaSuiteEngine {
                 passedAllFive = cAllFive,
                 passedTier1Shastric = cTier1Shastric,
                 shieldedWindows = shieldedCount,
-                blockedByPreNoon = cPreNoonBlocked
+                blockedByPreNoon = cPreNoonBlocked,
+                intervalMinutes = LAGNA_SLICE_MINUTES,
+                totalSlotsScanned = totalSlotsScanned,
+                trimmedGandantaSlices = trimmedGandantaSlices,
+                trimmedDurmuhurthaSlices = trimmedDurmuhurthaSlices,
+                effectiveStartMinute = startMin,
+                effectiveEndMinute = effectiveEnd,
+                rejectionCounts = rejectionCounts
             )
         )
     }

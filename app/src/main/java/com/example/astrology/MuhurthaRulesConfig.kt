@@ -19,7 +19,11 @@ data class MuhurthaRuleEvent(
     val allowedTithis: List<Int>,
     val allowedLagnas: List<String>,
     val allowsShoonyaExceptions: List<String>
-)
+) {
+    /** Normalized 0-based Rashi indices (0=Mesha/Aries .. 11=Meena/Pisces). */
+    val allowedLagnaIndices: Set<Int>
+        get() = allowedLagnas.mapNotNull { ShastricFilterEngine.normalizeRashiIndex(it) }.toSet()
+}
 
 data class MuhurthaRulesConfig(
     val schemaVersion: String,

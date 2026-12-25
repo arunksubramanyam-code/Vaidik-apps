@@ -28,7 +28,9 @@ data class GhatiVighati(val ghati: Int, val vighati: Int) {
     companion object {
         fun fromHours(hours: Double): GhatiVighati {
             val totalVighati = (hours.coerceAtLeast(0.0) * 150.0).roundToInt()
-            return GhatiVighati(totalVighati / 60, totalVighati % 60)
+            val vighati = totalVighati % 60
+            val ghati = (totalVighati / 60) % 60
+            return GhatiVighati(ghati, vighati)
         }
     }
 }
@@ -50,6 +52,26 @@ data class DashaYmd(val years: Int, val months: Int, val days: Int) {
     }
 }
 
+data class ChartPlanetEntry(
+    val symbol: String,
+    val isRetrograde: Boolean = false,
+    val isCombust: Boolean = false
+) {
+    fun markerKn(): String = when {
+        isRetrograde && isCombust -> "(ವ,ಅ)"
+        isRetrograde -> "(ವ)"
+        isCombust -> "(ಅ)"
+        else -> ""
+    }
+
+    fun markerEn(): String = when {
+        isRetrograde && isCombust -> "(r,c)"
+        isRetrograde -> "(r)"
+        isCombust -> "(c)"
+        else -> ""
+    }
+}
+
 data class PlanetPatrikaRow(
     val planet: Planet,
     val kannadaHeader: String,
@@ -58,8 +80,24 @@ data class PlanetPatrikaRow(
     val nakshatraKnShort: String,
     val pada: Int,
     val rashiNumber: Int,    // 1..12 (D1)
-    val navamshaNumber: Int  // 1..12 (D9)
-)
+    val navamshaNumber: Int, // 1..12 (D9)
+    val isRetrograde: Boolean = false,
+    val isCombust: Boolean = false
+) {
+    fun markerKn(): String = when {
+        isRetrograde && isCombust -> "(ವ,ಅ)"
+        isRetrograde -> "(ವ)"
+        isCombust -> "(ಅ)"
+        else -> ""
+    }
+
+    fun markerEn(): String = when {
+        isRetrograde && isCombust -> "(r,c)"
+        isRetrograde -> "(r)"
+        isCombust -> "(c)"
+        else -> ""
+    }
+}
 
 data class JanmaPatrikaData(
     val name: String,
@@ -105,7 +143,13 @@ data class JanmaPatrikaData(
     val elapsedDashaYmd: DashaYmd,
     val balanceDashaYmd: DashaYmd,
     val rashiChartOccupancy: Map<Int, List<String>>,    // Rashi 1..12 -> Kannada symbols incl. "ಲ"
-    val navamshaChartOccupancy: Map<Int, List<String>>  // Rashi 1..12 -> Kannada symbols incl. "ಲ"
+    val navamshaChartOccupancy: Map<Int, List<String>>, // Rashi 1..12 -> Kannada symbols incl. "ಲ"
+    val rashiChartEntries: Map<Int, List<ChartPlanetEntry>> = emptyMap(),
+    val navamshaChartEntries: Map<Int, List<ChartPlanetEntry>> = emptyMap(),
+    val astrologerName: String = "",
+    val astrologerContact: String = "",
+    val samvatsaraEn: String = "",
+    val samvatsaraSa: String = ""
 ) {
     fun safePdfFileName(): String {
         val cleaned = name.trim()
@@ -283,6 +327,29 @@ object JanmaPatrikaEngine {
         return jdOrigin + maxDays * direction
     }
 
+    private val RETRO_PLANETS = setOf(
+        Planet.MARS, Planet.MERCURY, Planet.JUPITER, Planet.VENUS, Planet.SATURN
+    )
+
+    private fun isPlanetRetrograde(planet: Planet, lonBefore: Double, lonAfter: Double): Boolean {
+        if (planet !in RETRO_PLANETS) return false
+        val signedDiff = (((lonAfter - lonBefore + 540.0) % 360.0) + 360.0) % 360.0 - 180.0
+        return signedDiff < 0.0
+    }
+
+    private fun isPlanetCombust(planet: Planet, planetLon: Double, sunLon: Double, isRetro: Boolean): Boolean {
+        val sep = com.example.ephemeris.angularSeparation(planetLon, sunLon)
+        return when (planet) {
+            Planet.MOON -> sep <= 12.0
+            Planet.MARS -> sep <= 17.0
+            Planet.MERCURY -> sep <= (if (isRetro) 12.0 else 14.0)
+            Planet.JUPITER -> sep <= 11.0
+            Planet.VENUS -> sep <= (if (isRetro) 8.0 else 10.0)
+            Planet.SATURN -> sep <= 15.0
+            else -> false
+        }
+    }
+
     fun generate(
         name: String,
         fatherName: String,
@@ -294,7 +361,9 @@ object JanmaPatrikaEngine {
         birthPlace: GeoLocation,
         ayanamsha: AyanamshaType,
         masaSystem: MasaSystem,
-        gotra: String = ""
+        gotra: String = "",
+        astrologerName: String = "",
+        astrologerContact: String = ""
     ): JanmaPatrikaData {
         val localBirthHours = birthHour.coerceIn(0, 23) + birthMinute.coerceIn(0, 59) / 60.0
         val jdBirthUt = CivilDate.julianDay(
@@ -317,6 +386,8 @@ object JanmaPatrikaEngine {
         val ahahPramanaHours = (vedicSunsetLocal - vedicSunriseLocal).coerceIn(8.0, 16.0)
 
         val snap = EphemerisEngine.computePlanetarySnapshot(jdBirthUt, ayanamsha)
+        val snapBefore = EphemerisEngine.computePlanetarySnapshot(jdBirthUt - 0.05, ayanamsha)
+        val snapAfter = EphemerisEngine.computePlanetarySnapshot(jdBirthUt + 0.05, ayanamsha)
         val chart = EphemerisEngine.computePlacidusChart(snap, birthPlace.latitude, birthPlace.longitude)
         val lagnaLon = chart.ascendantSidereal
         val sunSid = snap.siderealLongitudes.getValue(Planet.SUN)
@@ -388,11 +459,21 @@ object JanmaPatrikaEngine {
         // 9-planet table + South Indian chart occupancies
         val rashiMap = (1..12).associateWith { mutableListOf<String>() }
         val navMap = (1..12).associateWith { mutableListOf<String>() }
+        val rashiEntries = (1..12).associateWith { mutableListOf<ChartPlanetEntry>() }
+        val navEntries = (1..12).associateWith { mutableListOf<ChartPlanetEntry>() }
         rashiMap.getValue(lagnaRashi.number).add("ಲ")
         navMap.getValue(lagnaNav.navamshaRashi.number).add("ಲ")
+        rashiEntries.getValue(lagnaRashi.number).add(ChartPlanetEntry("ಲ"))
+        navEntries.getValue(lagnaNav.navamshaRashi.number).add(ChartPlanetEntry("ಲ"))
 
         val rows = PLANET_META_KN.map { (planet, knHeader, sym) ->
             val pLon = snap.siderealLongitudes.getValue(planet)
+            val retro = isPlanetRetrograde(
+                planet,
+                snapBefore.siderealLongitudes.getValue(planet),
+                snapAfter.siderealLongitudes.getValue(planet)
+            )
+            val combust = isPlanetCombust(planet, pLon, sunSid, retro)
             val pNakIdx0 = floor(normalize360(pLon) / nakSpan).toInt().coerceIn(0, 26)
             val (pNakFull, pNakShort) = NAKSHATRA_KN[pNakIdx0]
             val pPada = Nakshatra.padaFromLongitude(pLon)
@@ -400,6 +481,9 @@ object JanmaPatrikaEngine {
             val pNavNum = NavamshaInfo.fromLongitude(pLon).navamshaRashi.number
             rashiMap.getValue(pRashiNum).add(sym)
             navMap.getValue(pNavNum).add(sym)
+            val entry = ChartPlanetEntry(sym, retro, combust)
+            rashiEntries.getValue(pRashiNum).add(entry)
+            navEntries.getValue(pNavNum).add(entry)
             PlanetPatrikaRow(
                 planet = planet,
                 kannadaHeader = knHeader,
@@ -408,7 +492,9 @@ object JanmaPatrikaEngine {
                 nakshatraKnShort = pNakShort,
                 pada = pPada,
                 rashiNumber = pRashiNum,
-                navamshaNumber = pNavNum
+                navamshaNumber = pNavNum,
+                isRetrograde = retro,
+                isCombust = combust
             )
         }
 
@@ -472,7 +558,13 @@ object JanmaPatrikaEngine {
             elapsedDashaYmd = elapsedDasha,
             balanceDashaYmd = balanceDasha,
             rashiChartOccupancy = rashiMap,
-            navamshaChartOccupancy = navMap
+            navamshaChartOccupancy = navMap,
+            rashiChartEntries = rashiEntries,
+            navamshaChartEntries = navEntries,
+            astrologerName = astrologerName.trim(),
+            astrologerContact = astrologerContact.trim(),
+            samvatsaraEn = fullPanchanga.samvatsaraEn,
+            samvatsaraSa = fullPanchanga.samvatsaraSa
         )
     }
 }

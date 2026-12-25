@@ -290,25 +290,259 @@ class VivahaAstronomyUnitTest {
             birthMinute = 30,
             birthPlace = GeoLocation.BENGALURU,
             ayanamsha = AyanamshaType.LAHIRI,
-            masaSystem = MasaSystem.AMANTA
+            masaSystem = MasaSystem.AMANTA,
+            astrologerName = "Pt. Raghavendra Shastri",
+            astrologerContact = "+91 98450 00000"
         )
         assertEquals("Aarav_Rao_Janma_Patrika.pdf", data.safePdfFileName())
         assertEquals("Bharadwaja", data.gotra)
+        assertEquals("Pt. Raghavendra Shastri", data.astrologerName)
+        assertEquals("+91 98450 00000", data.astrologerContact)
         assertEquals(9, data.planetRows.size)
         assertEquals(
             listOf("ರವಿ", "ಚಂದ್ರ", "ಕುಜ", "ಬುಧ", "ಗುರು", "ಶುಕ್ರ", "ಶನಿ", "ರಾಹು", "ಕೇತು"),
             data.planetRows.map { it.kannadaHeader }
         )
         assertTrue(data.planetRows.all { it.pada in 1..4 && it.rashiNumber in 1..12 && it.navamshaNumber in 1..12 })
+        // Sun, Rahu, Ketu must never be combust; Sun, Moon, Rahu, Ketu never marked retrograde
+        assertFalse(data.planetRows.first { it.planet == Planet.SUN }.isCombust)
+        assertFalse(data.planetRows.first { it.planet == Planet.SUN }.isRetrograde)
+        assertFalse(data.planetRows.first { it.planet == Planet.MOON }.isRetrograde)
+        assertTrue(data.planetRows.all {
+            it.markerKn() in setOf("", "(ವ)", "(ಅ)", "(ವ,ಅ)") &&
+                it.markerEn() in setOf("", "(r)", "(c)", "(r,c)")
+        })
         assertTrue(data.rashiChartOccupancy.getValue(data.lagnaRashiNumber).contains("ಲ"))
         assertTrue(data.navamshaChartOccupancy.getValue(data.lagnaNavamshaNumber).contains("ಲ"))
+        assertTrue(data.rashiChartEntries.getValue(data.lagnaRashiNumber).any { it.symbol == "ಲ" })
+        // All Ghati and Vighati values strictly stay in 0..59
+        listOf(
+            data.tithiEndGv, data.nakEndGv, data.yogaEndGv, data.karanaEndGv,
+            data.ahahPramanaGv, data.bhuktaGv, data.birthFromSunriseGv,
+            data.totalNakGv, data.elapsedNakGv,
+            GhatiVighati.fromHours(28.75), GhatiVighati.fromHours(49.99)
+        ).forEach { gv ->
+            assertTrue("ghati must be 0..59, got ${gv.ghati}", gv.ghati in 0..59)
+            assertTrue("vighati must be 0..59, got ${gv.vighati}", gv.vighati in 0..59)
+        }
         assertTrue(data.ahahPramanaGv.ghati in 25..36)
-        assertTrue(data.birthFromSunriseGv.ghati in 0..59)
-        assertTrue(data.totalNakGv.ghati in 45..70)
-        assertTrue(data.elapsedNakGv.ghati <= data.totalNakGv.ghati + 1)
         assertTrue(data.childGenderAndNameKn.startsWith("ಕುಮಾರ Aarav Rao"))
         val elapsedYears = data.elapsedDashaYmd.years + data.elapsedDashaYmd.months / 12.0 + data.elapsedDashaYmd.days / 360.0
         val balanceYears = data.balanceDashaYmd.years + data.balanceDashaYmd.months / 12.0 + data.balanceDashaYmd.days / 360.0
         assertTrue("Ududasha elapsed+balance should match a valid Mahadasha duration (6..20y)", (elapsedYears + balanceYears) in 5.9..20.1)
+    }
+
+    @Test
+    fun testMuhurthaRules21JsonAndProfileAlignment() {
+        val rawJson = java.io.File("src/main/assets/muhurtha_rules_21.json").readText()
+        val cfg = MuhurthaRulesConfig.parseJson(rawJson)
+        assertEquals(21, cfg.events.size)
+        assertEquals(9, cfg.core9OverlapEvents.size)
+        assertEquals(12, cfg.futureExpansionEvents.size)
+        assertEquals(listOf("Tue", "Sat"), cfg.strictlyExcludedVaras)
+        assertEquals(listOf(1, 4, 6, 8, 12, 14, 15), cfg.strictlyExcludedTithis)
+        assertTrue(cfg.eventByKey("upanayana")!!.preNoonOnly)
+        assertEquals("VIVAHA", cfg.eventByKey("vivaha")!!.mappedProfileId)
+
+        // All 9 profiles must strictly exclude tithis 1,4,6,8,12,14,15 and weekdays Tue(2)/Sat(6)
+        MuhurthaProfiles.ALL.forEach { p ->
+            assertFalse("${p.id} must not allow Tue", 2 in p.allowedVaras)
+            assertFalse("${p.id} must not allow Sat", 6 in p.allowedVaras)
+            assertTrue("${p.id} Shukla excludes Tier 1 tithis", (p.allowedTithiShukla intersect ShastricFilterEngine.STRICTLY_EXCLUDED_TITHIS).isEmpty())
+            assertTrue("${p.id} Krishna excludes Tier 1 tithis", (p.allowedTithiKrishna intersect ShastricFilterEngine.STRICTLY_EXCLUDED_TITHIS).isEmpty())
+        }
+        assertTrue(MuhurthaProfiles.UPANAYANA.preNoonOnly)
+    }
+
+    @Test
+    fun testTwoTierShastricFilterAndShield() {
+        // Shoonya Masa (both Solar Rashi & Lunar Masa) + Upanayana Meena/Chaitra exception
+        assertNotNull(ShastricFilterEngine.checkShoonyaMasa(MuhurthaProfiles.VIVAHA, 65.0, "Vaishakha"))   // Mithuna
+        assertNotNull(ShastricFilterEngine.checkShoonyaMasa(MuhurthaProfiles.VIVAHA, 155.0, "Shravana"))   // Kanya
+        assertNotNull(ShastricFilterEngine.checkShoonyaMasa(MuhurthaProfiles.VIVAHA, 245.0, "Magha"))      // Dhanu
+        assertNotNull(ShastricFilterEngine.checkShoonyaMasa(MuhurthaProfiles.VIVAHA, 335.0, "Phalguna"))   // Meena
+        assertNotNull(ShastricFilterEngine.checkShoonyaMasa(MuhurthaProfiles.VIVAHA, 45.0, "Ashadha"))     // Ashadha
+        assertNotNull(ShastricFilterEngine.checkShoonyaMasa(MuhurthaProfiles.VIVAHA, 45.0, "Bhadrapada"))  // Bhadrapada
+        assertNotNull(ShastricFilterEngine.checkShoonyaMasa(MuhurthaProfiles.VIVAHA, 45.0, "Pausha"))      // Pausha
+        assertNotNull(ShastricFilterEngine.checkShoonyaMasa(MuhurthaProfiles.VIVAHA, 45.0, "Chaitra"))     // Chaitra
+        // Upanayana allows Meena / Chaitra, still blocks Mithuna / Ashadha
+        assertNull(ShastricFilterEngine.checkShoonyaMasa(MuhurthaProfiles.UPANAYANA, 335.0, "Chaitra"))
+        assertNotNull(ShastricFilterEngine.checkShoonyaMasa(MuhurthaProfiles.UPANAYANA, 65.0, "Ashadha"))
+
+        // Gandanta & Surya Sankramana
+        assertTrue(ShastricFilterEngine.isGandanta(1.5))
+        assertTrue(ShastricFilterEngine.isGandanta(358.5))
+        assertTrue(ShastricFilterEngine.isGandanta(119.0))
+        assertFalse(ShastricFilterEngine.isGandanta(45.0))
+        assertTrue(ShastricFilterEngine.isSuryaSankramana(30.1))
+        assertFalse(ShastricFilterEngine.isSuryaSankramana(45.0))
+
+        fun buildMockContext(
+            masa: String = "Vaishakha",
+            yogaNum: Int = 2,
+            isVishti: Boolean = false
+        ) = FullPanchangaContext(
+            1948, "Parabhava", "ಪರಾಭವ", "पराभव", "Uttarayana", "ಉತ್ತರಾಯಣ", "उत्तरायण",
+            true, "Vasanta", "ವಸಂತ", "वसन्त", masa, "", "", MasaSystem.AMANTA,
+            YogaInfo(yogaNum, "Priti", "", ""),
+            KaranaInfo(2, "Bava", "", "", isVishti)
+        )
+
+        fun buildEval(
+            profile: MuhurthaProfile = MuhurthaProfiles.VIVAHA,
+            dow: Int = 0, // Sunday triggers Tier 2 minor penalty
+            minute: Int = 540, // 09:00 AM
+            guruHouse: Int = 5,
+            guruSepDeg: Double = 60.0,
+            sunHouse: Int = 3,
+            moonHouse: Int = 4,
+            venusHouse: Int = 1,
+            marsHouse: Int = 3,
+            mercuryHouse: Int = 10,
+            saturnHouse: Int = 11,
+            rahuHouse: Int = 6,
+            ketuHouse: Int = 12,
+            yogaNum: Int = 2,
+            isVishti: Boolean = false,
+            janmaLagnas: List<Pair<String, Rashi>> = emptyList()
+        ): ShastricFilterEngine.ShastricEvaluation {
+            val sunLon = 45.0
+            val lons = mapOf(
+                Planet.SUN to sunLon,
+                Planet.MOON to 95.0,
+                Planet.MARS to 105.0,
+                Planet.MERCURY to 315.0,
+                Planet.JUPITER to (sunLon + guruSepDeg) % 360.0,
+                Planet.VENUS to 65.0,
+                Planet.SATURN to 340.0,
+                Planet.RAHU to 200.0,
+                Planet.KETU to 20.0
+            )
+            val snap = EphemerisEngine.PlanetarySnapshot(2461175.0, 24.2, 23.4, 0.0, lons, 69.2, 119.2)
+            val houses = mapOf(
+                Planet.SUN to sunHouse,
+                Planet.MOON to moonHouse,
+                Planet.MARS to marsHouse,
+                Planet.MERCURY to mercuryHouse,
+                Planet.JUPITER to guruHouse,
+                Planet.VENUS to venusHouse,
+                Planet.SATURN to saturnHouse,
+                Planet.RAHU to rahuHouse,
+                Planet.KETU to ketuHouse
+            )
+            val cusps = DoubleArray(12) { (45.0 + it * 30.0) % 360.0 } // Lagna Vrishabha (Rashi 2)
+            val chart = EphemerisEngine.PlacidusChart(snap, cusps, cusps, 45.0, 315.0, houses)
+            val tithi = TithiInfo(2, Paksha.SHUKLA, 2, "Dwitiya", true)
+            return ShastricFilterEngine.evaluateWindow(
+                profile = profile, dayOfWeek = dow, minuteOfDay = minute,
+                sunriseLocal = 6.0, sunsetLocal = 18.5, snap = snap, chart = chart,
+                tithi = tithi, nakshatra = Nakshatra.ROHINI,
+                fullPanchanga = buildMockContext(yogaNum = yogaNum, isVishti = isVishti),
+                participantJanmaLagnas = janmaLagnas
+            )
+        }
+
+        // Clean Guru in H5 (non-combust, unafflicted) shields Sunday Tier 2 penalty + grants Venus/Mercury bonus
+        val shielded = buildEval(guruHouse = 5, guruSepDeg = 60.0, venusHouse = 1, mercuryHouse = 10)
+        assertTrue(shielded.tier1Passed)
+        assertTrue(shielded.shields.contains(ShastricFilterEngine.BADGE_GURU_SHIELD))
+        assertTrue(shielded.activePenalties.isEmpty())
+        assertTrue(shielded.clearedPenalties.contains("Sunday Vara (minor)"))
+        assertEquals(4, shielded.bonusScore)
+
+        // Guru in 7th MUST NOT trigger Guru shield
+        val guru7 = buildEval(guruHouse = 7, guruSepDeg = 60.0, sunHouse = 3)
+        assertFalse(guru7.shields.contains(ShastricFilterEngine.BADGE_GURU_SHIELD))
+        assertTrue(guru7.activePenalties.contains("Sunday Vara (minor)"))
+
+        // Sun in 11th triggers Surya shield even when Guru is in 7th
+        val sun11 = buildEval(guruHouse = 7, guruSepDeg = 60.0, sunHouse = 11)
+        assertTrue(sun11.shields.contains(ShastricFilterEngine.BADGE_SURYA_SHIELD))
+        assertTrue(sun11.activePenalties.isEmpty())
+
+        // Afflicted Guru (with Rahu in same house) MUST NOT trigger Guru shield
+        val guruAfflicted = buildEval(guruHouse = 5, rahuHouse = 5, sunHouse = 3)
+        assertFalse(guruAfflicted.shields.contains(ShastricFilterEngine.BADGE_GURU_SHIELD))
+
+        // Hard blocks: Upanayana after noon, Bhrigu Shatka, Kujashtama, Moon H8, Karthari, Yoga, Vishti
+        assertFalse(buildEval(profile = MuhurthaProfiles.UPANAYANA, minute = 720).tier1Passed)
+        assertTrue(buildEval(profile = MuhurthaProfiles.VIVAHA, venusHouse = 6).tier1Blocks.any { it.contains("Bhrigu") })
+        assertTrue(buildEval(profile = MuhurthaProfiles.VIVAHA, marsHouse = 8).tier1Blocks.any { it.contains("Kujashtama") })
+        assertTrue(buildEval(profile = MuhurthaProfiles.GRUHA_PRAVESHA, marsHouse = 8).tier1Blocks.any { it.contains("Kujashtama") })
+        assertTrue(buildEval(moonHouse = 8).tier1Blocks.any { it.contains("Moon in H8") })
+        assertTrue(buildEval(marsHouse = 2, saturnHouse = 12).tier1Blocks.any { it.contains("Karthari") })
+        assertTrue(buildEval(yogaNum = 17).tier1Blocks.any { it.contains("Yoga") })
+        assertTrue(buildEval(isVishti = true).tier1Blocks.any { it.contains("Bhadra") })
+        // Ashtama Lagna: Lagna Vrishabha(2) is 8th from Tula(7)
+        assertTrue(buildEval(janmaLagnas = listOf("Groom" to Rashi.TULA)).tier1Blocks.any { it.contains("Ashtama Lagna") })
+    }
+
+    @Test
+    fun testMultiLanguageLocalizationAndShadvargaOrder() {
+        val codes = PatrikaLanguage.entries.map { it.code }
+        assertTrue(codes.containsAll(listOf("en", "kn", "hi", "te", "ta", "sa")))
+
+        // Localized retrograde & combust markers
+        assertEquals("(r)", JyotishaLocalizer.formatMarker(true, false, PatrikaLanguage.EN))
+        assertEquals("(c)", JyotishaLocalizer.formatMarker(false, true, PatrikaLanguage.EN))
+        assertEquals("(r,c)", JyotishaLocalizer.formatMarker(true, true, PatrikaLanguage.EN))
+        assertEquals("(ವ)", JyotishaLocalizer.formatMarker(true, false, PatrikaLanguage.KN))
+        assertEquals("(ಅ)", JyotishaLocalizer.formatMarker(false, true, PatrikaLanguage.KN))
+        assertEquals("(ವ,ಅ)", JyotishaLocalizer.formatMarker(true, true, PatrikaLanguage.KN))
+        assertEquals("(व)", JyotishaLocalizer.formatMarker(true, false, PatrikaLanguage.HI))
+        assertEquals("(अ)", JyotishaLocalizer.formatMarker(false, true, PatrikaLanguage.HI))
+        assertEquals("(व,अ)", JyotishaLocalizer.formatMarker(true, true, PatrikaLanguage.HI))
+        assertEquals("(వ)", JyotishaLocalizer.formatMarker(true, false, PatrikaLanguage.TE))
+        assertEquals("(అ)", JyotishaLocalizer.formatMarker(false, true, PatrikaLanguage.TE))
+        assertEquals("(వ,అ)", JyotishaLocalizer.formatMarker(true, true, PatrikaLanguage.TE))
+        assertEquals("(வ)", JyotishaLocalizer.formatMarker(true, false, PatrikaLanguage.TA))
+        assertEquals("(அ)", JyotishaLocalizer.formatMarker(false, true, PatrikaLanguage.TA))
+        assertEquals("(வ,அ)", JyotishaLocalizer.formatMarker(true, true, PatrikaLanguage.TA))
+
+        // Pausha alias resolves cleanly across all languages
+        assertEquals("पौष", JyotishaLocalizer.masaByEn("Pausha", PatrikaLanguage.HI))
+        assertEquals("పుష్యం", JyotishaLocalizer.masaByEn("Pausha", PatrikaLanguage.TE))
+        assertEquals("தை", JyotishaLocalizer.masaByEn("Pausha", PatrikaLanguage.TA))
+
+        // Samvatsara and Shadvarga [Value] [Label] phrasing after Lagna
+        val data = JanmaPatrikaEngine.generate(
+            name = "Aarav",
+            fatherName = "Suresh",
+            motherName = "Lakshmi",
+            gotra = "Bharadwaja",
+            gender = ChildGender.MALE,
+            birthDate = CivilDate(2026, 5, 15),
+            birthHour = 8,
+            birthMinute = 30,
+            birthPlace = GeoLocation.BENGALURU,
+            ayanamsha = AyanamshaType.LAHIRI,
+            masaSystem = MasaSystem.AMANTA
+        )
+        assertTrue(data.samvatsaraEn.isNotBlank())
+        assertTrue(data.samvatsaraSa.isNotBlank())
+        assertEquals("Parabhava", JyotishaLocalizer.samvatsara(data, PatrikaLanguage.EN))
+        assertEquals("पराभव", JyotishaLocalizer.samvatsara(data, PatrikaLanguage.HI))
+        assertEquals("పరాభవ", JyotishaLocalizer.samvatsara(data, PatrikaLanguage.TE))
+        assertEquals("பராபவ", JyotishaLocalizer.samvatsara(data, PatrikaLanguage.TA))
+
+        // Verify Shadvarga [Value] [Label] order from Hora onwards after Lagna
+        val hiPhrase = JyotishaLocalizer.shadvargaPhrase(data, PatrikaLanguage.HI)
+        val tePhrase = JyotishaLocalizer.shadvargaPhrase(data, PatrikaLanguage.TE)
+        val taPhrase = JyotishaLocalizer.shadvargaPhrase(data, PatrikaLanguage.TA)
+        val hiHoraPlanet = JyotishaLocalizer.planetByKn(data.horaKn, PatrikaLanguage.HI)
+        val teHoraPlanet = JyotishaLocalizer.planetByKn(data.horaKn, PatrikaLanguage.TE)
+        val taHoraPlanet = JyotishaLocalizer.planetByKn(data.horaKn, PatrikaLanguage.TA)
+        assertTrue(hiPhrase.indexOf("लग्ने") < hiPhrase.indexOf(hiHoraPlanet) && hiPhrase.indexOf(hiHoraPlanet) < hiPhrase.indexOf("होरायां"))
+        assertTrue(tePhrase.indexOf("లగ్నే") < tePhrase.indexOf(teHoraPlanet) && tePhrase.indexOf(teHoraPlanet) < tePhrase.indexOf("హోరాయాం"))
+        assertTrue(taPhrase.indexOf("லக்னம்") < taPhrase.indexOf(taHoraPlanet) && taPhrase.indexOf(taHoraPlanet) < taPhrase.indexOf("ஹோரையில்"))
+
+        // Shield badge translations for all languages
+        PatrikaLanguage.entries.forEach { lang ->
+            assertTrue(JyotishaLocalizer.translateShield(ShastricFilterEngine.BADGE_GURU_SHIELD, lang).isNotBlank())
+            assertTrue(JyotishaLocalizer.translateShield(ShastricFilterEngine.BADGE_SURYA_SHIELD, lang).isNotBlank())
+            assertTrue(JyotishaLocalizer.profileTitle(MuhurthaProfiles.VIVAHA, lang).isNotBlank())
+            assertTrue(JyotishaLocalizer.patrikaLabels(lang).title.isNotBlank())
+            assertTrue(JyotishaLocalizer.dashaFormatted(DashaYmd(5, 3, 12), lang).isNotBlank())
+        }
     }
 }

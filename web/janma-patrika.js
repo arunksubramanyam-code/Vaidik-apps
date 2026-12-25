@@ -10,6 +10,7 @@
   const E = root.VivahaEphemeris;
   const V = root.VivahaVedic;
   const S = root.ArunodayaSuite;
+  const JI = root.ArunodayaJyotishaI18n;
   const { normalize360, julianDay, CivilDate } = E;
 
   function esc(val) {
@@ -29,9 +30,9 @@
   };
 
   function gvFromHours(hours) {
-    const totalVighati = Math.round(Math.max(0, hours) * 150.0);
-    const ghati = Math.floor(totalVighati / 60);
-    const vighati = totalVighati % 60;
+    const roundedVighatis = Math.round(Math.max(0, hours) * 150.0);
+    const vighati = roundedVighatis % 60;
+    const ghati = Math.floor(roundedVighatis / 60) % 60;
     return {
       ghati,
       vighati,
@@ -39,6 +40,37 @@
       vighatiStr: pad2(vighati),
       formatted: `${pad2(ghati)}-${pad2(vighati)}`
     };
+  }
+
+  const RETRO_PLANETS = new Set(['MARS', 'MERCURY', 'JUPITER', 'VENUS', 'SATURN']);
+
+  function isPlanetRetrograde(planetId, lonBefore, lonAfter) {
+    if (!RETRO_PLANETS.has(planetId)) return false;
+    const signedDiff = ((((lonAfter - lonBefore + 540.0) % 360.0) + 360.0) % 360.0) - 180.0;
+    return signedDiff < 0;
+  }
+
+  function isPlanetCombust(planetId, planetLon, sunLon, isRetro) {
+    const sep = E.angularSeparation(planetLon, sunLon);
+    switch (planetId) {
+      case 'MOON': return sep <= 12.0;
+      case 'MARS': return sep <= 17.0;
+      case 'MERCURY': return sep <= (isRetro ? 12.0 : 14.0);
+      case 'JUPITER': return sep <= 11.0;
+      case 'VENUS': return sep <= (isRetro ? 8.0 : 10.0);
+      case 'SATURN': return sep <= 15.0;
+      default: return false;
+    }
+  }
+
+  function formatMarkerHtml(isRetro, isCombust, lang) {
+    if (!isRetro && !isCombust) return '';
+    const m = JI ? JI.markers(lang) : (lang === 'en' ? { r: 'r', c: 'c' } : { r: 'ವ', c: 'ಅ' });
+    if (isRetro && isCombust) {
+      return `<span class="jp-status-tag">(<span class="jp-retro">${m.r}</span>,<span class="jp-combust">${m.c}</span>)</span>`;
+    }
+    if (isRetro) return `<span class="jp-status-tag jp-retro">(${m.r})</span>`;
+    return `<span class="jp-status-tag jp-combust">(${m.c})</span>`;
   }
 
   function dashaYmdFromYears(decimalYears) {
@@ -150,6 +182,47 @@
     return PLANET_FULL_KN[lord];
   }
 
+  function computeTrimshamshaLord(lon) {
+    const norm = normalize360(lon);
+    const signIdx = Math.max(0, Math.min(11, Math.floor(norm / 30)));
+    const deg = norm % 30;
+    const isOdd = signIdx % 2 === 0;
+    if (isOdd) {
+      if (deg < 5) return 'MARS';
+      if (deg < 10) return 'SATURN';
+      if (deg < 18) return 'JUPITER';
+      if (deg < 25) return 'MERCURY';
+      return 'VENUS';
+    }
+    if (deg < 5) return 'VENUS';
+    if (deg < 12) return 'MERCURY';
+    if (deg < 20) return 'JUPITER';
+    if (deg < 25) return 'SATURN';
+    return 'MARS';
+  }
+
+  function computeHoraIsSun(lon) {
+    const norm = normalize360(lon);
+    const signIdx = Math.max(0, Math.min(11, Math.floor(norm / 30)));
+    const degInSign = norm % 30;
+    const isOdd = signIdx % 2 === 0;
+    return isOdd ? degInSign < 15 : degInSign >= 15;
+  }
+
+  function computeDrekkanaIdx(lon) {
+    const norm = normalize360(lon);
+    const signIdx = Math.max(0, Math.min(11, Math.floor(norm / 30)));
+    const part = Math.max(0, Math.min(2, Math.floor((norm % 30) / 10)));
+    return (signIdx + part * 4) % 12;
+  }
+
+  function computeDwadashamshaIdx(lon) {
+    const norm = normalize360(lon);
+    const signIdx = Math.max(0, Math.min(11, Math.floor(norm / 30)));
+    const part = Math.max(0, Math.min(11, Math.floor((norm % 30) / 2.5)));
+    return (signIdx + part) % 12;
+  }
+
   function findBoundaryJd(jdOrigin, direction, maxDays, stepHours, indexFn) {
     const target = indexFn(jdOrigin);
     const stepDays = (stepHours / 24.0) * direction;
@@ -183,6 +256,8 @@
     const fatherName = String(params.fatherName || '').trim();
     const motherName = String(params.motherName || '').trim();
     const gotra = String(params.gotra || '').trim();
+    const astrologerName = String(params.astrologerName || '').trim();
+    const astrologerContact = String(params.astrologerContact || '').trim();
     const gender = CHILD_GENDERS[params.genderId] || CHILD_GENDERS.UNSPECIFIED;
     const birthDate = params.birthDateIso ? CivilDate.fromIso(params.birthDateIso) : CivilDate.today(5.5);
     const timeParts = String(params.birthTime || '06:30').split(':');
@@ -191,6 +266,7 @@
     const birthPlace = params.birthPlace || E.LOCATION_PRESETS[0];
     const ayanamshaId = params.ayanamshaId || 'LAHIRI';
     const masaSystem = params.masaSystem || 'AMANTA';
+    const lang = JI ? JI.normLang(params.lang || 'kn') : (params.lang || 'kn');
 
     const localBirthHours = birthHour + birthMinute / 60.0;
     const jdBirthUt = julianDay(birthDate.year, birthDate.month, birthDate.day, localBirthHours - birthPlace.tzOffsetHours);
@@ -207,6 +283,8 @@
     const ahahPramanaHours = Math.max(8, Math.min(16, vedicSunSetRise.sunset - vedicSunSetRise.sunrise));
 
     const snap = E.computePlanetarySnapshot(jdBirthUt, ayanamshaId);
+    const snapBefore = E.computePlanetarySnapshot(jdBirthUt - 0.05, ayanamshaId);
+    const snapAfter = E.computePlanetarySnapshot(jdBirthUt + 0.05, ayanamshaId);
     const chart = E.computePlacidusChart(snap, birthPlace.latitude, birthPlace.longitude);
     const lagnaLon = chart.ascendantSidereal;
     const sunSid = snap.siderealLongitudes.SUN;
@@ -256,12 +334,23 @@
 
     const rashiMap = {};
     const navMap = {};
-    for (let r = 1; r <= 12; r++) { rashiMap[r] = []; navMap[r] = []; }
+    const rashiEntries = {};
+    const navEntries = {};
+    for (let r = 1; r <= 12; r++) {
+      rashiMap[r] = [];
+      navMap[r] = [];
+      rashiEntries[r] = [];
+      navEntries[r] = [];
+    }
     rashiMap[lagnaRashi.number].push('ಲ');
     navMap[lagnaNav.navamshaRashi.number].push('ಲ');
+    rashiEntries[lagnaRashi.number].push({ symbol: 'ಲ', isRetrograde: false, isCombust: false });
+    navEntries[lagnaNav.navamshaRashi.number].push({ symbol: 'ಲ', isRetrograde: false, isCombust: false });
 
     const planetRows = PLANET_META_KN.map(([id, knHeader, sym]) => {
       const pLon = snap.siderealLongitudes[id];
+      const retro = isPlanetRetrograde(id, snapBefore.siderealLongitudes[id], snapAfter.siderealLongitudes[id]);
+      const combust = isPlanetCombust(id, pLon, sunSid, retro);
       const pNakIdx0 = Math.max(0, Math.min(26, Math.floor(normalize360(pLon) / nakSpan)));
       const [pNakFull, pNakShort] = NAKSHATRA_KN[pNakIdx0];
       const pPada = V.padaFromLongitude(pLon);
@@ -269,6 +358,11 @@
       const pNavNum = V.navamshaFromLongitude(pLon).navamshaRashi.number;
       rashiMap[pRashiNum].push(sym);
       navMap[pNavNum].push(sym);
+      const entry = { symbol: sym, isRetrograde: retro, isCombust: combust };
+      rashiEntries[pRashiNum].push(entry);
+      navEntries[pNavNum].push(entry);
+      const markerKn = (retro && combust) ? '(ವ,ಅ)' : retro ? '(ವ)' : combust ? '(ಅ)' : '';
+      const markerEn = (retro && combust) ? '(r,c)' : retro ? '(r)' : combust ? '(c)' : '';
       return {
         planetId: id,
         kannadaHeader: knHeader,
@@ -277,7 +371,11 @@
         nakshatraKnShort: pNakShort,
         pada: pPada,
         rashiNumber: pRashiNum,
-        navamshaNumber: pNavNum
+        navamshaNumber: pNavNum,
+        isRetrograde: retro,
+        isCombust: combust,
+        markerKn,
+        markerEn
       };
     });
 
@@ -298,7 +396,65 @@
     const cleanedName = name.replace(/[^A-Za-z0-9_\- ]/g, '').replace(/\s+/g, '_') || 'Native';
     const safeBaseName = `${cleanedName}_Janma_Patrika`;
 
+    const lagnaSymLoc = JI ? JI.lagnaSym(lang) : 'ಲ';
+    const rashiEntriesLoc = {};
+    const navEntriesLoc = {};
+    for (let r = 1; r <= 12; r++) {
+      rashiEntriesLoc[r] = [];
+      navEntriesLoc[r] = [];
+    }
+    rashiEntriesLoc[lagnaRashi.number].push({ symbol: lagnaSymLoc, isRetrograde: false, isCombust: false });
+    navEntriesLoc[lagnaNav.navamshaRashi.number].push({ symbol: lagnaSymLoc, isRetrograde: false, isCombust: false });
+    const markerMeta = JI ? JI.markers(lang) : { r: 'ವ', c: 'ಅ' };
+
+    planetRows.forEach((row) => {
+      const pMetaLoc = JI ? JI.planet(row.planetId, lang) : { header: row.kannadaHeader, symbol: row.chartSymbol, full: row.kannadaHeader };
+      const pLon = snap.siderealLongitudes[row.planetId];
+      const pNakIdx0 = Math.max(0, Math.min(26, Math.floor(normalize360(pLon) / nakSpan)));
+      const [, pNakShortLoc] = JI ? JI.nakshatra(pNakIdx0, lang) : [row.nakshatraKnFull, row.nakshatraKnShort];
+      row.locHeader = pMetaLoc.header;
+      row.locSymbol = pMetaLoc.symbol;
+      row.locNakShort = pNakShortLoc;
+      row.locMarker = (row.isRetrograde && row.isCombust)
+        ? `(${markerMeta.r},${markerMeta.c})`
+        : row.isRetrograde ? `(${markerMeta.r})` : row.isCombust ? `(${markerMeta.c})` : '';
+      const entryLoc = { symbol: pMetaLoc.symbol, isRetrograde: row.isRetrograde, isCombust: row.isCombust };
+      rashiEntriesLoc[row.rashiNumber].push(entryLoc);
+      navEntriesLoc[row.navamshaNumber].push(entryLoc);
+    });
+
+    const locGender = JI ? JI.gender(gender.id, lang) : { prefix: gender.kannadaPrefix, fallback: gender.fallbackLabel };
+    const childGenderAndNameLoc = (name && locGender.prefix)
+      ? `${locGender.prefix} ${name}`
+      : (name || locGender.fallback);
+    const isUttara = fullPanchanga.ayanaKn.includes('ಉತ್ತರ') || fullPanchanga.ayanaEn.toLowerCase().includes('uttar');
+    const localized = {
+      lang,
+      samvatsara: lang === 'kn' ? fullPanchanga.samvatsaraKn : (lang === 'hi' || lang === 'sa' ? (fullPanchanga.samvatsaraSa || fullPanchanga.samvatsaraEn) : fullPanchanga.samvatsaraEn),
+      ayanaShort: JI ? JI.ayana(isUttara, true, lang) : ayanaDisplayKn,
+      ritu: JI ? JI.ritu(fullPanchanga.rituEn, lang) : fullPanchanga.rituKn,
+      masa: JI ? JI.masa(fullPanchanga.masaEn, lang) : fullPanchanga.masaKn,
+      paksha: JI ? JI.paksha(tithi.paksha.displayName === 'Shukla', lang) : (tithi.paksha.displayName === 'Shukla' ? 'ಶುಕ್ಲ' : 'ಕೃಷ್ಣ'),
+      tithi: JI ? JI.tithi(tithi, lang) : tithiKnName(tithi),
+      vasara: JI ? JI.vara(Math.max(0, Math.min(6, vedicDate.dayOfWeek())), lang) : VARAS_KN[Math.max(0, Math.min(6, vedicDate.dayOfWeek()))],
+      lagna: JI ? JI.rashi(lagnaRashi.number - 1, lang) : RASHIS_KN[Math.max(0, Math.min(11, lagnaRashi.number - 1))],
+      hora: JI ? JI.planet(computeHoraIsSun(lagnaLon) ? 'SUN' : 'MOON', lang).full : computeHoraKn(lagnaLon),
+      drekkana: JI ? JI.rashi(computeDrekkanaIdx(lagnaLon), lang) : computeDrekkanaKn(lagnaLon),
+      navamsha: JI ? JI.rashi(lagnaNav.navamshaRashi.number - 1, lang) : RASHIS_KN[Math.max(0, Math.min(11, lagnaNav.navamshaRashi.number - 1))],
+      dwadashamsha: JI ? JI.rashi(computeDwadashamshaIdx(lagnaLon), lang) : computeDwadashamshaKn(lagnaLon),
+      trimshamsha: JI ? JI.planet(computeTrimshamshaLord(lagnaLon), lang).full : computeTrimshamshaKn(lagnaLon),
+      janmaNakshatra: JI ? JI.nakshatra(moonNakIdx0, lang)[0] : NAKSHATRA_KN[moonNakIdx0][0],
+      janmaRashi: JI ? JI.rashi(janmaRashi.number - 1, lang) : RASHIS_KN[Math.max(0, Math.min(11, janmaRashi.number - 1))],
+      childGenderAndName: childGenderAndNameLoc,
+      birthMahadashaLord: JI ? JI.planet(mdLord, lang).full : PLANET_FULL_KN[mdLord],
+      elapsedDasha: { ...elapsedDashaYmd, formatted: JI ? JI.dashaUnitStr(elapsedDashaYmd.years, elapsedDashaYmd.months, elapsedDashaYmd.days, lang) : elapsedDashaYmd.formatted },
+      balanceDasha: { ...balanceDashaYmd, formatted: JI ? JI.dashaUnitStr(balanceDashaYmd.years, balanceDashaYmd.months, balanceDashaYmd.days, lang) : balanceDashaYmd.formatted },
+      lagnaSymbol: lagnaSymLoc
+    };
+
     return {
+      lang,
+      localized,
       name: name || '—',
       fatherName: fatherName || '—',
       motherName: motherName || '—',
@@ -344,6 +500,12 @@
       balanceDashaYmd,
       rashiChartOccupancy: rashiMap,
       navamshaChartOccupancy: navMap,
+      rashiChartEntries: rashiEntries,
+      navamshaChartEntries: navEntries,
+      rashiChartEntriesLoc: rashiEntriesLoc,
+      navamshaChartEntriesLoc: navEntriesLoc,
+      astrologerName,
+      astrologerContact,
       safeBaseName,
       safePdfFileName: `${safeBaseName}.pdf`
     };
@@ -411,10 +573,16 @@
     `;
   }
 
-  function renderSouthIndianChart(title, occupancy) {
+  function renderSouthIndianChart(title, entriesMap, occupancyFallback, lang) {
+    const activeLang = lang || 'kn';
     const cell = (rashiNum, area) => {
-      const syms = (occupancy[rashiNum] || []).join(' ');
-      return `<div class="jp-cell" style="grid-area:${area}"><span>${esc(syms)}</span></div>`;
+      const entries = (entriesMap && entriesMap[rashiNum])
+        ? entriesMap[rashiNum]
+        : (occupancyFallback[rashiNum] || []).map((symbol) => ({ symbol, isRetrograde: false, isCombust: false }));
+      const html = entries.map((e) =>
+        `<span class="jp-chart-item">${esc(e.symbol)}${formatMarkerHtml(e.isRetrograde, e.isCombust, activeLang)}</span>`
+      ).join(' ');
+      return `<div class="jp-cell" style="grid-area:${area}"><div class="jp-cell-wrap">${html}</div></div>`;
     };
     return `
       <div class="jp-south-chart">
@@ -437,59 +605,84 @@
 
   function renderSheetHtml(data, useParchment) {
     const bgHex = useParchment ? '#FAF6EE' : '#FFFFFF';
+    const lang = (data && data.lang) || 'kn';
+    const lbl = JI ? JI.jpLabels(lang) : {
+      topShree: '॥ ಶ್ರೀಃ ॥', title: 'ಜನ್ಮ ಪತ್ರಿಕಾ',
+      shloka: 'ಜನನೀ ಜನ್ಮ ಸೌಖ್ಯಾನಾಂ ವರ್ಧನೀ ಕುಲಸಂಪದಾಂ । ಪದವೀ ಪೂರ್ವ ಪುಣ್ಯಾನಾಂ ಲಿಖ್ಯತೇ ಜನ್ಮ ಪತ್ರಿಕಾ ॥',
+      lblName: 'ಜನ್ಮ ನಾಮ :', lblNak: 'ಜನ್ಮ ನಕ್ಷತ್ರ :', lblPlace: 'ಜನ್ಮ ಸ್ಥಳ :', lblDob: 'ಜನನ ತಾ. :',
+      tableTitle: 'ತತ್ಕಾಲ ಗ್ರಹ ಸಂಪತ್ತಿಃ', rowNak: 'ನಕ್ಷತ್ರ', rowPada: 'ಪಾದ', rowGraha: 'ಗ್ರಹ',
+      rashiChart: 'ರಾಶಿ ಕುಂಡಲಿ', navamshaChart: 'ಅಂಶ ಕುಂಡಲಿ', closing: '॥ ಶ್ರೀರಸ್ತು ॥',
+      brandFooter: 'Arunodaya Darpana · Vedic Matchmaking & Muhurtha Suite'
+    };
+    const mMeta = JI ? JI.markers(lang) : { r: 'ವ', c: 'ಅ', retroLabel: 'ವಕ್ರಿ / Retrograde', combustLabel: 'ಅಸ್ತ / Combust' };
+    const L = data.localized || {};
     const v = (text) => `<span class="jp-val">${esc(text)}</span>`;
-    const nakCells = data.planetRows.map((r) => `<td>${esc(r.nakshatraKnShort)}</td>`).join('');
+    const nakCells = data.planetRows.map((r) => `<td>${esc(r.locNakShort || r.nakshatraKnShort)}</td>`).join('');
     const padaCells = data.planetRows.map((r) => `<td class="jp-bold">${r.pada}</td>`).join('');
-    const headerCells = data.planetRows.map((r) => `<td class="jp-bold jp-head-cell">${esc(r.kannadaHeader)}</td>`).join('');
+    const headerCells = data.planetRows.map((r) =>
+      `<td class="jp-bold jp-head-cell">${esc(r.locHeader || r.kannadaHeader)}${formatMarkerHtml(r.isRetrograde, r.isCombust, lang)}</td>`
+    ).join('');
+    const hasAnyStatus = data.planetRows.some((r) => r.isRetrograde || r.isCombust);
+    const hasAstrologer = Boolean((data.astrologerName || '').trim() || (data.astrologerContact || '').trim());
+    const paragraphHtml = JI
+      ? JI.buildParagraphHtml(data, v, lang)
+      : `ಸ್ವಸ್ತಿಶ್ರೀ ವಿಜಯಾಭ್ಯುದಯ ಶಾಲಿವಾಹನ ಶಕಾಬ್ದಾಃ ${v(data.shakaYear)} ಶ್ರೀ ${v(data.samvatsaraKn)} ನಾಮ ಸಂವತ್ಸರದ ${v(data.ayanaDisplayKn)} ಯನೇ ${v(data.rituKn)} ಋತೌ ${v(data.masaKn)} ಮಾಸೇ ${v(data.pakshaKn)} ಪಕ್ಷೇ ${v(data.tithiKn)} ತಿಥೌ ${v(data.vasaraKn)} ವಾಸರೇ ಘಟಿಕಾಃ ${v(data.tithiEndGv.ghatiStr)} ವಿಘಟಿಕಾಃ ${v(data.tithiEndGv.vighatiStr)} ನಕ್ಷತ್ರ ಘಟಿಕಾಃ ${v(data.nakEndGv.ghatiStr)} ವಿಘಟಿಕಾಃ ${v(data.nakEndGv.vighatiStr)} ಯೋಗ ಘಟಿಕಾಃ ${v(data.yogaEndGv.ghatiStr)} ವಿಘಟಿಕಾಃ ${v(data.yogaEndGv.vighatiStr)} ಕರಣ ಘಟಿಕಾಃ ${v(data.karanaEndGv.ghatiStr)} ವಿಘಟಿಕಾಃ ${v(data.karanaEndGv.vighatiStr)} ಅಹಃ ಪ್ರಮಾಣ ಘಟಿಕಾಃ ${v(data.ahahPramanaGv.formatted)} ಭುಕ್ತ ಘಟಿಕಾಃ ${v(data.bhuktaGv.formatted)} ಈ ಶುಭ ದಿವಸ ಸೂರ್ಯೋದಯಾದಿ ಜನನ ಕಾಲ ಘಟಿಕಾಃ ${v(data.birthFromSunriseGv.ghatiStr)} ವಿಘಟಿಕಾಃ ${v(data.birthFromSunriseGv.vighatiStr)} ಲಗ್ನೇ ${v(data.lagnaKn)} ${v(data.horaKn)} ಹೋರಾಯಾಂ ${v(data.drekkanaKn)} ದ್ರೇಕ್ಕಾಣೇ ${v(data.navamshaKn)} ನವಾಂಶೇ ${v(data.dwadashamshaKn)} ದ್ವಾದಶಾಂಶೇ ${v(data.trimshamshaKn)} ತ್ರಿಂಶಾಂಶೇ ${v(data.janmaNakshatraKn)} ನಕ್ಷತ್ರೇ ${v(data.janmaPada)} ಚರಣೇ ${v(data.janmaRashiKn)} ರಾಶೌ ಮ॥ ರಾ॥ ಶ್ರೀ ${v(data.fatherName)}${data.gotra ? ` ${v(data.gotra)} ಗೋತ್ರ` : ''} ಧರ್ಮಪತ್ನಿ ಚಿ॥ ಸೌ॥ ${v(data.motherName)} ಗರ್ಭಸುಧಾಂಬುಧಿಯಲ್ಲಿ ${v(data.childGenderAndNameKn)} ಜನನ.`;
+    const dashaHtml = JI
+      ? JI.buildDashaBlockHtml(data, v, lang)
+      : `<p>ಜನ್ಮ ನಕ್ಷತ್ರಾದ್ಯಂತ ಘಟಿಕಾಃ ${v(data.totalNakGv.formatted)} &nbsp;&nbsp;&nbsp; ಗತ ಘಟಿಕಾಃ ${v(data.elapsedNakGv.formatted)}</p>
+         <p>ಜನನ ಕಾಲೇ ಉದುದಶಾರಿತ್ಯಾ ${v(data.birthMahadashaLordKn)} ಮಹಾದಶಾಯಾಂ ಗತವರ್ಷಾಃ ${v(data.elapsedDashaYmd.formatted)} ಏಷ್ಯವರ್ಷಾಃ ${v(data.balanceDashaYmd.formatted)}</p>`;
 
     return `
-      <article class="jp-a4 ${useParchment ? 'jp-parchment' : 'jp-white'}" id="jpSheet">
+      <article class="jp-a4 jp-lang-${esc(lang)} ${useParchment ? 'jp-parchment' : 'jp-white'}" id="jpSheet">
         ${buildOrnamentalBorderSvg()}
         <div class="jp-inner">
-          <div class="jp-top-shree">॥ ಶ್ರೀಃ ॥</div>
+          <div class="jp-top-shree">${esc(lbl.topShree)}</div>
 
           <div class="jp-header-grid">
             <div class="jp-meta-col">
-              <div class="jp-meta-row"><span>ಜನ್ಮ ನಾಮ :</span>${v(data.name)}</div>
-              <div class="jp-meta-row"><span>ಜನ್ಮ ನಕ್ಷತ್ರ :</span>${v(data.janmaNakshatraKn)}</div>
+              <div class="jp-meta-row"><span>${esc(lbl.lblName)}</span>${v(data.name)}</div>
+              <div class="jp-meta-row"><span>${esc(lbl.lblNak)}</span>${v(L.janmaNakshatra || data.janmaNakshatraKn)}</div>
             </div>
             <div class="jp-om-wrap">${buildOmSunburstSvg(bgHex)}</div>
             <div class="jp-meta-col">
-              <div class="jp-meta-row"><span>ಜನ್ಮ ಸ್ಥಳ :</span>${v(data.birthPlace)}</div>
-              <div class="jp-meta-row"><span>ಜನನ ತಾ. :</span>${v(data.dobAndTimeDisplay)}</div>
+              <div class="jp-meta-row"><span>${esc(lbl.lblPlace)}</span>${v(data.birthPlace)}</div>
+              <div class="jp-meta-row"><span>${esc(lbl.lblDob)}</span>${v(data.dobAndTimeDisplay)}</div>
             </div>
           </div>
 
-          <h1 class="jp-title">ಜನ್ಮ ಪತ್ರಿಕಾ</h1>
-          <p class="jp-shloka">ಜನನೀ ಜನ್ಮ ಸೌಖ್ಯಾನಾಂ ವರ್ಧನೀ ಕುಲಸಂಪದಾಂ । ಪದವೀ ಪೂರ್ವ ಪುಣ್ಯಾನಾಂ ಲಿಖ್ಯತೇ ಜನ್ಮ ಪತ್ರಿಕಾ ॥</p>
+          <h1 class="jp-title">${esc(lbl.title)}</h1>
+          <p class="jp-shloka">${esc(lbl.shloka)}</p>
 
-          <p class="jp-paragraph">
-            ಸ್ವಸ್ತಿಶ್ರೀ ವಿಜಯಾಭ್ಯುದಯ ಶಾಲಿವಾಹನ ಶಕಾಬ್ದಾಃ ${v(data.shakaYear)} ಶ್ರೀ ${v(data.samvatsaraKn)} ನಾಮ ಸಂವತ್ಸರದ ${v(data.ayanaDisplayKn)} ಯನೇ ${v(data.rituKn)} ಋತೌ ${v(data.masaKn)} ಮಾಸೇ ${v(data.pakshaKn)} ಪಕ್ಷೇ ${v(data.tithiKn)} ತಿಥೌ ${v(data.vasaraKn)} ವಾಸರೇ ಘಟಿಕಾಃ ${v(data.tithiEndGv.ghatiStr)} ವಿಘಟಿಕಾಃ ${v(data.tithiEndGv.vighatiStr)} ನಕ್ಷತ್ರ ಘಟಿಕಾಃ ${v(data.nakEndGv.ghatiStr)} ವಿಘಟಿಕಾಃ ${v(data.nakEndGv.vighatiStr)} ಯೋಗ ಘಟಿಕಾಃ ${v(data.yogaEndGv.ghatiStr)} ವಿಘಟಿಕಾಃ ${v(data.yogaEndGv.vighatiStr)} ಕರಣ ಘಟಿಕಾಃ ${v(data.karanaEndGv.ghatiStr)} ವಿಘಟಿಕಾಃ ${v(data.karanaEndGv.vighatiStr)} ಅಹಃ ಪ್ರಮಾಣ ಘಟಿಕಾಃ ${v(data.ahahPramanaGv.formatted)} ಭುಕ್ತ ಘಟಿಕಾಃ ${v(data.bhuktaGv.formatted)} ಈ ಶುಭ ದಿವಸ ಸೂರ್ಯೋದಯಾದಿ ಜನನ ಕಾಲ ಘಟಿಕಾಃ ${v(data.birthFromSunriseGv.ghatiStr)} ವಿಘಟಿಕಾಃ ${v(data.birthFromSunriseGv.vighatiStr)} ಲಗ್ನೇ ${v(data.lagnaKn)} ಹೋರಾಯಾಂ ${v(data.horaKn)} ದ್ರೇಕ್ಕಾಣೇ ${v(data.drekkanaKn)} ನವಾಂಶೇ ${v(data.navamshaKn)} ದ್ವಾದಶಾಂಶೇ ${v(data.dwadashamshaKn)} ತ್ರಿಂಶಾಂಶೇ ${v(data.trimshamshaKn)} ನಕ್ಷತ್ರೇ ${v(data.janmaNakshatraKn)} ಚರಣೇ ${v(data.janmaPada)} ರಾಶೌ ${v(data.janmaRashiKn)} ಮ॥ ರಾ॥ ಶ್ರೀ ${v(data.fatherName)}${data.gotra ? ` ${v(data.gotra)} ಗೋತ್ರ` : ''} ಧರ್ಮಪತ್ನಿ ಚಿ॥ ಸೌ॥ ${v(data.motherName)} ಗರ್ಭಸುಧಾಂಬುಧಿಯಲ್ಲಿ ${v(data.childGenderAndNameKn)} ಜನನ.
-          </p>
+          <p class="jp-paragraph">${paragraphHtml}</p>
 
-          <h2 class="jp-table-title">ತತ್ಕಾಲ ಗ್ರಹ ಸಂಪತ್ತಿಃ</h2>
+          <h2 class="jp-table-title">${esc(lbl.tableTitle)}</h2>
           <table class="jp-planet-table">
             <tbody>
-              <tr><th scope="row">ನಕ್ಷತ್ರ</th>${nakCells}</tr>
-              <tr><th scope="row">ಪಾದ</th>${padaCells}</tr>
-              <tr><th scope="row">ಗ್ರಹ</th>${headerCells}</tr>
+              <tr><th scope="row">${esc(lbl.rowNak)}</th>${nakCells}</tr>
+              <tr><th scope="row">${esc(lbl.rowPada)}</th>${padaCells}</tr>
+              <tr><th scope="row">${esc(lbl.rowGraha)}</th>${headerCells}</tr>
             </tbody>
           </table>
+          ${hasAnyStatus ? `<div class="jp-legend"><span class="jp-retro">(${esc(mMeta.r)})</span> = ${esc(mMeta.retroLabel)} &nbsp;·&nbsp; <span class="jp-combust">(${esc(mMeta.c)})</span> = ${esc(mMeta.combustLabel)}</div>` : ''}
 
           <div class="jp-charts-row">
-            ${renderSouthIndianChart('ರಾಶಿ ಕುಂಡಲಿ', data.rashiChartOccupancy)}
-            ${renderSouthIndianChart('ಅಂಶ ಕುಂಡಲಿ', data.navamshaChartOccupancy)}
+            ${renderSouthIndianChart(lbl.rashiChart, data.rashiChartEntriesLoc || data.rashiChartEntries, data.rashiChartOccupancy, lang)}
+            ${renderSouthIndianChart(lbl.navamshaChart, data.navamshaChartEntriesLoc || data.navamshaChartEntries, data.navamshaChartOccupancy, lang)}
           </div>
 
-          <div class="jp-dasha-block">
-            <p>ಜನ್ಮ ನಕ್ಷತ್ರಾದ್ಯಂತ ಘಟಿಕಾಃ ${v(data.totalNakGv.formatted)} &nbsp;&nbsp;&nbsp; ಗತ ಘಟಿಕಾಃ ${v(data.elapsedNakGv.formatted)}</p>
-            <p>ಜನನ ಕಾಲೇ ಉದುದಶಾರಿತ್ಯಾ ${v(data.birthMahadashaLordKn)} ಮಹಾದಶಾಯಾಂ ಗತವರ್ಷಾಃ ${v(data.elapsedDashaYmd.formatted)} ಏಷ್ಯವರ್ಷಾಃ ${v(data.balanceDashaYmd.formatted)}</p>
-          </div>
+          <div class="jp-dasha-block">${dashaHtml}</div>
 
-          <div class="jp-closing">॥ ಶ್ರೀರಸ್ತು ॥</div>
+          <div class="jp-closing">${esc(lbl.closing)}</div>
 
           <footer class="jp-footer">
-            <div class="jp-footer-brand">Arunodaya App &nbsp;·&nbsp; Vedic Matchmaking &amp; Muhurtha Suite</div>
+            ${hasAstrologer ? `
+              <div class="jp-footer-astro">
+                ${data.astrologerName ? `<strong>${esc(data.astrologerName)}</strong>` : ''}
+                ${(data.astrologerName && data.astrologerContact) ? ' &nbsp;·&nbsp; ' : ''}
+                ${data.astrologerContact ? `<span>${esc(data.astrologerContact)}</span>` : ''}
+              </div>
+            ` : ''}
+            <div class="jp-footer-brand">${esc(lbl.brandFooter)}</div>
             <div class="jp-footer-sub">Calculated via High-Precision VSOP87D / ELP-2000 / Lahiri &amp; KP Ephemeris</div>
           </footer>
         </div>

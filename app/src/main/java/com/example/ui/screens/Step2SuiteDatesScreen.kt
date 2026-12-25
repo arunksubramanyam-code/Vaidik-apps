@@ -127,7 +127,7 @@ fun Step2SuiteDatesScreen(
                             FilterChip(
                                 selected = state.includeSunday,
                                 onClick = { onToggleSunday(!state.includeSunday) },
-                                label = { Text("Include Sunday") }
+                                label = { Text("Sunday (if clean)") }
                             )
                         }
                         FilterChip(
@@ -183,13 +183,18 @@ fun Step2SuiteDatesScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         MiniStat("Scanned", "${summary.totalDaysScanned}", MaterialTheme.colorScheme.onSurface)
                         MiniStat("Passed", "${summary.passingDates.size}", statusColors.auspicious)
                         MiniStat("Vara", "${summary.excludedByVara}", MaterialTheme.colorScheme.onSurfaceVariant)
+                        MiniStat("Shoonya", "${summary.excludedByShoonyaMasa}", statusColors.dosha)
                         MiniStat("Combust", "${summary.excludedByCombustion}", statusColors.caution)
+                        MiniStat("Dosha", "${summary.excludedByMahadosha}", statusColors.dosha)
                         MiniStat("Vishti", "${summary.excludedByVishti}", statusColors.dosha)
                     }
                 }
@@ -330,6 +335,13 @@ private fun SuiteDateRowCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = if (result.fullPanchanga.karana.isVishtiBhadra) statusColors.dosha else MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (result.profileNote.isNotBlank()) {
+                Text(
+                    text = result.profileNote,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                    color = if (result.isSundayOptional) statusColors.caution else MaterialTheme.colorScheme.primary
+                )
+            }
 
             // Per-participant Tarabala & Chandrabala pills
             Row(

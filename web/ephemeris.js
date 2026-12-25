@@ -161,25 +161,75 @@
   }
 
   const LOCATION_PRESETS = [
-    { name: 'Bengaluru', latitude: 12.9716, longitude: 77.5946, tzOffsetHours: 5.5, tzLabel: 'IST' },
-    { name: 'Chennai', latitude: 13.0827, longitude: 80.2707, tzOffsetHours: 5.5, tzLabel: 'IST' },
-    { name: 'Mumbai', latitude: 19.0760, longitude: 72.8777, tzOffsetHours: 5.5, tzLabel: 'IST' },
-    { name: 'New Delhi', latitude: 28.6139, longitude: 77.2090, tzOffsetHours: 5.5, tzLabel: 'IST' },
-    { name: 'Hyderabad', latitude: 17.3850, longitude: 78.4867, tzOffsetHours: 5.5, tzLabel: 'IST' },
-    { name: 'Mysuru', latitude: 12.2958, longitude: 76.6394, tzOffsetHours: 5.5, tzLabel: 'IST' },
-    { name: 'Varanasi', latitude: 25.3176, longitude: 82.9739, tzOffsetHours: 5.5, tzLabel: 'IST' },
-    { name: 'Kolkata', latitude: 22.5726, longitude: 88.3639, tzOffsetHours: 5.5, tzLabel: 'IST' },
-    { name: 'London', latitude: 51.5072, longitude: -0.1276, tzOffsetHours: 0.0, tzLabel: 'GMT' },
-    { name: 'New York', latitude: 40.7128, longitude: -74.0060, tzOffsetHours: -5.0, tzLabel: 'EST' },
-    { name: 'San Jose', latitude: 37.3382, longitude: -121.8863, tzOffsetHours: -8.0, tzLabel: 'PST' },
-    { name: 'Singapore', latitude: 1.3521, longitude: 103.8198, tzOffsetHours: 8.0, tzLabel: 'SGT' }
+    { name: 'Bengaluru', state: 'Karnataka', country: 'India', latitude: 12.9716, longitude: 77.5946, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Chennai', state: 'Tamil Nadu', country: 'India', latitude: 13.0827, longitude: 80.2707, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Mumbai', state: 'Maharashtra', country: 'India', latitude: 19.0760, longitude: 72.8777, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'New Delhi', state: 'Delhi', country: 'India', latitude: 28.6139, longitude: 77.2090, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Hyderabad', state: 'Telangana', country: 'India', latitude: 17.3850, longitude: 78.4867, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Mysuru', state: 'Karnataka', country: 'India', latitude: 12.2958, longitude: 76.6394, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Varanasi', state: 'Uttar Pradesh', country: 'India', latitude: 25.3176, longitude: 82.9739, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Kolkata', state: 'West Bengal', country: 'India', latitude: 22.5726, longitude: 88.3639, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'London', state: 'England', country: 'United Kingdom', latitude: 51.5072, longitude: -0.1276, tzOffsetHours: 0.0, tzLabel: 'GMT', ianaTz: 'Europe/London' },
+    { name: 'New York', state: 'New York', country: 'United States', latitude: 40.7128, longitude: -74.0060, tzOffsetHours: -5.0, tzLabel: 'EST', ianaTz: 'America/New_York' },
+    { name: 'San Jose', state: 'California', country: 'United States', latitude: 37.3382, longitude: -121.8863, tzOffsetHours: -8.0, tzLabel: 'PST', ianaTz: 'America/Los_Angeles' },
+    { name: 'Singapore', state: 'Singapore', country: 'Singapore', latitude: 1.3521, longitude: 103.8198, tzOffsetHours: 8.0, tzLabel: 'SGT', ianaTz: 'Asia/Singapore' }
+  ];
+
+  const MAJOR_INDIAN_CITIES = [
+    ...LOCATION_PRESETS.slice(0, 8),
+    { name: 'Mangaluru', state: 'Karnataka', country: 'India', latitude: 12.9141, longitude: 74.8560, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Udupi', state: 'Karnataka', country: 'India', latitude: 13.3409, longitude: 74.7421, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Hubballi', state: 'Karnataka', country: 'India', latitude: 15.3647, longitude: 75.1240, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Belagavi', state: 'Karnataka', country: 'India', latitude: 15.8497, longitude: 74.4977, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Shivamogga', state: 'Karnataka', country: 'India', latitude: 13.9299, longitude: 75.5681, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Davanagere', state: 'Karnataka', country: 'India', latitude: 14.4644, longitude: 75.9218, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Tumakuru', state: 'Karnataka', country: 'India', latitude: 13.3379, longitude: 77.1173, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Kalaburagi', state: 'Karnataka', country: 'India', latitude: 17.3297, longitude: 76.8343, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Hassan', state: 'Karnataka', country: 'India', latitude: 13.0033, longitude: 76.1004, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Coimbatore', state: 'Tamil Nadu', country: 'India', latitude: 11.0168, longitude: 76.9558, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Madurai', state: 'Tamil Nadu', country: 'India', latitude: 9.9252, longitude: 78.1198, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Tiruchirappalli', state: 'Tamil Nadu', country: 'India', latitude: 10.7905, longitude: 78.7047, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Visakhapatnam', state: 'Andhra Pradesh', country: 'India', latitude: 17.6868, longitude: 83.2185, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Vijayawada', state: 'Andhra Pradesh', country: 'India', latitude: 16.5062, longitude: 80.6480, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Tirupati', state: 'Andhra Pradesh', country: 'India', latitude: 13.6288, longitude: 79.4192, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Pune', state: 'Maharashtra', country: 'India', latitude: 18.5204, longitude: 73.8567, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Nagpur', state: 'Maharashtra', country: 'India', latitude: 21.1458, longitude: 79.0882, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Nashik', state: 'Maharashtra', country: 'India', latitude: 19.9975, longitude: 73.7898, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Ahmedabad', state: 'Gujarat', country: 'India', latitude: 23.0225, longitude: 72.5714, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Surat', state: 'Gujarat', country: 'India', latitude: 21.1702, longitude: 72.8311, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Vadodara', state: 'Gujarat', country: 'India', latitude: 22.3072, longitude: 73.1812, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Jaipur', state: 'Rajasthan', country: 'India', latitude: 26.9124, longitude: 75.7873, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Udaipur', state: 'Rajasthan', country: 'India', latitude: 24.5854, longitude: 73.7125, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Jodhpur', state: 'Rajasthan', country: 'India', latitude: 26.2389, longitude: 73.0243, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Lucknow', state: 'Uttar Pradesh', country: 'India', latitude: 26.8467, longitude: 80.9462, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Kanpur', state: 'Uttar Pradesh', country: 'India', latitude: 26.4499, longitude: 80.3319, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Prayagraj', state: 'Uttar Pradesh', country: 'India', latitude: 25.4358, longitude: 81.8463, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Kochi', state: 'Kerala', country: 'India', latitude: 9.9312, longitude: 76.2673, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Thiruvananthapuram', state: 'Kerala', country: 'India', latitude: 8.5241, longitude: 76.9366, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Kozhikode', state: 'Kerala', country: 'India', latitude: 11.2588, longitude: 75.7804, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Bhopal', state: 'Madhya Pradesh', country: 'India', latitude: 23.2599, longitude: 77.4126, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Indore', state: 'Madhya Pradesh', country: 'India', latitude: 22.7196, longitude: 75.8577, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Ujjain', state: 'Madhya Pradesh', country: 'India', latitude: 23.1765, longitude: 75.7885, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Patna', state: 'Bihar', country: 'India', latitude: 25.5941, longitude: 85.1376, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Bhubaneswar', state: 'Odisha', country: 'India', latitude: 20.2961, longitude: 85.8245, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Puri', state: 'Odisha', country: 'India', latitude: 19.8135, longitude: 85.8312, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Chandigarh', state: 'Chandigarh', country: 'India', latitude: 30.7333, longitude: 76.7794, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Amritsar', state: 'Punjab', country: 'India', latitude: 31.6340, longitude: 74.8723, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Guwahati', state: 'Assam', country: 'India', latitude: 26.1445, longitude: 91.7362, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Srinagar', state: 'Jammu & Kashmir', country: 'India', latitude: 34.0837, longitude: 74.7973, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    { name: 'Panaji', state: 'Goa', country: 'India', latitude: 15.4909, longitude: 73.8278, tzOffsetHours: 5.5, tzLabel: 'IST', ianaTz: 'Asia/Kolkata' },
+    ...LOCATION_PRESETS.slice(8),
+    { name: 'Toronto', state: 'Ontario', country: 'Canada', latitude: 43.6532, longitude: -79.3832, tzOffsetHours: -5.0, tzLabel: 'EST', ianaTz: 'America/Toronto' },
+    { name: 'Dubai', state: 'Dubai', country: 'UAE', latitude: 25.2048, longitude: 55.2708, tzOffsetHours: 4.0, tzLabel: 'GST', ianaTz: 'Asia/Dubai' },
+    { name: 'Sydney', state: 'New South Wales', country: 'Australia', latitude: -33.8688, longitude: 151.2093, tzOffsetHours: 10.0, tzLabel: 'AEST', ianaTz: 'Australia/Sydney' }
   ];
 
   function formatCoordinates(loc) {
     const latDir = loc.latitude >= 0 ? 'N' : 'S';
     const lonDir = loc.longitude >= 0 ? 'E' : 'W';
     const tzSign = loc.tzOffsetHours >= 0 ? '+' : '';
-    return `${Math.abs(loc.latitude).toFixed(4)}°${latDir}, ${Math.abs(loc.longitude).toFixed(4)}°${lonDir} (UTC${tzSign}${loc.tzOffsetHours.toFixed(1)} ${loc.tzLabel})`;
+    const tzStr = `${loc.ianaTz ? loc.ianaTz + ' · ' : ''}UTC${tzSign}${Number(loc.tzOffsetHours).toFixed(1)} ${loc.tzLabel}`;
+    return `${Math.abs(loc.latitude).toFixed(4)}°${latDir}, ${Math.abs(loc.longitude).toFixed(4)}°${lonDir} (${tzStr})`;
   }
 
   const AyanamshaType = {
@@ -937,6 +987,7 @@
     julianDay,
     CivilDate,
     LOCATION_PRESETS,
+    MAJOR_INDIAN_CITIES,
     AyanamshaType,
     Planet,
     PLANET_LIST,

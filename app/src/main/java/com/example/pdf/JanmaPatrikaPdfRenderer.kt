@@ -14,11 +14,15 @@ import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
+import com.example.astrology.ChartPlanetEntry
 import com.example.astrology.JanmaPatrikaData
+import com.example.astrology.JyotishaLocalizer
+import com.example.astrology.PatrikaLanguage
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.PI
@@ -49,19 +53,27 @@ object JanmaPatrikaPdfRenderer {
     )
 
     private data class MarkedRange(val start: Int, val end: Int)
+    private data class DashaLabels(
+        val totalNak: String,
+        val elapsedNak: String,
+        val ududasha: String,
+        val elapsedY: String,
+        val balanceY: String
+    )
 
     fun renderBitmap(
         context: Context,
         data: JanmaPatrikaData,
         useParchment: Boolean,
-        targetWidthPx: Int = 1200
+        targetWidthPx: Int = 1200,
+        language: PatrikaLanguage = PatrikaLanguage.KN
     ): Bitmap {
         val scale = targetWidthPx / LOGICAL_W
         val targetHeightPx = (LOGICAL_H * scale).toInt()
         val bitmap = Bitmap.createBitmap(targetWidthPx, targetHeightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.scale(scale, scale)
-        drawPatrikaPage(context, canvas, data, useParchment)
+        drawPatrikaPage(context, canvas, data, useParchment, language)
         return bitmap
     }
 
@@ -69,10 +81,11 @@ object JanmaPatrikaPdfRenderer {
         context: Context,
         data: JanmaPatrikaData,
         useParchment: Boolean,
-        shareAfterSave: Boolean = true
+        shareAfterSave: Boolean = true,
+        language: PatrikaLanguage = PatrikaLanguage.KN
     ): Result<String> = runCatching {
         // High-DPI (approx 216 DPI / scale 3 relative to 595pt) for razor-sharp print quality
-        val highDpiBitmap = renderBitmap(context, data, useParchment, targetWidthPx = 1785)
+        val highDpiBitmap = renderBitmap(context, data, useParchment, targetWidthPx = 1785, language = language)
         val document = PdfDocument()
         val pageInfo = PdfDocument.PageInfo.Builder(PDF_PAGE_W, PDF_PAGE_H, 1).create()
         val page = document.startPage(pageInfo)
@@ -140,12 +153,24 @@ object JanmaPatrikaPdfRenderer {
         context: Context,
         canvas: Canvas,
         data: JanmaPatrikaData,
-        useParchment: Boolean
+        useParchment: Boolean,
+        language: PatrikaLanguage
     ) {
-        val knTypeface = ResourcesCompat.getFont(context, R.font.noto_serif_kannada) ?: Typeface.SERIF
-        val knBold = Typeface.create(knTypeface, Typeface.BOLD)
-        val devTypeface = ResourcesCompat.getFont(context, R.font.noto_serif_devanagari) ?: Typeface.SERIF
         val enSerif = ResourcesCompat.getFont(context, R.font.noto_serif) ?: Typeface.SERIF
+        val devSerif = ResourcesCompat.getFont(context, R.font.noto_serif_devanagari) ?: Typeface.SERIF
+        val scriptTypeface = when (language) {
+            PatrikaLanguage.EN -> enSerif
+            PatrikaLanguage.KN -> ResourcesCompat.getFont(context, R.font.noto_serif_kannada) ?: Typeface.SERIF
+            PatrikaLanguage.HI -> ResourcesCompat.getFont(context, R.font.noto_sans_devanagari) ?: devSerif
+            PatrikaLanguage.TE -> ResourcesCompat.getFont(context, R.font.noto_serif_telugu) ?: Typeface.SERIF
+            PatrikaLanguage.TA -> ResourcesCompat.getFont(context, R.font.noto_serif_tamil) ?: Typeface.SERIF
+            PatrikaLanguage.SA -> devSerif
+        }
+        val knTypeface = scriptTypeface
+        val knBold = Typeface.create(scriptTypeface, Typeface.BOLD)
+        val devTypeface = devSerif
+        val labels = JyotishaLocalizer.patrikaLabels(language)
+        val markers = JyotishaLocalizer.markersFor(language)
 
         // Palette matching attached traditional print sample (deep indigo-slate / antique parchment)
         val bgColor = if (useParchment) Color.parseColor("#FAF6EE") else Color.parseColor("#FFFFFF")
@@ -191,7 +216,7 @@ object JanmaPatrikaPdfRenderer {
             textSize = 20f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("॥ ಶ್ರೀಃ ॥", centerX, 114f, shreePaint)
+        canvas.drawText(labels.topShree, centerX, 114f, shreePaint)
 
         // 4. Circular Sunburst Om (ॐ) Emblem
         drawSunburstOmEmblem(canvas, centerX, 168f, 38f, borderColor, bgColor, devTypeface)
@@ -200,41 +225,39 @@ object JanmaPatrikaPdfRenderer {
         val metaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkColor
             typeface = knTypeface
-            textSize = 17f
+            textSize = 16.2f
         }
         val metaValuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = valueColor
             typeface = knBold
-            textSize = 16.5f
+            textSize = 16f
         }
-        drawDottedMetaField(canvas, contentLeft, 146f, 345f, "ಜನ್ಮ ನಾಮ :", data.name, metaPaint, metaValuePaint, dotPaint)
-        drawDottedMetaField(canvas, contentLeft, 184f, 345f, "ಜನ್ಮ ನಕ್ಷತ್ರ :", data.janmaNakshatraKn, metaPaint, metaValuePaint, dotPaint)
+        val locJanmaNak = JyotishaLocalizer.nakshatraByKn(data.janmaNakshatraKn, language)
+        drawDottedMetaField(canvas, contentLeft, 146f, 345f, labels.lblName, data.name, metaPaint, metaValuePaint, dotPaint)
+        drawDottedMetaField(canvas, contentLeft, 184f, 345f, labels.lblNak, locJanmaNak, metaPaint, metaValuePaint, dotPaint)
 
         val rightColX = centerX + 74f
         val rightColRight = contentRight
-        drawDottedMetaField(canvas, rightColX, 146f, rightColRight, "ಜನ್ಮ ಸ್ಥಳ :", data.birthPlace, metaPaint, metaValuePaint, dotPaint)
-        drawDottedMetaField(canvas, rightColX, 184f, rightColRight, "ಜನನ ತಾ. :", data.dobAndTimeDisplay, metaPaint, metaValuePaint, dotPaint)
+        drawDottedMetaField(canvas, rightColX, 146f, rightColRight, labels.lblPlace, data.birthPlace, metaPaint, metaValuePaint, dotPaint)
+        drawDottedMetaField(canvas, rightColX, 184f, rightColRight, labels.lblDob, data.dobAndTimeDisplay, metaPaint, metaValuePaint, dotPaint)
 
-        // 6. Main Title: ಜನ್ಮ ಪತ್ರಿಕಾ
+        // 6. Main Title
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = borderColor
             typeface = knBold
-            textSize = 33f
+            textSize = 31f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("ಜನ್ಮ ಪತ್ರಿಕಾ", centerX, 240f, titlePaint)
+        canvas.drawText(labels.title, centerX, 240f, titlePaint)
 
         // 7. Shloka
         val shlokaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkColor
             typeface = knTypeface
-            textSize = 15.2f
+            textSize = 14.5f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(
-            "ಜನನೀ ಜನ್ಮ ಸೌಖ್ಯಾನಾಂ ವರ್ಧನೀ ಕುಲಸಂಪದಾಂ । ಪದವೀ ಪೂರ್ವ ಪುಣ್ಯಾನಾಂ ಲಿಖ್ಯತೇ ಜನ್ಮ ಪತ್ರಿಕಾ ॥",
-            centerX, 270f, shlokaPaint
-        )
+        canvas.drawText(labels.shloka, centerX, 270f, shlokaPaint)
 
         // 8. Panchanga & Birth Details Continuous Paragraph with Dotted Underlines
         val ayanaDisplay = when {
@@ -257,75 +280,206 @@ object JanmaPatrikaPdfRenderer {
             markedRanges.add(MarkedRange(start, end))
         }
 
-        addText("ಸ್ವಸ್ತಿಶ್ರೀ ವಿಜಯಾಭ್ಯುದಯ ಶಾಲಿವಾಹನ ಶಕಾಬ್ದಾಃ")
-        addVal(data.shakaYear.toString())
-        addText("ಶ್ರೀ")
-        addVal(data.samvatsaraKn)
-        addText("ನಾಮ ಸಂವತ್ಸರದ")
-        addVal(ayanaDisplay)
-        addText("ಯನೇ")
-        addVal(data.rituKn)
-        addText("ಋತೌ")
-        addVal(data.masaKn)
-        addText("ಮಾಸೇ")
-        addVal(data.pakshaKn)
-        addText("ಪಕ್ಷೇ")
-        addVal(data.tithiKn)
-        addText("ತಿಥೌ")
-        addVal(data.vasaraKn)
-        addText("ವಾಸರೇ ಘಟಿಕಾಃ")
-        addVal(data.tithiEndGv.ghatiStr())
-        addText("ವಿಘಟಿಕಾಃ")
-        addVal(data.tithiEndGv.vighatiStr())
-        addText("ನಕ್ಷತ್ರ ಘಟಿಕಾಃ")
-        addVal(data.nakEndGv.ghatiStr())
-        addText("ವಿಘಟಿಕಾಃ")
-        addVal(data.nakEndGv.vighatiStr())
-        addText("ಯೋಗ ಘಟಿಕಾಃ")
-        addVal(data.yogaEndGv.ghatiStr())
-        addText("ವಿಘಟಿಕಾಃ")
-        addVal(data.yogaEndGv.vighatiStr())
-        addText("ಕರಣ ಘಟಿಕಾಃ")
-        addVal(data.karanaEndGv.ghatiStr())
-        addText("ವಿಘಟಿಕಾಃ")
-        addVal(data.karanaEndGv.vighatiStr())
-        addText("ಅಹಃ ಪ್ರಮಾಣ ಘಟಿಕಾಃ")
-        addVal(data.ahahPramanaGv.format())
-        addText("ಭುಕ್ತ ಘಟಿಕಾಃ")
-        addVal(data.bhuktaGv.format())
-        addText("ಈ ಶುಭ ದಿವಸ ಸೂರ್ಯೋದಯಾದಿ ಜನನ ಕಾಲ ಘಟಿಕಾಃ")
-        addVal(data.birthFromSunriseGv.ghatiStr())
-        addText("ವಿಘಟಿಕಾಃ")
-        addVal(data.birthFromSunriseGv.vighatiStr())
-        addText("ಲಗ್ನೇ")
-        addVal(data.lagnaKn)
-        addText("ಹೋರಾಯಾಂ")
-        addVal(data.horaKn)
-        addText("ದ್ರೇಕ್ಕಾಣೇ")
-        addVal(data.drekkanaKn)
-        addText("ನವಾಂಶೇ")
-        addVal(data.navamshaKn)
-        addText("ದ್ವಾದಶಾಂಶೇ")
-        addVal(data.dwadashamshaKn)
-        addText("ತ್ರಿಂಶಾಂಶೇ")
-        addVal(data.trimshamshaKn)
-        addText("ನಕ್ಷತ್ರೇ")
-        addVal(data.janmaNakshatraKn)
-        addText("ಚರಣೇ")
-        addVal(data.janmaPada.toString())
-        addText("ರಾಶೌ")
-        addVal(data.janmaRashiKn)
-        addText("ಮ॥ ರಾ॥ ಶ್ರೀ")
-        addVal(data.fatherName)
-        if (data.gotra.isNotBlank()) {
-            addVal(data.gotra)
-            addText("ಗೋತ್ರ")
+        val locSamvatsara = JyotishaLocalizer.samvatsara(data, language)
+        val isUttara = data.ayanaKn.contains("ಉತ್ತರ")
+        val locAyana = JyotishaLocalizer.ayana(isUttara, true, language)
+        val locRitu = JyotishaLocalizer.rituByKn(data.rituKn, language)
+        val locMasa = JyotishaLocalizer.masaByKn(data.masaKn, language)
+        val locPaksha = JyotishaLocalizer.paksha(data.pakshaKn.contains("ಶುಕ್ಲ"), language)
+        val locTithi = JyotishaLocalizer.tithiByKn(data.tithiKn, language)
+        val locVasara = JyotishaLocalizer.varaByKn(data.vasaraKn, language)
+        val locLagna = JyotishaLocalizer.rashiByKn(data.lagnaKn, language)
+        val locHora = JyotishaLocalizer.planetByKn(data.horaKn, language)
+        val locDrekkana = JyotishaLocalizer.rashiByKn(data.drekkanaKn, language)
+        val locNavamsha = JyotishaLocalizer.rashiByKn(data.navamshaKn, language)
+        val locDwadashamsha = JyotishaLocalizer.rashiByKn(data.dwadashamshaKn, language)
+        val locTrimshamsha = JyotishaLocalizer.planetByKn(data.trimshamshaKn, language)
+        val locRashi = JyotishaLocalizer.rashiByKn(data.janmaRashiKn, language)
+        val locChild = JyotishaLocalizer.childDisplay(data.name, data.gender, language)
+
+        when (language) {
+            PatrikaLanguage.HI -> {
+                addText("स्वस्तिश्री विजयाभ्युदय शालिवाहन शकाब्दाः"); addVal(data.shakaYear.toString())
+                addText("श्री"); addVal(locSamvatsara); addText("नाम संवत्सर"); addVal(locAyana)
+                addVal(locRitu); addText("ऋतौ"); addVal(locMasa); addText("मासे"); addVal(locPaksha); addText("पक्षे")
+                addVal(locTithi); addText("तिथौ"); addVal(locVasara); addText("वासरे घटिकाः"); addVal(data.tithiEndGv.ghatiStr())
+                addText("विघटिकाः"); addVal(data.tithiEndGv.vighatiStr()); addText("नक्षत्र घटिकाः"); addVal(data.nakEndGv.ghatiStr())
+                addText("विघटिकाः"); addVal(data.nakEndGv.vighatiStr()); addText("योग घटिकाः"); addVal(data.yogaEndGv.ghatiStr())
+                addText("विघटिकाः"); addVal(data.yogaEndGv.vighatiStr()); addText("करण घटिकाः"); addVal(data.karanaEndGv.ghatiStr())
+                addText("विघटिकाः"); addVal(data.karanaEndGv.vighatiStr()); addText("अहः प्रमाण"); addVal(data.ahahPramanaGv.format())
+                addText("भुक्त घटिकाः"); addVal(data.bhuktaGv.format()); addText("सूर्योदयादि जन्म घटिकाः"); addVal(data.birthFromSunriseGv.ghatiStr())
+                addText("विघटिकाः"); addVal(data.birthFromSunriseGv.vighatiStr())
+                addText("लग्ने"); addVal(locLagna)
+                addVal(locHora); addText("होरायां")
+                addVal(locDrekkana); addText("द्रेक्काणे")
+                addVal(locNavamsha); addText("नवांशे")
+                addVal(locDwadashamsha); addText("द्वादशांशे")
+                addVal(locTrimshamsha); addText("त्रिंशांशे")
+                addVal(locJanmaNak); addText("नक्षत्रे"); addVal(data.janmaPada.toString()); addText("चरणे"); addVal(locRashi); addText("राशौ श्री")
+                addVal(data.fatherName)
+                if (data.gotra.isNotBlank()) { addVal(data.gotra); addText("गोत्र") }
+                addText("धर्मपत्नी श्रीमती"); addVal(data.motherName); addText("के गर्भ से"); addVal(locChild); addText("का जन्म।")
+            }
+            PatrikaLanguage.TE -> {
+                addText("స్వస్తిశ్రీ విజయాభ్యుదయ శాలివాహన శకాబ్దాః"); addVal(data.shakaYear.toString())
+                addText("శ్రీ"); addVal(locSamvatsara); addText("నామ సంవత్సర"); addVal(locAyana)
+                addVal(locRitu); addText("ఋతౌ"); addVal(locMasa); addText("మాసే"); addVal(locPaksha); addText("పక్షే")
+                addVal(locTithi); addText("తిథౌ"); addVal(locVasara); addText("వాసరే ఘటికాః"); addVal(data.tithiEndGv.ghatiStr())
+                addText("విఘటికాః"); addVal(data.tithiEndGv.vighatiStr()); addText("నక్షత్ర ఘటికాః"); addVal(data.nakEndGv.ghatiStr())
+                addText("విఘటికాః"); addVal(data.nakEndGv.vighatiStr()); addText("యోగ ఘటికాః"); addVal(data.yogaEndGv.ghatiStr())
+                addText("విఘటికాః"); addVal(data.yogaEndGv.vighatiStr()); addText("కరణ ఘటికాః"); addVal(data.karanaEndGv.ghatiStr())
+                addText("విఘటికాః"); addVal(data.karanaEndGv.vighatiStr()); addText("అహః ప్రమాణ"); addVal(data.ahahPramanaGv.format())
+                addText("భుక్త ఘటికాః"); addVal(data.bhuktaGv.format()); addText("సూర్యోదయాది జనన ఘటికాః"); addVal(data.birthFromSunriseGv.ghatiStr())
+                addText("విఘటికాః"); addVal(data.birthFromSunriseGv.vighatiStr())
+                addText("లగ్నే"); addVal(locLagna)
+                addVal(locHora); addText("హోరాయాం")
+                addVal(locDrekkana); addText("ద్రేక్కాణే")
+                addVal(locNavamsha); addText("నవాంశే")
+                addVal(locDwadashamsha); addText("ద్వాదశాంశే")
+                addVal(locTrimshamsha); addText("త్రింశాంశే")
+                addVal(locJanmaNak); addText("నక్షత్రే"); addVal(data.janmaPada.toString()); addText("చరణే"); addVal(locRashi); addText("రాశౌ శ్రీ")
+                addVal(data.fatherName)
+                if (data.gotra.isNotBlank()) { addVal(data.gotra); addText("గోత్రం") }
+                addText("ధర్మపత్ని శ్రీమతి"); addVal(data.motherName); addText("గర్భసుధాంబుధియందు"); addVal(locChild); addText("జననం.")
+            }
+            PatrikaLanguage.TA -> {
+                addText("ஸ்வஸ்திஸ்ரீ சாலிவாஹன சகாப்தம்"); addVal(data.shakaYear.toString())
+                addText("ஸ்ரீ"); addVal(locSamvatsara); addText("நாம சம்வத்ஸரம்"); addVal(locAyana)
+                addVal(locRitu); addText("ருது"); addVal(locMasa); addText("மாதம்"); addVal(locPaksha); addText("பக்ஷம்")
+                addVal(locTithi); addText("திதி"); addVal(locVasara); addText("கிழமை கடிகை"); addVal(data.tithiEndGv.ghatiStr())
+                addText("விகடிகை"); addVal(data.tithiEndGv.vighatiStr()); addText("நட்சத்திர கடிகை"); addVal(data.nakEndGv.ghatiStr())
+                addText("விகடிகை"); addVal(data.nakEndGv.vighatiStr()); addText("யோக கடிகை"); addVal(data.yogaEndGv.ghatiStr())
+                addText("விகடிகை"); addVal(data.yogaEndGv.vighatiStr()); addText("கரண கடிகை"); addVal(data.karanaEndGv.ghatiStr())
+                addText("விகடிகை"); addVal(data.karanaEndGv.vighatiStr()); addText("அஹப் பிரமாணம்"); addVal(data.ahahPramanaGv.format())
+                addText("புக்த கடிகை"); addVal(data.bhuktaGv.format()); addText("சூரியோதயம் முதல் ஜன்ம கடிகை"); addVal(data.birthFromSunriseGv.ghatiStr())
+                addText("விகடிகை"); addVal(data.birthFromSunriseGv.vighatiStr())
+                addText("லக்னம்"); addVal(locLagna)
+                addVal(locHora); addText("ஹோரையில்")
+                addVal(locDrekkana); addText("த்ரேக்காணத்தில்")
+                addVal(locNavamsha); addText("நவாம்சத்தில்")
+                addVal(locDwadashamsha); addText("த்வாதசாம்சத்தில்")
+                addVal(locTrimshamsha); addText("த்ரிம்சாம்சத்தில்")
+                addVal(locJanmaNak); addText("நட்சத்திரம்"); addVal(data.janmaPada.toString()); addText("பாதம்"); addVal(locRashi); addText("ராசியில் ஸ்ரீ")
+                addVal(data.fatherName)
+                if (data.gotra.isNotBlank()) { addVal(data.gotra); addText("கோத்திரம்") }
+                addText("தர்மபத்தினி ஸ்ரீமதி"); addVal(data.motherName); addText("தம்பதியருக்கு"); addVal(locChild); addText("திருஅவதாரம்.")
+            }
+            PatrikaLanguage.SA -> {
+                addText("स्वस्तिश्री विजयाभ्युदय शालिवाहन शकाब्दाः"); addVal(data.shakaYear.toString())
+                addText("श्री"); addVal(locSamvatsara); addText("नाम संवत्सरे"); addVal(locAyana)
+                addVal(locRitu); addText("ऋतौ"); addVal(locMasa); addText("मासे"); addVal(locPaksha); addText("पक्षे")
+                addVal(locTithi); addText("तिथौ"); addVal(locVasara); addText("वासरे घटिकाः"); addVal(data.tithiEndGv.ghatiStr())
+                addText("विघटिकाः"); addVal(data.tithiEndGv.vighatiStr()); addText("नक्षत्र घटिकाः"); addVal(data.nakEndGv.ghatiStr())
+                addText("विघटिकाः"); addVal(data.nakEndGv.vighatiStr()); addText("योग घटिकाः"); addVal(data.yogaEndGv.ghatiStr())
+                addText("विघटिकाः"); addVal(data.yogaEndGv.vighatiStr()); addText("करण घटिकाः"); addVal(data.karanaEndGv.ghatiStr())
+                addText("विघटिकाः"); addVal(data.karanaEndGv.vighatiStr()); addText("अहः प्रमाण"); addVal(data.ahahPramanaGv.format())
+                addText("भुक्त घटिकाः"); addVal(data.bhuktaGv.format()); addText("सूर्योदयादि जन्म घटिकाः"); addVal(data.birthFromSunriseGv.ghatiStr())
+                addText("विघटिकाः"); addVal(data.birthFromSunriseGv.vighatiStr())
+                addText("लग्ने"); addVal(locLagna)
+                addVal(locHora); addText("होरायां")
+                addVal(locDrekkana); addText("द्रेक्काणे")
+                addVal(locNavamsha); addText("नवांशे")
+                addVal(locDwadashamsha); addText("द्वादशांशे")
+                addVal(locTrimshamsha); addText("त्रिंशांशे")
+                addVal(locJanmaNak); addText("नक्षत्रे"); addVal(data.janmaPada.toString()); addText("चरणे"); addVal(locRashi); addText("राशौ श्री")
+                addVal(data.fatherName)
+                if (data.gotra.isNotBlank()) { addVal(data.gotra); addText("गोत्रस्य") }
+                addText("धर्मपत्नी श्रीमती"); addVal(data.motherName); addText("गर्भसुधाम्बुधौ"); addVal(locChild); addText("जननम्।")
+            }
+            PatrikaLanguage.EN -> {
+                addText("Swastishree Shalivahana Shaka"); addVal(data.shakaYear.toString())
+                addVal(locSamvatsara); addText("Samvatsara"); addVal(locAyana)
+                addVal(locRitu); addText("Ritu"); addVal(locMasa); addText("Masa"); addVal(locPaksha); addText("Paksha")
+                addVal(locTithi); addText("Tithi"); addVal(locVasara); addText("Vasara Ghati"); addVal(data.tithiEndGv.ghatiStr())
+                addText("Vighati"); addVal(data.tithiEndGv.vighatiStr()); addText("Nakshatra Ghati"); addVal(data.nakEndGv.ghatiStr())
+                addText("Vighati"); addVal(data.nakEndGv.vighatiStr()); addText("Yoga Ghati"); addVal(data.yogaEndGv.ghatiStr())
+                addText("Vighati"); addVal(data.yogaEndGv.vighatiStr()); addText("Karana Ghati"); addVal(data.karanaEndGv.ghatiStr())
+                addText("Vighati"); addVal(data.karanaEndGv.vighatiStr()); addText("Day Span"); addVal(data.ahahPramanaGv.format())
+                addText("Elapsed"); addVal(data.bhuktaGv.format()); addText("From Sunrise Ghati"); addVal(data.birthFromSunriseGv.ghatiStr())
+                addText("Vighati"); addVal(data.birthFromSunriseGv.vighatiStr())
+                addText("Lagna"); addVal(locLagna)
+                addVal(locHora); addText("Hora")
+                addVal(locDrekkana); addText("Drekkana")
+                addVal(locNavamsha); addText("Navamsha")
+                addVal(locDwadashamsha); addText("Dwadashamsha")
+                addVal(locTrimshamsha); addText("Trimshamsha")
+                addVal(locJanmaNak); addText("Nakshatra Pada"); addVal(data.janmaPada.toString()); addVal(locRashi); addText("Rashi. Born to Sri")
+                addVal(data.fatherName)
+                if (data.gotra.isNotBlank()) { addVal(data.gotra); addText("Gotra") }
+                addText("and Smt."); addVal(data.motherName); addText(":"); addVal(locChild); addText(".")
+            }
+            PatrikaLanguage.KN -> {
+                addText("ಸ್ವಸ್ತಿಶ್ರೀ ವಿಜಯಾಭ್ಯುದಯ ಶಾಲಿವಾಹನ ಶಕಾಬ್ದಾಃ")
+                addVal(data.shakaYear.toString())
+                addText("ಶ್ರೀ")
+                addVal(data.samvatsaraKn)
+                addText("ನಾಮ ಸಂವತ್ಸರದ")
+                addVal(ayanaDisplay)
+                addText("ಯನೇ")
+                addVal(data.rituKn)
+                addText("ಋತೌ")
+                addVal(data.masaKn)
+                addText("ಮಾಸೇ")
+                addVal(data.pakshaKn)
+                addText("ಪಕ್ಷೇ")
+                addVal(data.tithiKn)
+                addText("ತಿಥೌ")
+                addVal(data.vasaraKn)
+                addText("ವಾಸರೇ ಘಟಿಕಾಃ")
+                addVal(data.tithiEndGv.ghatiStr())
+                addText("ವಿಘಟಿಕಾಃ")
+                addVal(data.tithiEndGv.vighatiStr())
+                addText("ನಕ್ಷತ್ರ ಘಟಿಕಾಃ")
+                addVal(data.nakEndGv.ghatiStr())
+                addText("ವಿಘಟಿಕಾಃ")
+                addVal(data.nakEndGv.vighatiStr())
+                addText("ಯೋಗ ಘಟಿಕಾಃ")
+                addVal(data.yogaEndGv.ghatiStr())
+                addText("ವಿಘಟಿಕಾಃ")
+                addVal(data.yogaEndGv.vighatiStr())
+                addText("ಕರಣ ಘಟಿಕಾಃ")
+                addVal(data.karanaEndGv.ghatiStr())
+                addText("ವಿಘಟಿಕಾಃ")
+                addVal(data.karanaEndGv.vighatiStr())
+                addText("ಅಹಃ ಪ್ರಮಾಣ ಘಟಿಕಾಃ")
+                addVal(data.ahahPramanaGv.format())
+                addText("ಭುಕ್ತ ಘಟಿಕಾಃ")
+                addVal(data.bhuktaGv.format())
+                addText("ಈ ಶುಭ ದಿವಸ ಸೂರ್ಯೋದಯಾದಿ ಜನನ ಕಾಲ ಘಟಿಕಾಃ")
+                addVal(data.birthFromSunriseGv.ghatiStr())
+                addText("ವಿಘಟಿಕಾಃ")
+                addVal(data.birthFromSunriseGv.vighatiStr())
+                addText("ಲಗ್ನೇ")
+                addVal(data.lagnaKn)
+                addVal(data.horaKn)
+                addText("ಹೋರಾಯಾಂ")
+                addVal(data.drekkanaKn)
+                addText("ದ್ರೇಕ್ಕಾಣೇ")
+                addVal(data.navamshaKn)
+                addText("ನವಾಂಶೇ")
+                addVal(data.dwadashamshaKn)
+                addText("ದ್ವಾದಶಾಂಶೇ")
+                addVal(data.trimshamshaKn)
+                addText("ತ್ರಿಂಶಾಂಶೇ")
+                addVal(data.janmaNakshatraKn)
+                addText("ನಕ್ಷತ್ರೇ")
+                addVal(data.janmaPada.toString())
+                addText("ಚರಣೇ")
+                addVal(data.janmaRashiKn)
+                addText("ರಾಶೌ")
+                addText("ಮ॥ ರಾ॥ ಶ್ರೀ")
+                addVal(data.fatherName)
+                if (data.gotra.isNotBlank()) {
+                    addVal(data.gotra)
+                    addText("ಗೋತ್ರ")
+                }
+                addText("ಧರ್ಮಪತ್ನಿ ಚಿ॥ ಸೌ॥")
+                addVal(data.motherName)
+                addText("ಗರ್ಭಸುಧಾಂಬುಧಿಯಲ್ಲಿ")
+                addVal(data.childGenderAndNameKn)
+                addText("ಜನನ.")
+            }
         }
-        addText("ಧರ್ಮಪತ್ನಿ ಚಿ॥ ಸೌ॥")
-        addVal(data.motherName)
-        addText("ಗರ್ಭಸುಧಾಂಬುಧಿಯಲ್ಲಿ")
-        addVal(data.childGenderAndNameKn)
-        addText("ಜನನ.")
 
         val paraPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkColor
@@ -356,7 +510,7 @@ object JanmaPatrikaPdfRenderer {
             textSize = 23f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("ತತ್ಕಾಲ ಗ್ರಹ ಸಂಪತ್ತಿಃ", centerX, y, subHeadingPaint)
+        canvas.drawText(labels.tableTitle, centerX, y, subHeadingPaint)
         y += 18f
 
         // 10. 3-Row x 10-Column Bordered Table
@@ -390,19 +544,74 @@ object JanmaPatrikaPdfRenderer {
 
         // Row labels
         val rLabelX = contentLeft + labelColW / 2f
-        canvas.drawText("ನಕ್ಷತ್ರ", rLabelX, y + rowH * 0.65f, cellBoldPaint)
-        canvas.drawText("ಪಾದ", rLabelX, y + rowH * 1.65f, cellBoldPaint)
-        canvas.drawText("ಗ್ರಹ", rLabelX, y + rowH * 2.65f, cellBoldPaint)
+        canvas.drawText(labels.rowNak, rLabelX, y + rowH * 0.65f, cellBoldPaint)
+        canvas.drawText(labels.rowPada, rLabelX, y + rowH * 1.65f, cellBoldPaint)
+        canvas.drawText(labels.rowGraha, rLabelX, y + rowH * 2.65f, cellBoldPaint)
+
+        val retroColor = Color.parseColor("#3949AB")
+        val combustColor = Color.parseColor("#B3261E")
+        val headerTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = borderColor
+            typeface = knBold
+            textSize = 15.8f
+        }
 
         // 9 Planet columns
         data.planetRows.forEachIndexed { idx, row ->
             val colCx = contentLeft + labelColW + planetColW * (idx + 0.5f)
-            canvas.drawText(row.nakshatraKnShort, colCx, y + rowH * 0.65f, cellPaint)
+            val locNakShort = JyotishaLocalizer.nakshatra(
+                JyotishaLocalizer.nakshatraByKn(row.nakshatraKnFull, PatrikaLanguage.EN).let {
+                    com.example.astrology.Nakshatra.entries.indexOfFirst { n -> n.displayName.equals(it, true) }.coerceAtLeast(0)
+                },
+                language
+            ).second.takeIf { language != PatrikaLanguage.KN } ?: row.nakshatraKnShort
+            val locHeader = JyotishaLocalizer.planet(row.planet, language).header
+            canvas.drawText(locNakShort, colCx, y + rowH * 0.65f, cellPaint)
             canvas.drawText(row.pada.toString(), colCx, y + rowH * 1.65f, cellBoldPaint)
-            canvas.drawText(row.kannadaHeader, colCx, y + rowH * 2.65f, cellBoldPaint)
+            val sb = buildStyledPlanetToken(locHeader, row.isRetrograde, row.isCombust, borderColor, retroColor, combustColor, language)
+            val cellLayout = StaticLayout.Builder.obtain(sb, 0, sb.length, headerTextPaint, (planetColW - 4f).toInt().coerceAtLeast(24))
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setIncludePad(false)
+                .build()
+            val textY = y + rowH * 2f + (rowH - cellLayout.height) / 2f
+            canvas.save()
+            canvas.translate(contentLeft + labelColW + planetColW * idx + 2f, textY)
+            cellLayout.draw(canvas)
+            canvas.restore()
         }
 
-        y += tableH + 24f
+        y += tableH
+
+        val hasAnyStatus = data.planetRows.any { it.isRetrograde || it.isCombust }
+        if (hasAnyStatus) {
+            val legendSb = SpannableStringBuilder()
+            val rs = legendSb.length
+            legendSb.append("(${markers.retro})")
+            legendSb.setSpan(ForegroundColorSpan(retroColor), rs, legendSb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            legendSb.setSpan(StyleSpan(Typeface.BOLD), rs, legendSb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            legendSb.append(" = ${markers.retroLabel}   ·   ")
+            val cs = legendSb.length
+            legendSb.append("(${markers.combust})")
+            legendSb.setSpan(ForegroundColorSpan(combustColor), cs, legendSb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            legendSb.setSpan(StyleSpan(Typeface.BOLD), cs, legendSb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            legendSb.append(" = ${markers.combustLabel}")
+            val legendPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = mutedColor
+                typeface = knTypeface
+                textSize = 12.2f
+            }
+            val legendLayout = StaticLayout.Builder.obtain(legendSb, 0, legendSb.length, legendPaint, contentW.toInt())
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setIncludePad(false)
+                .build()
+            canvas.save()
+            canvas.translate(contentLeft, y + 6f)
+            legendLayout.draw(canvas)
+            canvas.restore()
+            y += legendLayout.height + 16f
+        } else {
+            y += 24f
+        }
 
         // 11. Side-by-Side South Indian Charts (4x4 square grids)
         val chartGap = 32f
@@ -412,38 +621,58 @@ object JanmaPatrikaPdfRenderer {
             left = contentLeft,
             top = y,
             size = chartSize,
-            centerTitle = "ರಾಶಿ ಕುಂಡಲಿ",
-            occupancy = data.rashiChartOccupancy,
+            centerTitle = labels.rashiChart,
+            entriesMap = data.rashiChartEntries,
+            occupancyFallback = data.rashiChartOccupancy,
             linePaint = linePaint,
             knBold = knBold,
             borderColor = borderColor,
-            inkColor = valueColor
+            inkColor = valueColor,
+            retroColor = retroColor,
+            combustColor = combustColor,
+            language = language
         )
         drawSouthIndianChart(
             canvas = canvas,
             left = contentLeft + chartSize + chartGap,
             top = y,
             size = chartSize,
-            centerTitle = "ಅಂಶ ಕುಂಡಲಿ",
-            occupancy = data.navamshaChartOccupancy,
+            centerTitle = labels.navamshaChart,
+            entriesMap = data.navamshaChartEntries,
+            occupancyFallback = data.navamshaChartOccupancy,
             linePaint = linePaint,
             knBold = knBold,
             borderColor = borderColor,
-            inkColor = valueColor
+            inkColor = valueColor,
+            retroColor = retroColor,
+            combustColor = combustColor,
+            language = language
         )
 
-        y += chartSize + 36f
+        y += chartSize + 30f
 
         // 12. Dasha Balance & Closing Section
+        val (lblTotalNakGv, lblElapsedNakGv, lblUdudasha, lblElapsedY, lblBalanceY) = when (language) {
+            PatrikaLanguage.EN -> DashaLabels("Janma Nakshatra Duration:", "Elapsed Ghatis:", "Vimshottari Mahadasha at Birth:", "Elapsed:", "Balance:")
+            PatrikaLanguage.KN -> DashaLabels("ಜನ್ಮ ನಕ್ಷತ್ರಾದ್ಯಂತ ಘಟಿಕಾಃ", "ಗತ ಘಟಿಕಾಃ", "ಜನನ ಕಾಲೇ ಉದುದಶಾರಿತ್ಯಾ", "ಮಹಾದಶಾಯಾಂ ಗತವರ್ಷಾಃ", "ಏಷ್ಯವರ್ಷಾಃ")
+            PatrikaLanguage.HI -> DashaLabels("जन्म नक्षत्राद्यन्त घटिकाः", "गत घटिकाः", "जन्म काल में उदुदशारीत्या", "महादशा में गत वर्ष:", "शेष वर्ष:")
+            PatrikaLanguage.TE -> DashaLabels("జన్మ నక్షత్రాద్యంత ఘటికాః", "గత ఘటికాః", "జనన కాలే ఉదుదశారీత్యా", "మహాదశాయాం గతవర్షాః", "శేషవర్షాః")
+            PatrikaLanguage.TA -> DashaLabels("ஜன்ம நட்சத்திர கடிகை:", "கடந்த கடிகை:", "பிறப்பு தசை இருப்பு:", "மகாதசையில் கடந்தது:", "இருப்பு:")
+            PatrikaLanguage.SA -> DashaLabels("जन्म नक्षत्राद्यन्त घटिकाः", "गत घटिकाः", "जनन काले उदुदशारीत्या", "महादशायां गतवर्षाः", "एष्यवर्षाः")
+        }
+        val locMdLord = JyotishaLocalizer.planetByKn(data.birthMahadashaLordKn, language)
+        val locElapsedDasha = JyotishaLocalizer.dashaFormatted(data.elapsedDashaYmd, language)
+        val locBalanceDasha = JyotishaLocalizer.dashaFormatted(data.balanceDashaYmd, language)
+
         val dashaMarks1 = mutableListOf<MarkedRange>()
         val dashaLine1 = SpannableStringBuilder().also { b ->
-            b.append("ಜನ್ಮ ನಕ್ಷತ್ರಾದ್ಯಂತ ಘಟಿಕಾಃ ")
+            b.append("$lblTotalNakGv ")
             val s1 = b.length
             b.append(" ${data.totalNakGv.format()} ")
             val e1 = b.length
             b.setSpan(StyleSpan(Typeface.BOLD), s1, e1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             dashaMarks1.add(MarkedRange(s1, e1))
-            b.append("    ಗತ ಘಟಿಕಾಃ ")
+            b.append("    $lblElapsedNakGv ")
             val s2 = b.length
             b.append(" ${data.elapsedNakGv.format()} ")
             val e2 = b.length
@@ -455,19 +684,19 @@ object JanmaPatrikaPdfRenderer {
 
         val dashaLine2 = SpannableStringBuilder()
         val dashaMarks2 = mutableListOf<MarkedRange>()
-        dashaLine2.append("ಜನನ ಕಾಲೇ ಉದುದಶಾರಿತ್ಯಾ")
+        dashaLine2.append(lblUdudasha)
         var ds = dashaLine2.length
-        dashaLine2.append(" ${data.birthMahadashaLordKn} ")
+        dashaLine2.append(" $locMdLord ")
         dashaLine2.setSpan(StyleSpan(Typeface.BOLD), ds, dashaLine2.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         dashaMarks2.add(MarkedRange(ds, dashaLine2.length))
-        dashaLine2.append("ಮಹಾದಶಾಯಾಂ ಗತವರ್ಷಾಃ")
+        dashaLine2.append(lblElapsedY)
         ds = dashaLine2.length
-        dashaLine2.append(" ${data.elapsedDashaYmd.format()} ")
+        dashaLine2.append(" $locElapsedDasha ")
         dashaLine2.setSpan(StyleSpan(Typeface.BOLD), ds, dashaLine2.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         dashaMarks2.add(MarkedRange(ds, dashaLine2.length))
-        dashaLine2.append("ಏಷ್ಯವರ್ಷಾಃ")
+        dashaLine2.append(lblBalanceY)
         ds = dashaLine2.length
-        dashaLine2.append(" ${data.balanceDashaYmd.format()} ")
+        dashaLine2.append(" $locBalanceDasha ")
         dashaLine2.setSpan(StyleSpan(Typeface.BOLD), ds, dashaLine2.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         dashaMarks2.add(MarkedRange(ds, dashaLine2.length))
 
@@ -492,32 +721,96 @@ object JanmaPatrikaPdfRenderer {
             textSize = 24f
             textAlign = Paint.Align.CENTER
         }
-        val closingY = y.coerceAtMost(LOGICAL_H - 122f)
-        canvas.drawText("॥ ಶ್ರೀರಸ್ತು ॥", centerX, closingY, closingPaint)
+        val hasAstrologer = data.astrologerName.isNotBlank() || data.astrologerContact.isNotBlank()
+        val closingY = y.coerceAtMost(if (hasAstrologer) LOGICAL_H - 138f else LOGICAL_H - 122f)
+        canvas.drawText(labels.closing, centerX, closingY, closingPaint)
 
-        // Footer inside bottom margin (subtle Arunodaya App branding replacing old printed address)
+        // Footer inside bottom margin (optional Astrologer details + subtle Arunodaya Darpana credit)
         val footerLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = borderAccent
             strokeWidth = 0.9f
         }
-        canvas.drawLine(contentLeft + 80f, LOGICAL_H - 68f, contentRight - 80f, LOGICAL_H - 68f, footerLinePaint)
+        val footerLineY = if (hasAstrologer) LOGICAL_H - 94f else LOGICAL_H - 68f
+        canvas.drawLine(contentLeft + 80f, footerLineY, contentRight - 80f, footerLineY, footerLinePaint)
         val footerBrandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = mutedColor
             typeface = Typeface.create(enSerif, Typeface.BOLD)
-            textSize = 14f
+            textSize = 13.5f
             textAlign = Paint.Align.CENTER
         }
         val footerSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = mutedColor
             typeface = enSerif
-            textSize = 11.5f
+            textSize = 11.2f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("Arunodaya App  ·  Vedic Matchmaking & Muhurtha Suite", centerX, LOGICAL_H - 46f, footerBrandPaint)
-        canvas.drawText("Calculated via High-Precision VSOP87D / ELP-2000 / Lahiri & KP Ephemeris", centerX, LOGICAL_H - 28f, footerSubPaint)
+        if (hasAstrologer) {
+            val astroLine = listOfNotNull(
+                data.astrologerName.trim().takeIf { it.isNotEmpty() },
+                data.astrologerContact.trim().takeIf { it.isNotEmpty() }
+            ).joinToString("  ·  ")
+            val astroPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = inkColor
+                typeface = knBold
+                textSize = 14.5f
+                textAlign = Paint.Align.CENTER
+            }
+            val clippedAstro = android.text.TextUtils.ellipsize(
+                astroLine,
+                TextPaint(astroPaint),
+                contentW - 40f,
+                android.text.TextUtils.TruncateAt.END
+            ).toString()
+            canvas.drawText(clippedAstro, centerX, LOGICAL_H - 72f, astroPaint)
+        }
+        canvas.drawText(labels.brandFooter, centerX, LOGICAL_H - 48f, footerBrandPaint)
+        canvas.drawText("Calculated via High-Precision VSOP87D / ELP-2000 / Lahiri & KP Ephemeris", centerX, LOGICAL_H - 30f, footerSubPaint)
 
         // Suppress unused parameter lint cleanly
         textPaint.color = inkColor
+    }
+
+    private fun buildStyledPlanetToken(
+        label: String,
+        isRetro: Boolean,
+        isCombust: Boolean,
+        baseColor: Int,
+        retroColor: Int,
+        combustColor: Int,
+        language: PatrikaLanguage = PatrikaLanguage.KN
+    ): SpannableStringBuilder {
+        val sb = SpannableStringBuilder()
+        sb.append(label)
+        sb.setSpan(ForegroundColorSpan(baseColor), 0, label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (!isRetro && !isCombust) return sb
+
+        val m = JyotishaLocalizer.markersFor(language)
+        val tagStart = sb.length
+        when {
+            isRetro && isCombust -> {
+                sb.append("(")
+                val rs = sb.length
+                sb.append(m.retro)
+                sb.setSpan(ForegroundColorSpan(retroColor), rs, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.append(",")
+                val cs = sb.length
+                sb.append(m.combust)
+                sb.setSpan(ForegroundColorSpan(combustColor), cs, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.append(")")
+            }
+            isRetro -> {
+                val rs = sb.length
+                sb.append("(${m.retro})")
+                sb.setSpan(ForegroundColorSpan(retroColor), rs, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            else -> {
+                val cs = sb.length
+                sb.append("(${m.combust})")
+                sb.setSpan(ForegroundColorSpan(combustColor), cs, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        sb.setSpan(RelativeSizeSpan(0.68f), tagStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return sb
     }
 
     private fun drawMarkedSingleBlock(
@@ -591,11 +884,15 @@ object JanmaPatrikaPdfRenderer {
         top: Float,
         size: Float,
         centerTitle: String,
-        occupancy: Map<Int, List<String>>,
+        entriesMap: Map<Int, List<ChartPlanetEntry>>,
+        occupancyFallback: Map<Int, List<String>>,
         linePaint: Paint,
         knBold: Typeface,
         borderColor: Int,
-        inkColor: Int
+        inkColor: Int,
+        retroColor: Int,
+        combustColor: Int,
+        language: PatrikaLanguage = PatrikaLanguage.KN
     ) {
         val cell = size / 4f
         canvas.drawRect(left, top, left + size, top + size, linePaint)
@@ -622,25 +919,41 @@ object JanmaPatrikaPdfRenderer {
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = borderColor
             typeface = knBold
-            textSize = 22f
+            textSize = 20.5f
             textAlign = Paint.Align.CENTER
         }
         canvas.drawText(centerTitle, left + size / 2f, top + size / 2f + 8f, titlePaint)
 
-        // Populate each sign square with Kannada symbols
+        // Populate each sign square with localized symbols + styled retro/combust markers
         val symPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkColor
             typeface = knBold
-            textSize = 18f
+            textSize = 16.5f
         }
         SOUTH_INDIAN_CELLS.forEach { (row, col, rashiNum) ->
-            val planets = occupancy[rashiNum].orEmpty()
-            if (planets.isNotEmpty()) {
-                val cellText = planets.joinToString(" ")
-                val cx = left + col * cell + 6f
+            val entries = entriesMap[rashiNum].takeIf { !it.isNullOrEmpty() }
+                ?: occupancyFallback[rashiNum].orEmpty().map { ChartPlanetEntry(it) }
+            if (entries.isNotEmpty()) {
+                val cellBuilder = SpannableStringBuilder()
+                entries.forEachIndexed { idx, entry ->
+                    if (idx > 0) cellBuilder.append(" ")
+                    val locSym = JyotishaLocalizer.chartSymbolFor(entry.symbol, language)
+                    cellBuilder.append(
+                        buildStyledPlanetToken(
+                            label = locSym,
+                            isRetro = entry.isRetrograde,
+                            isCombust = entry.isCombust,
+                            baseColor = inkColor,
+                            retroColor = retroColor,
+                            combustColor = combustColor,
+                            language = language
+                        )
+                    )
+                }
+                val cx = left + col * cell + 5f
                 val cy = top + row * cell
                 val layout = StaticLayout.Builder.obtain(
-                    cellText, 0, cellText.length, symPaint, (cell - 12f).toInt().coerceAtLeast(20)
+                    cellBuilder, 0, cellBuilder.length, symPaint, (cell - 10f).toInt().coerceAtLeast(20)
                 )
                     .setAlignment(Layout.Alignment.ALIGN_CENTER)
                     .setLineSpacing(2f, 1.05f)

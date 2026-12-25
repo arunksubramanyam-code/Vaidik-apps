@@ -65,6 +65,16 @@ fun ArunodayaStudioApp(
         prefs.getString("masa_system", null)?.let { ms ->
             runCatching { MasaSystem.valueOf(ms) }.getOrNull()?.let { viewModel.updateMasaSystem(it) }
         }
+        val savedAstroName = prefs.getString("astrologer_name", "") ?: ""
+        val savedAstroContact = prefs.getString("astrologer_contact", "") ?: ""
+        if (savedAstroName.isNotEmpty() || savedAstroContact.isNotEmpty()) {
+            viewModel.updateHoroscopeForm(
+                state.horoscopeForm.copy(
+                    astrologerName = savedAstroName,
+                    astrologerContact = savedAstroContact
+                )
+            )
+        }
     }
 
     BackHandler(enabled = state.activeSection == AppSection.ONE_PAGE_HOROSCOPE || state.currentStep > 1) {
@@ -74,7 +84,9 @@ fun ArunodayaStudioApp(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.navigationBars,
+        contentWindowInsets = WindowInsets.safeDrawing
+            .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+            .union(WindowInsets.ime),
         topBar = {
             ArunodayaTopBar(
                 activeSection = state.activeSection,
@@ -122,7 +134,18 @@ fun ArunodayaStudioApp(
                         form = state.horoscopeForm,
                         ayanamsha = state.ayanamsha,
                         masaSystem = state.masaSystem,
-                        onUpdateForm = viewModel::updateHoroscopeForm,
+                        language = state.patrikaLanguage,
+                        onUpdateForm = { updated ->
+                            if (updated.astrologerName != state.horoscopeForm.astrologerName ||
+                                updated.astrologerContact != state.horoscopeForm.astrologerContact
+                            ) {
+                                prefs.edit()
+                                    .putString("astrologer_name", updated.astrologerName)
+                                    .putString("astrologer_contact", updated.astrologerContact)
+                                    .apply()
+                            }
+                            viewModel.updateHoroscopeForm(updated)
+                        },
                         onStageChange = viewModel::setHoroscopeStage
                     )
                 } else {

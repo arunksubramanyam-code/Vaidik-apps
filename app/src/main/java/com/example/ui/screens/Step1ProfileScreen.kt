@@ -102,7 +102,7 @@ fun Step1ProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "${activeProfile.englishTitle} · Participant: ${activeProfile.participantLabelEn}",
+                        text = "${JyotishaLocalizer.profileTitle(activeProfile, state.patrikaLanguage)} · ${activeProfile.participantLabelEn}",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -123,6 +123,7 @@ fun Step1ProfileScreen(
                 readiness = state.readinessReports.firstOrNull { it.id == participant.id },
                 ayanamsha = state.ayanamsha,
                 masaSystem = state.masaSystem,
+                language = state.patrikaLanguage,
                 onUpdate = onUpdateParticipant,
                 onSelectNakshatra = { onUpdateNakshatra(participant.id, it) },
                 onSelectRashi = { onUpdateRashi(participant.id, it) }
@@ -168,11 +169,7 @@ private fun ProfileSelectCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val localizedTitle = when (language) {
-        PatrikaLanguage.EN -> profile.englishTitle
-        PatrikaLanguage.KN -> profile.kannadaTitle
-        PatrikaLanguage.SA -> profile.sanskritTitle
-    }
+    val localizedTitle = com.example.astrology.JyotishaLocalizer.profileTitle(profile, language)
     Surface(
         modifier = modifier
             .heightIn(min = 78.dp)
@@ -234,6 +231,7 @@ private fun ParticipantInputCard(
     readiness: YajamanaReadinessReport?,
     ayanamsha: AyanamshaType,
     masaSystem: MasaSystem,
+    language: PatrikaLanguage,
     onUpdate: (ParticipantInput) -> Unit,
     onSelectNakshatra: (Nakshatra) -> Unit,
     onSelectRashi: (Rashi) -> Unit
@@ -268,14 +266,12 @@ private fun ParticipantInputCard(
                     FilterChip(
                         selected = !participant.useBirthDetails,
                         onClick = { onUpdate(participant.copy(useBirthDetails = false)) },
-                        label = { Text("Nakshatra") },
-                        modifier = Modifier.heightIn(min = 36.dp)
+                        label = { Text("Nakshatra", maxLines = 1) }
                     )
                     FilterChip(
                         selected = participant.useBirthDetails,
                         onClick = { onUpdate(participant.copy(useBirthDetails = true)) },
-                        label = { Text("Birth Chart") },
-                        modifier = Modifier.heightIn(min = 36.dp)
+                        label = { Text("Birth Chart", maxLines = 1) }
                     )
                 }
             }
@@ -310,35 +306,45 @@ private fun ParticipantInputCard(
                         Text(participant.birthPlace.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text("Birth Time:", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(0.9f))
-                    OutlinedIconButton(
-                        onClick = { onUpdate(participant.copy(birthHour = (participant.birthHour + 23) % 24)) }
-                    ) { Icon(Icons.Outlined.Remove, contentDescription = "Hour -") }
-                    Text(
-                        text = "${participant.birthHour.toString().padStart(2, '0')}h",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    OutlinedIconButton(
-                        onClick = { onUpdate(participant.copy(birthHour = (participant.birthHour + 1) % 24)) }
-                    ) { Icon(Icons.Outlined.Add, contentDescription = "Hour +") }
-
-                    OutlinedIconButton(
-                        onClick = { onUpdate(participant.copy(birthMinute = (participant.birthMinute + 55) % 60)) }
-                    ) { Icon(Icons.Outlined.Remove, contentDescription = "Minute -") }
-                    Text(
-                        text = "${participant.birthMinute.toString().padStart(2, '0')}m",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    OutlinedIconButton(
-                        onClick = { onUpdate(participant.copy(birthMinute = (participant.birthMinute + 5) % 60)) }
-                    ) { Icon(Icons.Outlined.Add, contentDescription = "Minute +") }
+                    Text("Birth Time:", style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedIconButton(
+                                onClick = { onUpdate(participant.copy(birthHour = (participant.birthHour + 23) % 24)) }
+                            ) { Icon(Icons.Outlined.Remove, contentDescription = "Hour -") }
+                            Text(
+                                text = "${participant.birthHour.toString().padStart(2, '0')}h",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                            OutlinedIconButton(
+                                onClick = { onUpdate(participant.copy(birthHour = (participant.birthHour + 1) % 24)) }
+                            ) { Icon(Icons.Outlined.Add, contentDescription = "Hour +") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedIconButton(
+                                onClick = { onUpdate(participant.copy(birthMinute = (participant.birthMinute + 55) % 60)) }
+                            ) { Icon(Icons.Outlined.Remove, contentDescription = "Minute -") }
+                            Text(
+                                text = "${participant.birthMinute.toString().padStart(2, '0')}m",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                            OutlinedIconButton(
+                                onClick = { onUpdate(participant.copy(birthMinute = (participant.birthMinute + 5) % 60)) }
+                            ) { Icon(Icons.Outlined.Add, contentDescription = "Minute +") }
+                        }
+                    }
                 }
                 // Optional fields for Matchmaking Janma Patrika (Kannada A4 PDF)
                 Row(
@@ -508,6 +514,7 @@ private fun ParticipantInputCard(
     patrikaPreviewData?.let { data ->
         JanmaPatrikaPreviewDialog(
             data = data,
+            language = language,
             onDismiss = { patrikaPreviewData = null }
         )
     }

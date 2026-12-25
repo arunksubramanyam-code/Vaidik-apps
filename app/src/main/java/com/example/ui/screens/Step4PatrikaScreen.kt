@@ -2,9 +2,11 @@ package com.example.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -43,6 +45,9 @@ fun Step4PatrikaScreen(
     val scriptFont = when (state.patrikaLanguage) {
         PatrikaLanguage.EN -> FontFamily(Font(R.font.noto_serif))
         PatrikaLanguage.KN -> FontFamily(Font(R.font.noto_serif_kannada))
+        PatrikaLanguage.HI -> FontFamily(Font(R.font.noto_sans_devanagari))
+        PatrikaLanguage.TE -> FontFamily(Font(R.font.noto_serif_telugu))
+        PatrikaLanguage.TA -> FontFamily(Font(R.font.noto_serif_tamil))
         PatrikaLanguage.SA -> FontFamily(Font(R.font.noto_serif_devanagari))
     }
 
@@ -67,20 +72,22 @@ fun Step4PatrikaScreen(
                         style = MaterialTheme.typography.titleLarge
                     )
                     Text(
-                        text = "Review shortlisted options, select the output script, add family metadata, and generate a print-ready Unicode PDF with Arunodaya Studio branding.",
+                        text = "Review shortlisted options, select the output script, add family metadata, and generate a print-ready Unicode PDF with Arunodaya Darpana branding.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         PatrikaLanguage.entries.forEach { lang ->
                             FilterChip(
                                 selected = state.patrikaLanguage == lang,
                                 onClick = { onLanguageSelected(lang) },
-                                label = { Text(lang.nativeLabel) },
-                                modifier = Modifier.weight(1f).testTag("patrika_lang_${lang.code}")
+                                label = { Text(lang.nativeLabel, maxLines = 1) },
+                                modifier = Modifier.testTag("patrika_lang_${lang.code}")
                             )
                         }
                     }

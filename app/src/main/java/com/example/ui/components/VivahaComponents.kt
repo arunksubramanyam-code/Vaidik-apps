@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -401,36 +402,41 @@ fun LocationConfigDialog(
 ) {
     val strings = LocalAppStrings.current
     var searchQuery by remember { mutableStateOf("") }
-    var searchResults by remember { mutableStateOf<List<PlaceSearchResult>>(emptyList()) }
+    var searchResults by remember { mutableStateOf<List<PlaceSearchResult>>(PlaceSearchRepository.filterLocalCities("", 6)) }
     var isSearching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
+    var showManualFields by remember { mutableStateOf(false) }
 
     var name by remember { mutableStateOf(current.name) }
     var latText by remember { mutableStateOf(current.latitude.toString()) }
     var lonText by remember { mutableStateOf(current.longitude.toString()) }
     var tzText by remember { mutableStateOf(current.tzOffsetHours.toString()) }
     var tzLabel by remember { mutableStateOf(current.tzLabel) }
+    var ianaTz by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(searchQuery) {
         val trimmed = searchQuery.trim()
+        val localMatches = PlaceSearchRepository.filterLocalCities(trimmed, 6)
         if (trimmed.length < 2) {
-            searchResults = emptyList()
+            searchResults = localMatches
             searchError = null
             isSearching = false
             return@LaunchedEffect
         }
-        delay(350)
+        // Show instant local matches immediately while awaiting debounced Nominatim search
+        searchResults = localMatches
+        delay(400)
         isSearching = true
         searchError = null
         PlaceSearchRepository.searchPlaces(trimmed)
-            .onSuccess { results ->
-                searchResults = results
+            .onSuccess { remote ->
+                searchResults = if (remote.isNotEmpty()) remote else localMatches
                 isSearching = false
             }
             .onFailure {
-                searchResults = emptyList()
-                searchError = "Offline or search unavailable — choose a preset or enter coordinates."
+                searchResults = localMatches
+                searchError = "Offline — choose a suggested city or enter Lat/Lon manually below."
                 isSearching = false
             }
     }
@@ -449,15 +455,16 @@ fun LocationConfigDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Live worldwide place search
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     label = { Text(strings.searchPlaceLabel) },
-                    placeholder = { Text(strings.searchPlaceHint) },
+                    placeholder = { Text("Any city, town, or village worldwide") },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     trailingIcon = {
                         if (isSearching) {
@@ -470,6 +477,28 @@ fun LocationConfigDialog(
                         .testTag("place_search_input")
                 )
 
+                // Selected coordinates summary pill
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val latNum = latText.toDoubleOrNull() ?: current.latitude
+                    val lonNum = lonText.toDoubleOrNull() ?: current.longitude
+                    val tzNum = tzText.toDoubleOrNull() ?: current.tzOffsetHours
+                    val tzDisplay = listOfNotNull(
+                        ianaTz.takeIf { it.isNotBlank() },
+                        "UTC${if (tzNum >= 0) "+" else ""}$tzNum $tzLabel"
+                    ).joinToString(" · ")
+                    Text(
+                        text = "$name · ${"%.4f".format(latNum)}°, ${"%.4f".format(lonNum)}° ($tzDisplay)",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+
                 if (searchError != null) {
                     Text(
                         text = searchError!!,
@@ -479,24 +508,30 @@ fun LocationConfigDialog(
                 }
 
                 if (searchResults.isNotEmpty()) {
+                    Text(
+                        text = if (searchQuery.trim().length < 2) "Popular Cities" else "Matching Locations",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         shape = MaterialTheme.shapes.small,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            searchResults.take(4).forEachIndexed { idx, result ->
+                            searchResults.take(6).forEachIndexed { idx, result ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
                                         .clickable {
                                             name = result.location.name
                                             latText = result.location.latitude.toString()
                                             lonText = result.location.longitude.toString()
                                             tzText = result.location.tzOffsetHours.toString()
                                             tzLabel = result.location.tzLabel
+                                            ianaTz = result.ianaTz
                                             searchQuery = ""
-                                            searchResults = emptyList()
                                             errorText = null
                                         }
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -525,7 +560,7 @@ fun LocationConfigDialog(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                                if (idx < searchResults.take(4).lastIndex) {
+                                if (idx < searchResults.take(6).lastIndex) {
                                     HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                                 }
                             }
@@ -533,80 +568,69 @@ fun LocationConfigDialog(
                     }
                 }
 
-                Text(
-                    text = strings.presetsTitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
+                // Expandable offline fallback: Enter Lat/Lon manually
+                TextButton(
+                    onClick = { showManualFields = !showManualFields },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .heightIn(min = 48.dp)
+                        .testTag("toggle_manual_latlon_button")
                 ) {
-                    GeoLocation.PRESETS.forEach { preset ->
-                        FilterChip(
-                            selected = name == preset.name,
-                            onClick = {
-                                name = preset.name
-                                latText = preset.latitude.toString()
-                                lonText = preset.longitude.toString()
-                                tzText = preset.tzOffsetHours.toString()
-                                tzLabel = preset.tzLabel
-                                errorText = null
-                            },
-                            label = { Text(preset.name, maxLines = 1) }
-                        )
-                    }
+                    Text(
+                        text = if (showManualFields) "Hide manual Lat/Lon entry" else "Enter Lat/Lon manually (offline)",
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
 
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Place Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                if (showManualFields) {
                     OutlinedTextField(
-                        value = latText,
-                        onValueChange = { latText = it; errorText = null },
-                        label = { Text("Lat (+N)") },
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Place Name") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = lonText,
-                        onValueChange = { lonText = it; errorText = null },
-                        label = { Text("Lon (+E)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = tzText,
-                        onValueChange = { tzText = it; errorText = null },
-                        label = { Text("UTC Offset (hrs)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = tzLabel,
-                        onValueChange = { tzLabel = it },
-                        label = { Text("TZ Code") },
-                        singleLine = true,
-                        modifier = Modifier.weight(0.75f)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = latText,
+                            onValueChange = { latText = it; errorText = null },
+                            label = { Text("Lat (+N)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = lonText,
+                            onValueChange = { lonText = it; errorText = null },
+                            label = { Text("Lon (+E)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = tzText,
+                            onValueChange = { tzText = it; errorText = null },
+                            label = { Text("UTC Offset (hrs)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = tzLabel,
+                            onValueChange = { tzLabel = it },
+                            label = { Text("TZ Code") },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.75f)
+                        )
+                    }
                 }
                 if (errorText != null) {
                     Text(

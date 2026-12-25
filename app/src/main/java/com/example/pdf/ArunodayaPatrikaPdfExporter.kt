@@ -42,11 +42,17 @@ object ArunodayaPatrikaPdfExporter {
     ): Result<File> = runCatching {
         val serifEn = ResourcesCompat.getFont(context, R.font.noto_serif) ?: Typeface.SERIF
         val serifKn = ResourcesCompat.getFont(context, R.font.noto_serif_kannada) ?: serifEn
+        val sansHi = ResourcesCompat.getFont(context, R.font.noto_sans_devanagari) ?: serifEn
+        val serifTe = ResourcesCompat.getFont(context, R.font.noto_serif_telugu) ?: serifEn
+        val serifTa = ResourcesCompat.getFont(context, R.font.noto_serif_tamil) ?: serifEn
         val serifSa = ResourcesCompat.getFont(context, R.font.noto_serif_devanagari) ?: serifEn
 
         val scriptTypeface = when (language) {
             PatrikaLanguage.EN -> serifEn
             PatrikaLanguage.KN -> serifKn
+            PatrikaLanguage.HI -> sansHi
+            PatrikaLanguage.TE -> serifTe
+            PatrikaLanguage.TA -> serifTa
             PatrikaLanguage.SA -> serifSa
         }
 
@@ -166,8 +172,8 @@ object ArunodayaPatrikaPdfExporter {
 
         fun drawFooter(c: Canvas, pNum: Int) {
             c.drawLine(MARGIN, PAGE_HEIGHT - 44f, PAGE_WIDTH - MARGIN, PAGE_HEIGHT - 44f, innerBorderPaint)
-            val sigText = metadata.astrologerSignature.ifBlank { "Arunodaya Studio" }
-            c.drawText("Arunodaya Studio — Complete Muhurtha Engine  ·  $sigText", MARGIN, PAGE_HEIGHT - 30f, footerPaint)
+            val sigText = metadata.astrologerSignature.ifBlank { "Arunodaya Darpana" }
+            c.drawText("Arunodaya Darpana — Complete Muhurtha Engine  ·  $sigText", MARGIN, PAGE_HEIGHT - 30f, footerPaint)
             val pLabel = "Page $pNum"
             c.drawText(pLabel, PAGE_WIDTH - MARGIN - footerPaint.measureText(pLabel), PAGE_HEIGHT - 30f, footerPaint)
         }
@@ -202,9 +208,12 @@ object ArunodayaPatrikaPdfExporter {
         val headerTitle = when (language) {
             PatrikaLanguage.EN -> "Shubha Muhurtha Patrika"
             PatrikaLanguage.KN -> "ಶುಭ ಮುಹೂರ್ತ ಪತ್ರಿಕಾ"
+            PatrikaLanguage.HI -> "शुभ मुहूर्त पत्रिका"
+            PatrikaLanguage.TE -> "శుభ ముహూర్త పత్రిక"
+            PatrikaLanguage.TA -> "சுப முகூர்த்த பத்திரிகை"
             PatrikaLanguage.SA -> "शुभ मुहूर्त पत्रिका"
         }
-        canvas.drawText("ARUNODAYA STUDIO · COMPLETE MUHURTHA ENGINE", PAGE_WIDTH / 2f, bannerTop + 20f, brandPaint)
+        canvas.drawText("ARUNODAYA DARPANA · COMPLETE MUHURTHA ENGINE", PAGE_WIDTH / 2f, bannerTop + 20f, brandPaint)
         val titleLayout = buildWrappedLayout(headerTitle, titleTextPaint, (CONTENT_WIDTH).toInt(), Layout.Alignment.ALIGN_CENTER)
         canvas.save()
         canvas.translate(MARGIN, bannerTop + 30f)
@@ -242,6 +251,9 @@ object ArunodayaPatrikaPdfExporter {
         val sectionTitle = when (language) {
             PatrikaLanguage.EN -> "Selected Auspicious Muhurtha Options"
             PatrikaLanguage.KN -> "ಆಯ್ಕೆ ಮಾಡಿದ ಶುಭ ಮುಹೂರ್ತಗಳು"
+            PatrikaLanguage.HI -> "चयनित शुभ मुहूर्त विकल्प"
+            PatrikaLanguage.TE -> "ఎంచుకున్న శుభ ముహూర్తాలు"
+            PatrikaLanguage.TA -> "தேர்ந்தெடுக்கப்பட்ட சுப முகூர்த்தங்கள்"
             PatrikaLanguage.SA -> "चयनित शुभ मुहूर्ताः"
         }
         canvas.drawText(sectionTitle, MARGIN, y + 10f, sectionTextPaint)
@@ -310,7 +322,7 @@ object ArunodayaPatrikaPdfExporter {
         }
         y += 12f
         canvas.drawLine(PAGE_WIDTH - MARGIN - 190f, y + 18f, PAGE_WIDTH - MARGIN, y + 18f, innerBorderPaint)
-        val sig = metadata.astrologerSignature.ifBlank { "Arunodaya Studio" }
+        val sig = metadata.astrologerSignature.ifBlank { "Arunodaya Darpana" }
         canvas.drawText(sig, PAGE_WIDTH - MARGIN - mutedPaint.measureText(sig), y + 32f, mutedPaint)
 
         drawFooter(canvas, pageNumber)
@@ -326,7 +338,7 @@ object ArunodayaPatrikaPdfExporter {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "application/pdf"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "Arunodaya Studio — Muhurtha Patrika")
+            putExtra(Intent.EXTRA_SUBJECT, "Arunodaya Darpana — Muhurtha Patrika")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(

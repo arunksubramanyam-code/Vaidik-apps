@@ -14,6 +14,9 @@ import kotlin.math.floor
 enum class PatrikaLanguage(val code: String, val label: String, val nativeLabel: String, val shortCode: String) {
     EN("en", "English", "English", "EN"),
     KN("kn", "Kannada", "ಕನ್ನಡ", "ಕ"),
+    HI("hi", "Hindi", "हिन्दी", "हि"),
+    TE("te", "Telugu", "తెలుగు", "తె"),
+    TA("ta", "Tamil", "தமிழ்", "த"),
     SA("sa", "Sanskrit", "संस्कृतम्", "सं");
 
     companion object {
@@ -26,6 +29,9 @@ data class YogaInfo(val number: Int, val en: String, val kn: String, val sa: Str
     fun localized(lang: PatrikaLanguage): String = when (lang) {
         PatrikaLanguage.EN -> en
         PatrikaLanguage.KN -> kn
+        PatrikaLanguage.HI -> JyotishaLocalizer.yoga((number - 1).coerceIn(0, 26), PatrikaLanguage.HI)
+        PatrikaLanguage.TE -> JyotishaLocalizer.yoga((number - 1).coerceIn(0, 26), PatrikaLanguage.TE)
+        PatrikaLanguage.TA -> JyotishaLocalizer.yoga((number - 1).coerceIn(0, 26), PatrikaLanguage.TA)
         PatrikaLanguage.SA -> sa
     }
 }
@@ -34,6 +40,9 @@ data class KaranaInfo(val number: Int, val en: String, val kn: String, val sa: S
     fun localized(lang: PatrikaLanguage): String = when (lang) {
         PatrikaLanguage.EN -> en
         PatrikaLanguage.KN -> kn
+        PatrikaLanguage.HI -> JyotishaLocalizer.karanaByEn(en, PatrikaLanguage.HI)
+        PatrikaLanguage.TE -> JyotishaLocalizer.karanaByEn(en, PatrikaLanguage.TE)
+        PatrikaLanguage.TA -> JyotishaLocalizer.karanaByEn(en, PatrikaLanguage.TA)
         PatrikaLanguage.SA -> sa
     }
 }
@@ -386,6 +395,57 @@ object VedicPanchangaExtras {
                     "${nakshatra.displayName} ನಕ್ಷತ್ರೇ, ${fullPanchanga.yoga.kn} ಯೋಗೇ, " +
                     "${fullPanchanga.karana.kn} ಕರಣೇ, ಶುಭ ${RASHI_KN[rIdx]} ಲಗ್ನೇ " +
                     "($windowTimeRange $tzLabel) — ${profile.kannadaTitle} (${panchaka.type.kannadaName})."
+            }
+            PatrikaLanguage.HI -> {
+                val masa = JyotishaLocalizer.masaByEn(fullPanchanga.masaEn, PatrikaLanguage.HI)
+                val ritu = JyotishaLocalizer.rituByEn(fullPanchanga.rituEn, PatrikaLanguage.HI)
+                val ayana = JyotishaLocalizer.ayana(fullPanchanga.isUttarayana, false, PatrikaLanguage.HI)
+                val paksha = JyotishaLocalizer.paksha(tithi.paksha == Paksha.SHUKLA, PatrikaLanguage.HI)
+                val nak = JyotishaLocalizer.nakshatra((nakshatra.number - 1).coerceIn(0, 26), PatrikaLanguage.HI).first
+                val vara = JyotishaLocalizer.vara(dow, PatrikaLanguage.HI)
+                val rashi = JyotishaLocalizer.rashi(rIdx, PatrikaLanguage.HI)
+                val prof = JyotishaLocalizer.profileTitle(profile, PatrikaLanguage.HI)
+                val pan = JyotishaLocalizer.panchakaName(panchaka.type, PatrikaLanguage.HI)
+                "स्वस्ति श्री विजयाभ्युदय शालिवाहन शक ${fullPanchanga.shakaYear}, " +
+                    "${fullPanchanga.samvatsaraSa} नाम संवत्सर, $ayana, $ritu ऋतु, $masa मास, " +
+                    "$paksha पक्ष, ${tithi.name} (${tithi.pakshaNumber}) तिथि, $vara वार, " +
+                    "$nak नक्षत्र, ${fullPanchanga.yoga.localized(PatrikaLanguage.HI)} योग, " +
+                    "${fullPanchanga.karana.localized(PatrikaLanguage.HI)} करण, शुभ $rashi लग्न " +
+                    "($windowTimeRange $tzLabel) — $prof ($pan)।"
+            }
+            PatrikaLanguage.TE -> {
+                val masa = JyotishaLocalizer.masaByEn(fullPanchanga.masaEn, PatrikaLanguage.TE)
+                val ritu = JyotishaLocalizer.rituByEn(fullPanchanga.rituEn, PatrikaLanguage.TE)
+                val ayana = JyotishaLocalizer.ayana(fullPanchanga.isUttarayana, false, PatrikaLanguage.TE)
+                val paksha = JyotishaLocalizer.paksha(tithi.paksha == Paksha.SHUKLA, PatrikaLanguage.TE)
+                val nak = JyotishaLocalizer.nakshatra((nakshatra.number - 1).coerceIn(0, 26), PatrikaLanguage.TE).first
+                val vara = JyotishaLocalizer.vara(dow, PatrikaLanguage.TE)
+                val rashi = JyotishaLocalizer.rashi(rIdx, PatrikaLanguage.TE)
+                val prof = JyotishaLocalizer.profileTitle(profile, PatrikaLanguage.TE)
+                val pan = JyotishaLocalizer.panchakaName(panchaka.type, PatrikaLanguage.TE)
+                "స్వస్తి శ్రీ విజయాభ్యుదయ శాలివాహన శక ${fullPanchanga.shakaYear}, " +
+                    "${fullPanchanga.samvatsaraEn} నామ సంవత్సర, $ayana, $ritu ఋతు, $masa మాసం, " +
+                    "$paksha పక్షం, ${tithi.name} (${tithi.pakshaNumber}) తిథి, $vara వారం, " +
+                    "$nak నక్షత్రం, ${fullPanchanga.yoga.localized(PatrikaLanguage.TE)} యోగం, " +
+                    "${fullPanchanga.karana.localized(PatrikaLanguage.TE)} కరణం, శుభ $rashi లగ్నం " +
+                    "($windowTimeRange $tzLabel) — $prof ($pan)."
+            }
+            PatrikaLanguage.TA -> {
+                val masa = JyotishaLocalizer.masaByEn(fullPanchanga.masaEn, PatrikaLanguage.TA)
+                val ritu = JyotishaLocalizer.rituByEn(fullPanchanga.rituEn, PatrikaLanguage.TA)
+                val ayana = JyotishaLocalizer.ayana(fullPanchanga.isUttarayana, false, PatrikaLanguage.TA)
+                val paksha = JyotishaLocalizer.paksha(tithi.paksha == Paksha.SHUKLA, PatrikaLanguage.TA)
+                val nak = JyotishaLocalizer.nakshatra((nakshatra.number - 1).coerceIn(0, 26), PatrikaLanguage.TA).first
+                val vara = JyotishaLocalizer.vara(dow, PatrikaLanguage.TA)
+                val rashi = JyotishaLocalizer.rashi(rIdx, PatrikaLanguage.TA)
+                val prof = JyotishaLocalizer.profileTitle(profile, PatrikaLanguage.TA)
+                val pan = JyotishaLocalizer.panchakaName(panchaka.type, PatrikaLanguage.TA)
+                "ஸ்வஸ்தி ஸ்ரீ விஜயாப்யுதய சாலிவாஹன சகாப்தம் ${fullPanchanga.shakaYear}, " +
+                    "${fullPanchanga.samvatsaraEn} நாம சம்வத்ஸரம், $ayana, $ritu ருது, $masa மாதம், " +
+                    "$paksha பக்ஷம், ${tithi.name} (${tithi.pakshaNumber}) திதி, $vara கிழமை, " +
+                    "$nak நட்சத்திரம், ${fullPanchanga.yoga.localized(PatrikaLanguage.TA)} யோகம், " +
+                    "${fullPanchanga.karana.localized(PatrikaLanguage.TA)} கரணம், சுப $rashi லக்னம் " +
+                    "($windowTimeRange $tzLabel) — $prof ($pan)."
             }
             PatrikaLanguage.SA -> {
                 "स्वस्ति श्री विजयाभ्युदय शालिवाहन शक ${fullPanchanga.shakaYear}, " +

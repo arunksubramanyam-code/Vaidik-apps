@@ -48,7 +48,9 @@ data class OnePageHoroscopeFormState(
     val birthMinute: Int = 30,
     val birthPlace: GeoLocation = GeoLocation.BENGALURU,
     val useParchment: Boolean = true,
-    val lastSavedPath: String? = null
+    val lastSavedPath: String? = null,
+    val astrologerName: String = "",
+    val astrologerContact: String = ""
 )
 
 data class ArunodayaUiState(

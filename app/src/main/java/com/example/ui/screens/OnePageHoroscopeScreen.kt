@@ -52,6 +52,7 @@ fun OnePageHoroscopeScreen(
     form: OnePageHoroscopeFormState,
     ayanamsha: AyanamshaType,
     masaSystem: com.example.astrology.MasaSystem,
+    language: com.example.astrology.PatrikaLanguage = com.example.astrology.PatrikaLanguage.KN,
     onUpdateForm: (OnePageHoroscopeFormState) -> Unit,
     onStageChange: (Int) -> Unit,
     modifier: Modifier = Modifier
@@ -75,6 +76,8 @@ fun OnePageHoroscopeScreen(
         form.birthHour,
         form.birthMinute,
         form.birthPlace,
+        form.astrologerName,
+        form.astrologerContact,
         ayanamsha,
         masaSystem
     ) {
@@ -91,7 +94,9 @@ fun OnePageHoroscopeScreen(
                     birthPlace = form.birthPlace,
                     ayanamsha = ayanamsha,
                     masaSystem = masaSystem,
-                    gotra = form.gotra
+                    gotra = form.gotra,
+                    astrologerName = form.astrologerName,
+                    astrologerContact = form.astrologerContact
                 )
             }
         }
@@ -169,6 +174,7 @@ fun OnePageHoroscopeScreen(
                 2 -> HoroscopePreviewStage(
                     data = patrikaData,
                     useParchment = form.useParchment,
+                    language = language,
                     isSaving = isSavingPdf,
                     onToggleParchment = { onUpdateForm(form.copy(useParchment = it)) },
                     onEditClick = { onStageChange(1) },
@@ -182,7 +188,8 @@ fun OnePageHoroscopeScreen(
                                     context = context,
                                     data = d,
                                     useParchment = form.useParchment,
-                                    shareAfterSave = true
+                                    shareAfterSave = true,
+                                    language = language
                                 )
                             }
                             isSavingPdf = false
@@ -215,7 +222,8 @@ fun OnePageHoroscopeScreen(
                                     context = context,
                                     data = d,
                                     useParchment = form.useParchment,
-                                    shareAfterSave = true
+                                    shareAfterSave = true,
+                                    language = language
                                 )
                             }
                             isSavingPdf = false
@@ -237,7 +245,9 @@ fun OnePageHoroscopeScreen(
                         onUpdateForm(
                             OnePageHoroscopeFormState(
                                 birthDate = CivilDate.today(5.5),
-                                birthPlace = form.birthPlace
+                                birthPlace = form.birthPlace,
+                                astrologerName = form.astrologerName,
+                                astrologerContact = form.astrologerContact
                             )
                         )
                     }
@@ -292,7 +302,7 @@ private fun HoroscopeStageChip(
     }
     Surface(
         modifier = modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(enabled = enabled, onClick = onClick),
         color = bg,
@@ -436,6 +446,12 @@ private fun HoroscopeDetailsFormStage(
                 }
             }
 
+            Text(
+                text = form.birthPlace.formatCoordinates(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
             // Birth Time Steppers (48dp touch targets)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -443,40 +459,71 @@ private fun HoroscopeDetailsFormStage(
                 shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text("Birth Time", style = MaterialTheme.typography.labelLarge)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = { onUpdateForm(form.copy(birthHour = (form.birthHour + 23) % 24)) }
-                        ) { Icon(Icons.Outlined.Remove, contentDescription = "Hour -") }
-                        Text(
-                            text = "${form.birthHour.toString().padStart(2, '0')}h",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        IconButton(
-                            onClick = { onUpdateForm(form.copy(birthHour = (form.birthHour + 1) % 24)) }
-                        ) { Icon(Icons.Outlined.Add, contentDescription = "Hour +") }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = { onUpdateForm(form.copy(birthMinute = (form.birthMinute + 59) % 60)) }
-                        ) { Icon(Icons.Outlined.Remove, contentDescription = "Minute -") }
-                        Text(
-                            text = "${form.birthMinute.toString().padStart(2, '0')}m",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        IconButton(
-                            onClick = { onUpdateForm(form.copy(birthMinute = (form.birthMinute + 1) % 60)) }
-                        ) { Icon(Icons.Outlined.Add, contentDescription = "Minute +") }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { onUpdateForm(form.copy(birthHour = (form.birthHour + 23) % 24)) }
+                            ) { Icon(Icons.Outlined.Remove, contentDescription = "Hour -") }
+                            Text(
+                                text = "${form.birthHour.toString().padStart(2, '0')}h",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            IconButton(
+                                onClick = { onUpdateForm(form.copy(birthHour = (form.birthHour + 1) % 24)) }
+                            ) { Icon(Icons.Outlined.Add, contentDescription = "Hour +") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { onUpdateForm(form.copy(birthMinute = (form.birthMinute + 59) % 60)) }
+                            ) { Icon(Icons.Outlined.Remove, contentDescription = "Minute -") }
+                            Text(
+                                text = "${form.birthMinute.toString().padStart(2, '0')}m",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            IconButton(
+                                onClick = { onUpdateForm(form.copy(birthMinute = (form.birthMinute + 1) % 60)) }
+                            ) { Icon(Icons.Outlined.Add, contentDescription = "Minute +") }
+                        }
                     }
                 }
             }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Text(
+                text = "Astrologer Details (optional · saved for future PDFs)",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+            OutlinedTextField(
+                value = form.astrologerName,
+                onValueChange = { onUpdateForm(form.copy(astrologerName = it)) },
+                label = { Text("Astrologer's Name") },
+                placeholder = { Text("e.g. Pt. Raghavendra Shastri") },
+                leadingIcon = { Icon(Icons.Outlined.Badge, contentDescription = null) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("horoscope_astrologer_name_input")
+            )
+            OutlinedTextField(
+                value = form.astrologerContact,
+                onValueChange = { onUpdateForm(form.copy(astrologerContact = it)) },
+                label = { Text("Contact Details (phone / WhatsApp / address)") },
+                placeholder = { Text("e.g. +91 98450 00000 · Jayanagar, Bengaluru") },
+                leadingIcon = { Icon(Icons.Outlined.Call, contentDescription = null) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("horoscope_astrologer_contact_input")
+            )
 
             Button(
                 onClick = onPreviewClick,
@@ -498,20 +545,22 @@ private fun HoroscopeDetailsFormStage(
 private fun HoroscopePreviewStage(
     data: JanmaPatrikaData?,
     useParchment: Boolean,
+    language: com.example.astrology.PatrikaLanguage,
     isSaving: Boolean,
     onToggleParchment: (Boolean) -> Unit,
     onEditClick: () -> Unit,
     onDownloadClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val previewBitmap by produceState<Bitmap?>(initialValue = null, data, useParchment) {
+    val previewBitmap by produceState<Bitmap?>(initialValue = null, data, useParchment, language) {
         if (data != null) {
             value = withContext(Dispatchers.Default) {
                 JanmaPatrikaPdfRenderer.renderBitmap(
                     context = context,
                     data = data,
                     useParchment = useParchment,
-                    targetWidthPx = 1080
+                    targetWidthPx = 1080,
+                    language = language
                 )
             }
         }
@@ -526,13 +575,13 @@ private fun HoroscopePreviewStage(
             FilterChip(
                 selected = useParchment,
                 onClick = { onToggleParchment(true) },
-                label = { Text("Parchment (#FAF6EE)") },
+                label = { Text("Parchment", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier.weight(1f).testTag("horoscope_bg_parchment")
             )
             FilterChip(
                 selected = !useParchment,
                 onClick = { onToggleParchment(false) },
-                label = { Text("Plain White (Print)") },
+                label = { Text("Plain White", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier.weight(1f).testTag("horoscope_bg_white")
             )
         }

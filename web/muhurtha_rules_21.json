@@ -1,0 +1,279 @@
+{
+  "schema_version": "1.0.0",
+  "source": "Arunodaya Darpana — 21-Event Shastric Muhurtha Rules",
+  "universal_overrides": {
+    "strictly_excluded_varas": ["Tue", "Sat"],
+    "conditional_varas": {
+      "Sun": "Allowed only if a clean auspicious Muhurtha Lagna is available"
+    },
+    "strictly_excluded_tithis": [1, 4, 6, 8, 12, 14, 15],
+    "shoonya_masas": {
+      "solar_rashis": ["Mithuna", "Kanya", "Dhanu", "Meena"],
+      "lunar_masas": ["Ashadha", "Bhadrapada", "Pushya", "Chaitra"],
+      "exceptions": {
+        "upanayana": ["Meena", "Chaitra"]
+      }
+    },
+    "shara_exclusions": [
+      "Guru Asta",
+      "Shukra Asta",
+      "Vishkambha Yoga",
+      "Parigha Yoga",
+      "Vyatipata Yoga",
+      "Vaidhriti Yoga",
+      "Tithi/Nakshatra Upari",
+      "Ekavimshati Mahadosha"
+    ],
+    "critical_mahadoshas": [
+      "Guru Asta (<11 deg from Sun)",
+      "Shukra Asta (<10 deg direct / <8 deg retro from Sun)",
+      "Grahanotpata (Solar/Lunar Eclipse)",
+      "Surya Sankramana (±16 Ghatis)",
+      "Vishkambha, Vyatipata, Parigha, Vaidhriti Yogas",
+      "Bhadra (Vishti Karana)",
+      "Durmuhurtha",
+      "Gandanta (Moon or Lagna within 3°20' of Water-Fire junction)",
+      "Moon in 6/8/12 from Lagna",
+      "Ashtama Lagna (8th from Janma Lagna)",
+      "Karthari Dosha (Papa Karthari H2 & H12)",
+      "Bhrigu Shatka (Venus in 6th for Vivaha)",
+      "Kujashtama (Mars in 8th for Vivaha/Gruha)"
+    ],
+    "dosha_nullification_shield": {
+      "guru_kendra_kona_houses": [1, 4, 5, 9, 10],
+      "guru_excluded_houses": [7],
+      "guru_requires_non_combust_and_unafflicted": true,
+      "surya_shield_house": 11,
+      "benefic_bonus_planets": ["VENUS", "MERCURY"],
+      "benefic_bonus_houses": [1, 4, 5, 9, 10]
+    }
+  },
+  "events": [
+    {
+      "id": 1,
+      "key": "nisheka",
+      "title": "Nisheka",
+      "core_9_overlap": false,
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Taurus", "Gemini", "Cancer", "Virgo", "Libra", "Sagittarius", "Aquarius", "Pisces"],
+      "nakshatra_note": "Rohini, Mrigashira, Uttara trio, Hasta, Swati, Anuradha, Shravana, Dhanishta, Shatabhisha, Revati"
+    },
+    {
+      "id": 2,
+      "key": "garbhadhana",
+      "title": "Garbhadhana",
+      "core_9_overlap": false,
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Taurus", "Gemini", "Cancer", "Virgo", "Libra", "Sagittarius", "Pisces"],
+      "nakshatra_note": "Rohini, Mrigashira, Uttara trio, Hasta, Swati, Anuradha, Shravana, Dhanishta, Shatabhisha, Revati"
+    },
+    {
+      "id": 3,
+      "key": "pumsavana",
+      "title": "Pumsavana",
+      "core_9_overlap": false,
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10],
+      "lagna": ["Aries", "Sagittarius", "Pisces"],
+      "nakshatra_note": "Punarvasu, Pushya, Hasta, Mrigashira, Shravana, Rohini"
+    },
+    {
+      "id": 4,
+      "key": "seemanta",
+      "title": "Seemanta (Simantonnayana)",
+      "core_9_overlap": true,
+      "mapped_profile_id": "SEEMANTA",
+      "vara": ["Mon", "Wed", "Fri"],
+      "tithi": [2, 3, 5, 7, 10],
+      "lagna": ["Aries", "Sagittarius", "Pisces"],
+      "nakshatra_note": "Rohini, Mrigashira, Punarvasu, Pushya, Hasta, Shravana"
+    },
+    {
+      "id": 5,
+      "key": "namakarana",
+      "title": "Namakarana (Naming)",
+      "core_9_overlap": true,
+      "mapped_profile_id": "NAMAKARANA",
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Taurus", "Leo", "Scorpio", "Aquarius"],
+      "nakshatra_note": "Chara, Sthira, Mridu, Kshipra nakshatras"
+    },
+    {
+      "id": 6,
+      "key": "shishu_nava_vastradharane",
+      "title": "Shishu Nava Vastradharane",
+      "core_9_overlap": false,
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Taurus", "Gemini", "Cancer", "Virgo", "Libra", "Sagittarius", "Aquarius", "Pisces"],
+      "nakshatra_note": "Ashwini, Rohini, Punarvasu, Pushya, Hasta, Chitra, Swati, Anuradha, Dhanishta, Revati"
+    },
+    {
+      "id": 7,
+      "key": "tottilu",
+      "title": "Tottilu (Cradle Ceremony)",
+      "core_9_overlap": false,
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Taurus", "Leo", "Scorpio", "Aquarius"],
+      "nakshatra_note": "Rohini, Mrigashira, Punarvasu, Pushya, Uttara trio, Hasta, Swati, Anuradha, Shravana, Revati"
+    },
+    {
+      "id": 8,
+      "key": "annaprashana",
+      "title": "Anna Prashana",
+      "core_9_overlap": true,
+      "mapped_profile_id": "ANNA_PRASHANA",
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Taurus", "Gemini", "Cancer", "Sagittarius", "Pisces"],
+      "nakshatra_note": "Ashwini, Rohini, Mrigashira, Punarvasu, Pushya, Hasta, Chitra, Swati, Anuradha, Shravana, Dhanishta, Shatabhisha, Revati"
+    },
+    {
+      "id": 9,
+      "key": "karnavedhana",
+      "title": "Karnavedhana",
+      "core_9_overlap": false,
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Taurus", "Gemini", "Cancer", "Virgo", "Libra", "Sagittarius", "Pisces"],
+      "nakshatra_note": "Ashwini, Mrigashira, Punarvasu, Pushya, Hasta, Chitra, Abhijit, Shravana, Dhanishta, Revati"
+    },
+    {
+      "id": 10,
+      "key": "choodakarma",
+      "title": "Choodakarma (Mundan)",
+      "core_9_overlap": true,
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Taurus", "Gemini", "Cancer", "Virgo", "Sagittarius", "Pisces"],
+      "nakshatras_uttama": ["Ashwini", "Mrigashira", "Punarvasu", "Pushya", "Hasta", "Chitra", "Swati", "Shravana", "Dhanishta", "Shatabhisha", "Revati"],
+      "nakshatras_madhyama": ["Rohini", "Jyeshtha", "Uttara Phalguni", "Uttara Ashadha", "Uttara Bhadrapada"]
+    },
+    {
+      "id": 11,
+      "key": "aksharabhyasa",
+      "title": "Aksharabhyasa",
+      "core_9_overlap": true,
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Taurus", "Gemini", "Leo", "Virgo", "Scorpio", "Sagittarius", "Aquarius", "Pisces"],
+      "nakshatra_note": "Ashwini, Rohini, Mrigashira, Punarvasu, Pushya, Hasta, Chitra, Swati, Anuradha, Shravana, Revati"
+    },
+    {
+      "id": 12,
+      "key": "vidyarambha",
+      "title": "Vidyarambha",
+      "core_9_overlap": false,
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Taurus", "Gemini", "Virgo", "Sagittarius", "Pisces"],
+      "nakshatra_note": "Ashwini, Punarvasu, Pushya, Hasta, Chitra, Swati, Anuradha, Shravana, Revati"
+    },
+    {
+      "id": 13,
+      "key": "upanayana",
+      "title": "Upanayana",
+      "core_9_overlap": true,
+      "mapped_profile_id": "UPANAYANA",
+      "pre_noon_only": true,
+      "allows_shoonya_exceptions": ["Meena", "Chaitra"],
+      "vara_uttama": ["Wed", "Thu", "Fri"],
+      "vara_madhyama": ["Mon"],
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Aries", "Taurus", "Gemini", "Cancer", "Leo", "Aquarius", "Pisces"],
+      "nakshatra_note": "Ashwini, Rohini, Mrigashira, Punarvasu, Pushya, Uttara trio, Hasta, Chitra, Swati, Anuradha, Shravana, Dhanishta, Revati"
+    },
+    {
+      "id": 14,
+      "key": "vivaha",
+      "title": "Vivaha (Marriage)",
+      "core_9_overlap": true,
+      "mapped_profile_id": "VIVAHA",
+      "vara_uttama": ["Wed", "Thu", "Fri"],
+      "vara_madhyama": ["Mon"],
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10],
+      "lagna": ["Taurus", "Gemini", "Cancer", "Virgo", "Libra", "Sagittarius", "Pisces"],
+      "nakshatra_note": "Rohini, Mrigashira, Magha, Uttara Phalguni, Hasta, Swati, Anuradha, Mula, Uttara Ashadha, Uttara Bhadrapada, Revati"
+    },
+    {
+      "id": 15,
+      "key": "vadhoo_pravesha",
+      "title": "Vadhoo Pravesha",
+      "core_9_overlap": false,
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Taurus", "Leo", "Scorpio", "Aquarius"],
+      "nakshatra_note": "Rohini, Mrigashira, Uttara trio, Hasta, Chitra, Swati, Anuradha, Shravana, Revati"
+    },
+    {
+      "id": 16,
+      "key": "hosa_batte",
+      "title": "Hosa Batte (New Clothes)",
+      "core_9_overlap": false,
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Taurus", "Gemini", "Cancer", "Virgo", "Libra", "Sagittarius", "Pisces"],
+      "nakshatra_note": "Ashwini, Rohini, Punarvasu, Pushya, Hasta, Chitra, Swati, Anuradha, Dhanishta, Revati"
+    },
+    {
+      "id": 17,
+      "key": "prayana_yatre",
+      "title": "Prayana / Yatre (Journey)",
+      "core_9_overlap": false,
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Aries", "Taurus", "Cancer", "Virgo", "Libra", "Sagittarius", "Aquarius", "Pisces"],
+      "nakshatra_note": "Ashwini, Mrigashira, Punarvasu, Pushya, Hasta, Anuradha, Shravana, Dhanishta, Revati"
+    },
+    {
+      "id": 18,
+      "key": "kooparambha",
+      "title": "Kooparambha (Well Digging)",
+      "core_9_overlap": false,
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Taurus", "Cancer", "Scorpio", "Capricorn", "Pisces"],
+      "nakshatra_note": "Rohini, Mrigashira, Pushya, Uttara trio, Hasta, Anuradha, Purva Ashadha, Shravana, Shatabhisha, Revati"
+    },
+    {
+      "id": 19,
+      "key": "gruharambha",
+      "title": "Gruharambha (Bhoomi Puja)",
+      "core_9_overlap": true,
+      "mapped_profile_id": "GRUHARAMBHA",
+      "vara": ["Wed", "Thu", "Fri"],
+      "tithi": [3, 5, 7, 10, 13],
+      "lagna_uttama": ["Taurus", "Leo", "Aquarius"],
+      "lagna_madhyama": ["Aries", "Cancer", "Libra"],
+      "lagna": ["Taurus", "Leo", "Aquarius", "Aries", "Cancer", "Libra"],
+      "nakshatra_note": "Sthira, Mridu, Pushya, Hasta"
+    },
+    {
+      "id": 20,
+      "key": "gruhapravesha",
+      "title": "Gruha Pravesha",
+      "core_9_overlap": true,
+      "mapped_profile_id": "GRUHA_PRAVESHA",
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Taurus", "Leo", "Aquarius"],
+      "nakshatra_note": "Sthira and Mridu nakshatras"
+    },
+    {
+      "id": 21,
+      "key": "beejavapana",
+      "title": "Beejavapana (Seed Sowing)",
+      "core_9_overlap": false,
+      "vara": ["Mon", "Wed", "Thu", "Fri"],
+      "tithi": [2, 3, 5, 7, 10, 13],
+      "lagna": ["Taurus", "Gemini", "Cancer", "Virgo", "Sagittarius", "Aquarius", "Pisces"],
+      "nakshatra_note": "Ashwini, Rohini, Mrigashira, Punarvasu, Pushya, Uttara trio, Hasta, Chitra, Swati, Anuradha, Mula, Revati"
+    }
+  ]
+}

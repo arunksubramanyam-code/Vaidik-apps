@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.astrology.JanmaPatrikaData
+import com.example.astrology.PatrikaLanguage
 import com.example.pdf.JanmaPatrikaPdfRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -33,6 +34,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun JanmaPatrikaPreviewDialog(
     data: JanmaPatrikaData,
+    language: PatrikaLanguage = PatrikaLanguage.KN,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -40,13 +42,14 @@ fun JanmaPatrikaPreviewDialog(
     var useParchment by remember { mutableStateOf(true) }
     var isSaving by remember { mutableStateOf(false) }
 
-    val previewBitmap by produceState<android.graphics.Bitmap?>(initialValue = null, data, useParchment) {
+    val previewBitmap by produceState<android.graphics.Bitmap?>(initialValue = null, data, useParchment, language) {
         value = withContext(Dispatchers.Default) {
             JanmaPatrikaPdfRenderer.renderBitmap(
                 context = context,
                 data = data,
                 useParchment = useParchment,
-                targetWidthPx = 1080
+                targetWidthPx = 1080,
+                language = language
             )
         }
     }
@@ -175,7 +178,8 @@ fun JanmaPatrikaPreviewDialog(
                                         context = context,
                                         data = data,
                                         useParchment = useParchment,
-                                        shareAfterSave = true
+                                        shareAfterSave = true,
+                                        language = language
                                     )
                                 }
                                 isSaving = false

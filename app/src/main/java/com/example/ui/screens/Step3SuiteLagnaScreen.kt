@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -215,7 +216,7 @@ fun Step3SuiteLagnaScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("5-Gate Audit (${d.totalMinutesScanned}m)", style = MaterialTheme.typography.titleSmall)
+                                Text("2-Tier Shastric + 5-Gate Audit (${d.totalMinutesScanned}m)", style = MaterialTheme.typography.titleSmall)
                                 Text(
                                     text = "${report.windows.size} window(s)",
                                     fontFamily = TabularMono,
@@ -224,14 +225,29 @@ fun Step3SuiteLagnaScreen(
                                 )
                             }
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 GateStat("Push+D60", d.passedPushkaraAndD60)
                                 GateStat("KP CSL", d.passedTargetCsl)
                                 GateStat("Chain≥0", d.passedD60Chain)
                                 GateStat("Pure H", d.passedPureHouses)
                                 GateStat("Panchaka", d.passedPanchaka)
+                                GateStat("Tier-1", d.passedTier1Shastric)
+                            }
+                            if (d.blockedByPreNoon > 0) {
+                                Text(
+                                    text = "Upanayana pre-noon rule excluded ${d.blockedByPreNoon} afternoon min.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = statusColors.caution
+                                )
+                            }
+                            if (d.shieldedWindows > 0) {
+                                Text(
+                                    text = "Dosha Nullification Shield active on ${d.shieldedWindows} window(s).",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = statusColors.auspicious
+                                )
                             }
                         }
                     }
@@ -245,6 +261,7 @@ fun Step3SuiteLagnaScreen(
                     val isExpanded = state.expandedWindowKey == window.shortlistKey
                     SuiteWindowCard(
                         window = window,
+                        language = state.patrikaLanguage,
                         isShortlisted = isChecked,
                         isExpanded = isExpanded,
                         onToggleShortlist = { onToggleShortlist(window) },
@@ -371,6 +388,7 @@ private fun GateStat(label: String, count: Int) {
 @Composable
 private fun SuiteWindowCard(
     window: SuiteMuhurthaWindow,
+    language: com.example.astrology.PatrikaLanguage,
     isShortlisted: Boolean,
     isExpanded: Boolean,
     onToggleShortlist: () -> Unit,
@@ -409,13 +427,80 @@ private fun SuiteWindowCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "${window.lagnaRashi.sanskritName} · D9 #${window.lagnaNavamsha.navamshaInSign} · D60 ${window.representativeLagnaD60.name} · ${window.panchaka.type.englishName}",
+                        text = "${window.lagnaRashi.sanskritName} · D9 #${window.lagnaNavamsha.navamshaInSign} · D60 ${window.representativeLagnaD60.name} · ${com.example.astrology.JyotishaLocalizer.panchakaName(window.panchaka.type, language)}",
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                ScoreBadge(score = window.d60Chain.totalScore)
+                ScoreBadge(score = window.compositeScore)
+            }
+
+            // Dosha Nullification Shield & Benefic Bonus / Tier 2 Penalty chips
+            val eval = window.shastricEval
+            if (eval != null && (eval.shields.isNotEmpty() || eval.bonusBadges.isNotEmpty() || eval.activePenalties.isNotEmpty() || eval.clearedPenalties.isNotEmpty())) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 6.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    eval.shields.forEach { badgeText ->
+                        Surface(
+                            color = statusColors.auspiciousBg,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, statusColors.auspicious.copy(alpha = 0.4f))
+                        ) {
+                            Text(
+                                text = "🛡 ${com.example.astrology.JyotishaLocalizer.translateShield(badgeText, language)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = statusColors.auspicious,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    eval.bonusBadges.forEach { bonus ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = "★ $bonus",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    eval.clearedPenalties.forEach { pen ->
+                        Surface(
+                            color = statusColors.auspiciousBg.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = pen,
+                                style = MaterialTheme.typography.labelSmall.copy(textDecoration = TextDecoration.LineThrough),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    eval.activePenalties.forEach { pen ->
+                        Surface(
+                            color = statusColors.cautionBg,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(
+                                text = "Tier 2: $pen",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                color = statusColors.caution,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             AnimatedVisibility(visible = isExpanded) {
@@ -450,6 +535,13 @@ private fun SuiteWindowCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (eval != null && (eval.shields.isNotEmpty() || eval.bonusBadges.isNotEmpty() || eval.rawTier2Penalties.isNotEmpty())) {
+                        Text(
+                            text = "Composite Score: ${window.compositeScore} (D60 ${window.d60Chain.totalScore}, Bonus +${eval.bonusScore}, Active Tier 2 -${eval.activePenalties.size})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

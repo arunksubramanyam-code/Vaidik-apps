@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Arunodaya Studio — Complete Muhurtha Engine</title>
+  <title>Arunodaya Darpana — Complete Muhurtha Engine</title>
   <meta name="description" content="Precision 9-profile Vedic, KP, Pushkara Navamsha & BPHS D60 Muhurtha Suite with Panchaka Rahita and Swastishree PDF Patrika." />
   <meta name="theme-color" content="#3E1211" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -12,6 +12,9 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icons/favicon-64.png" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -20,16 +23,24 @@
     <div class="header-inner">
       <div class="brand-row">
         <div class="brand-id">
-          <img src="./icons/icon-192.png" alt="Arunodaya Studio Kalasha Logo" class="brand-logo" />
+          <img src="./icons/icon-192.png" alt="Arunodaya Darpana Kalasha Logo" class="brand-logo" />
           <div>
-            <h1 id="brandTitle">Arunodaya Studio</h1>
+            <h1 id="brandTitle">Arunodaya Darpana</h1>
             <p id="brandSubtitle" class="brand-sub">Complete Muhurtha Engine · Vedic · KP · D60</p>
           </div>
         </div>
         <div class="lang-toggle" role="group" aria-label="Script and Language">
-          <button type="button" class="pill-btn active" data-lang="en">EN</button>
-          <button type="button" class="pill-btn" data-lang="kn">ಕನ್ನಡ</button>
-          <button type="button" class="pill-btn" data-lang="sa">संस्कृतम्</button>
+          <label class="lang-select-wrap" aria-label="Select Language">
+            <span class="lang-icon" aria-hidden="true">अ/A</span>
+            <select id="langSelect" class="lang-select" aria-label="Language">
+              <option value="en">English</option>
+              <option value="kn">ಕನ್ನಡ (Kannada)</option>
+              <option value="hi">हिन्दी (Hindi)</option>
+              <option value="te">తెలుగు (Telugu)</option>
+              <option value="ta">தமிழ் (Tamil)</option>
+              <option value="sa">संस्कृतम् (Sanskrit)</option>
+            </select>
+          </label>
         </div>
       </div>
 
@@ -76,13 +87,18 @@
       <input type="text" id="placeSearchInput" class="input" placeholder="Search any city worldwide (e.g. Mysuru, London, San Jose)..." />
       <div id="placeResults" class="search-results"></div>
       <div class="preset-row" id="locationPresets"></div>
-      <div class="grid-2">
-        <label class="field">Place Name<input id="locName" class="input" /></label>
-        <label class="field">TZ Label<input id="locTzLabel" class="input" /></label>
-        <label class="field">Latitude (+N)<input id="locLat" type="number" step="0.0001" class="input" /></label>
-        <label class="field">Longitude (+E)<input id="locLon" type="number" step="0.0001" class="input" /></label>
-        <label class="field">UTC Offset (hrs)<input id="locTz" type="number" step="0.25" class="input" /></label>
-      </div>
+      <details class="loc-manual-details">
+        <summary>Enter Lat/Lon manually (offline fallback)</summary>
+        <div class="loc-manual-body">
+          <div class="grid-2">
+            <label class="field">Place Name<input id="locName" class="input" /></label>
+            <label class="field">TZ Label<input id="locTzLabel" class="input" /></label>
+            <label class="field">Latitude (+N)<input id="locLat" type="number" step="0.0001" class="input" /></label>
+            <label class="field">Longitude (+E)<input id="locLon" type="number" step="0.0001" class="input" /></label>
+            <label class="field">UTC Offset (hrs)<input id="locTz" type="number" step="0.25" class="input" /></label>
+          </div>
+        </div>
+      </details>
       <div class="modal-actions">
         <button type="button" id="locCancel" class="btn-outline">Cancel</button>
         <button type="button" id="locApply" class="btn-primary">Apply Location</button>
@@ -92,7 +108,9 @@
 
   <script src="./ephemeris.js"></script>
   <script src="./vedic.js"></script>
+  <script src="./shastric-filter.js"></script>
   <script src="./profiles.js"></script>
+  <script src="./i18n-jyotisha.js"></script>
   <script src="./i18n.js"></script>
   <script src="./janma-patrika.js"></script>
   <script src="./app.js"></script>

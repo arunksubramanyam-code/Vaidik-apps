@@ -15,8 +15,10 @@
   const STHIRA_NAK = ['ROHINI', 'UTTARA_PHALGUNI', 'UTTARA_ASHADHA', 'UTTARA_BHADRAPADA'];
   const MRIDU_NAK = ['MRIGASHIRA', 'CHITRA', 'ANURADHA', 'REVATI'];
   const KSHIPRA_NAK = ['ASHWINI', 'PUSHYA', 'HASTA'];
-  const NON_RIKTA_SHUKLA = [1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 15];
-  const NON_RIKTA_KRISHNA = [1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13];
+  const SF = root.ArunodayaShastricFilter;
+  const SHUDDHA_TITHIS_ALL = [2, 3, 5, 7, 10, 13];
+  const SHUDDHA_TITHIS_STRICT = [2, 3, 5, 7, 10];
+  const SHUDDHA_TITHIS_GRUHARAMBHA = [3, 5, 7, 10, 13];
 
   const PANCHAKA_META = {
     SHUBHA: { en: 'Shubha (Auspicious)', kn: 'ಶುಭ', sa: 'शुभम्', isShubha: true },
@@ -44,98 +46,107 @@
       mode: 'GROOM_BRIDE', participantLabel: 'Groom & Bride',
       targetKpCusps: [7], requiredKpHouses: [2, 7, 11], pureHouses: [7, 8], emptyHouses: [],
       allowedVaras: [1, 3, 4, 5], optionalSunday: true,
-      allowedShukla: [2, 3, 5, 7, 10, 11, 12, 13], allowedKrishna: [2, 3, 5, 7, 10],
+      allowedShukla: SHUDDHA_TITHIS_STRICT, allowedKrishna: SHUDDHA_TITHIS_STRICT,
       allowedNak: ['ROHINI', 'MRIGASHIRA', 'MAGHA', 'UTTARA_PHALGUNI', 'HASTA', 'SWATI', 'ANURADHA', 'MULA', 'UTTARA_ASHADHA', 'UTTARA_BHADRAPADA', 'REVATI'],
       avoidRikta: true, avoidAmavasya: true, avoidVishti: false, requireShukla: false, preferUttarayana: false,
-      excludeGuru: true, excludeShukra: true, blockedContextualPanchakas: ['MRITYU', 'ROGA']
+      excludeGuru: true, excludeShukra: true, blockedContextualPanchakas: ['MRITYU', 'ROGA'],
+      ruleKey: 'vivaha', preNoonOnly: false
     },
     {
       id: 'NAMAKARANA', en: 'Namakarana (Naming)', kn: 'ನಾಮಕರಣ', sa: 'नामकरणम्',
       summary: 'KP 1st/5th CSL (1,5,11) · Pure H8 · Chara/Sthira/Mridu/Kshipra',
       mode: 'CHILD', participantLabel: 'Child',
       targetKpCusps: [1, 5], requiredKpHouses: [1, 5, 11], pureHouses: [8], emptyHouses: [],
-      allowedVaras: [1, 3, 4, 5], optionalSunday: false,
-      allowedShukla: NON_RIKTA_SHUKLA, allowedKrishna: NON_RIKTA_KRISHNA,
+      allowedVaras: [1, 3, 4, 5], optionalSunday: true,
+      allowedShukla: SHUDDHA_TITHIS_ALL, allowedKrishna: SHUDDHA_TITHIS_ALL,
       allowedNak: [...new Set([...CHARA_NAK, ...STHIRA_NAK, ...MRIDU_NAK, ...KSHIPRA_NAK])],
       avoidRikta: true, avoidAmavasya: true, avoidVishti: false, requireShukla: false, preferUttarayana: false,
-      excludeGuru: false, excludeShukra: false, blockedContextualPanchakas: ['MRITYU', 'ROGA']
+      excludeGuru: false, excludeShukra: false, blockedContextualPanchakas: ['MRITYU', 'ROGA'],
+      ruleKey: 'namakarana', preNoonOnly: false
     },
     {
       id: 'GRUHA_PRAVESHA', en: 'Gruha Pravesha', kn: 'ಗೃಹ ಪ್ರವೇಶ', sa: 'गृह प्रवेशः',
       summary: 'KP 4th CSL (4,11) · Pure H4, H8 · Sthira & Mridu · Block Agni Panchaka',
       mode: 'YAJAMANA', participantLabel: 'Yajamana (Karta)',
       targetKpCusps: [4], requiredKpHouses: [4, 11], pureHouses: [4, 8], emptyHouses: [],
-      allowedVaras: [1, 3, 4, 5], optionalSunday: false,
-      allowedShukla: [2, 3, 5, 7, 10, 11, 12, 13], allowedKrishna: [2, 3, 5, 7, 10],
+      allowedVaras: [1, 3, 4, 5], optionalSunday: true,
+      allowedShukla: SHUDDHA_TITHIS_ALL, allowedKrishna: SHUDDHA_TITHIS_ALL,
       allowedNak: [...STHIRA_NAK, ...MRIDU_NAK],
       avoidRikta: true, avoidAmavasya: true, avoidVishti: false, requireShukla: false, preferUttarayana: false,
-      excludeGuru: false, excludeShukra: false, blockedContextualPanchakas: ['AGNI']
+      excludeGuru: true, excludeShukra: true, blockedContextualPanchakas: ['AGNI'],
+      ruleKey: 'gruhapravesha', preNoonOnly: false
     },
     {
       id: 'ANNA_PRASHANA', en: 'Anna Prashana', kn: 'ಅನ್ನ ಪ್ರಾಶನ', sa: 'अन्नप्राशनम्',
       summary: 'KP 1st/2nd CSL (1,2,11) · Pure H8 · H10 completely planet-free',
       mode: 'CHILD', participantLabel: 'Child',
       targetKpCusps: [1, 2], requiredKpHouses: [1, 2, 11], pureHouses: [8, 10], emptyHouses: [10],
-      allowedVaras: [1, 3, 4, 5], optionalSunday: false,
-      allowedShukla: [2, 3, 5, 7, 10, 11, 12, 13], allowedKrishna: [2, 3, 5, 7, 10],
+      allowedVaras: [1, 3, 4, 5], optionalSunday: true,
+      allowedShukla: SHUDDHA_TITHIS_ALL, allowedKrishna: SHUDDHA_TITHIS_ALL,
       allowedNak: [...new Set([...MRIDU_NAK, ...CHARA_NAK, ...KSHIPRA_NAK, 'ROHINI'])],
       avoidRikta: true, avoidAmavasya: true, avoidVishti: false, requireShukla: false, preferUttarayana: false,
-      excludeGuru: false, excludeShukra: false, blockedContextualPanchakas: ['ROGA']
+      excludeGuru: false, excludeShukra: false, blockedContextualPanchakas: ['ROGA'],
+      ruleKey: 'annaprashana', preNoonOnly: false
     },
     {
       id: 'UPANAYANA', en: 'Upanayana', kn: 'ಉಪನಯನ', sa: 'उपनयनम्',
-      summary: 'KP 5th/9th CSL (5,9,11) · Pure H8 · Uttarayana & Shukla preferred',
+      summary: 'KP 5th/9th CSL (5,9,11) · Pre-noon only · Allows Meena/Chaitra',
       mode: 'VATU', participantLabel: 'Vatu (Boy)',
       targetKpCusps: [5, 9], requiredKpHouses: [5, 9, 11], pureHouses: [8], emptyHouses: [],
-      allowedVaras: [0, 1, 3, 4, 5], optionalSunday: false,
-      allowedShukla: [2, 3, 5, 7, 10, 11, 12, 13], allowedKrishna: [2, 3, 5],
+      allowedVaras: [1, 3, 4, 5], optionalSunday: true,
+      allowedShukla: SHUDDHA_TITHIS_ALL, allowedKrishna: [2, 3, 5],
       allowedNak: ['ASHWINI', 'ROHINI', 'MRIGASHIRA', 'PUNARVASU', 'PUSHYA', 'UTTARA_PHALGUNI', 'HASTA', 'CHITRA', 'SWATI', 'ANURADHA', 'UTTARA_ASHADHA', 'SHRAVANA', 'DHANISHTA', 'UTTARA_BHADRAPADA', 'REVATI'],
       avoidRikta: true, avoidAmavasya: true, avoidVishti: false, requireShukla: true, preferUttarayana: true,
-      excludeGuru: true, excludeShukra: true, blockedContextualPanchakas: ['MRITYU', 'RAJA']
+      excludeGuru: true, excludeShukra: true, blockedContextualPanchakas: ['MRITYU', 'RAJA'],
+      ruleKey: 'upanayana', preNoonOnly: true
     },
     {
       id: 'GRUHARAMBHA', en: 'Gruharambha (Bhoomi Puja)', kn: 'ಗೃಹಾರಂಭ (ಭೂಮಿ ಪೂಜೆ)', sa: 'गृहारम्भः (भूमिपूजनम्)',
       summary: 'KP 4th CSL (4,10,11) · Pure H4, H8 · Sthira & Mridu · Block Agni',
       mode: 'YAJAMANA', participantLabel: 'Yajamana',
       targetKpCusps: [4], requiredKpHouses: [4, 10, 11], pureHouses: [4, 8], emptyHouses: [],
-      allowedVaras: [1, 3, 4, 5], optionalSunday: false,
-      allowedShukla: [2, 3, 5, 7, 10, 11, 12, 13], allowedKrishna: [2, 3, 5, 7, 10],
+      allowedVaras: [3, 4, 5], optionalSunday: true,
+      allowedShukla: SHUDDHA_TITHIS_GRUHARAMBHA, allowedKrishna: SHUDDHA_TITHIS_GRUHARAMBHA,
       allowedNak: [...new Set([...STHIRA_NAK, ...MRIDU_NAK, 'PUSHYA', 'HASTA'])],
       avoidRikta: true, avoidAmavasya: true, avoidVishti: false, requireShukla: false, preferUttarayana: false,
-      excludeGuru: false, excludeShukra: false, blockedContextualPanchakas: ['AGNI']
+      excludeGuru: true, excludeShukra: true, blockedContextualPanchakas: ['AGNI'],
+      ruleKey: 'gruharambha', preNoonOnly: false
     },
     {
       id: 'SHOP_OPENING', en: 'Shop Opening (Vyapara)', kn: 'ವ್ಯಾಪಾರ ಆರಂಭ', sa: 'व्यापारारम्भः',
       summary: 'KP 7th/10th CSL (2,7,10,11) · Pure H7, H8, H10 · Block Chora',
       mode: 'YAJAMANA', participantLabel: 'Yajamana',
       targetKpCusps: [7, 10], requiredKpHouses: [2, 7, 10, 11], pureHouses: [7, 8, 10], emptyHouses: [],
-      allowedVaras: [0, 1, 3, 4, 5], optionalSunday: false,
-      allowedShukla: NON_RIKTA_SHUKLA, allowedKrishna: [2, 3, 5, 7, 10, 11, 12, 13],
+      allowedVaras: [1, 3, 4, 5], optionalSunday: true,
+      allowedShukla: SHUDDHA_TITHIS_ALL, allowedKrishna: SHUDDHA_TITHIS_ALL,
       allowedNak: [...new Set([...KSHIPRA_NAK, ...MRIDU_NAK, ...STHIRA_NAK])],
       avoidRikta: true, avoidAmavasya: true, avoidVishti: false, requireShukla: false, preferUttarayana: false,
-      excludeGuru: false, excludeShukra: false, blockedContextualPanchakas: ['CHORA']
+      excludeGuru: true, excludeShukra: true, blockedContextualPanchakas: ['CHORA'],
+      ruleKey: 'shop_opening', preNoonOnly: false
     },
     {
       id: 'NEW_JOB', en: 'Joining New Job (Udyoga)', kn: 'ಉದ್ಯೋಗ ಆರಂಭ', sa: 'उद्योगारम्भः',
       summary: 'KP 6th/10th CSL (2,6,10,11) · Pure H8, H12 · Avoid Vishti · Block Raja',
       mode: 'YAJAMANA', participantLabel: 'Yajamana',
       targetKpCusps: [6, 10], requiredKpHouses: [2, 6, 10, 11], pureHouses: [8, 12], emptyHouses: [],
-      allowedVaras: [0, 1, 3, 4, 5], optionalSunday: false,
-      allowedShukla: NON_RIKTA_SHUKLA, allowedKrishna: [1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13],
+      allowedVaras: [1, 3, 4, 5], optionalSunday: true,
+      allowedShukla: SHUDDHA_TITHIS_ALL, allowedKrishna: SHUDDHA_TITHIS_ALL,
       allowedNak: [...new Set([...KSHIPRA_NAK, ...CHARA_NAK, ...STHIRA_NAK])],
       avoidRikta: true, avoidAmavasya: true, avoidVishti: true, requireShukla: false, preferUttarayana: false,
-      excludeGuru: false, excludeShukra: false, blockedContextualPanchakas: ['RAJA']
+      excludeGuru: true, excludeShukra: true, blockedContextualPanchakas: ['RAJA'],
+      ruleKey: 'new_job', preNoonOnly: false
     },
     {
       id: 'SEEMANTA', en: 'Seemanta (Simantonnayana)', kn: 'ಸೀಮಂತ', sa: 'सीमन्तोन्नयनम्',
       summary: 'KP 5th CSL (5,11) · Pure H5, H8 · Shukla Paksha · Avoid Tue & Sat',
       mode: 'MOTHER', participantLabel: 'Expectant Mother',
       targetKpCusps: [5], requiredKpHouses: [5, 11], pureHouses: [5, 8], emptyHouses: [],
-      allowedVaras: [0, 1, 3, 4, 5], optionalSunday: false,
-      allowedShukla: [1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 15], allowedKrishna: [],
+      allowedVaras: [1, 3, 5], optionalSunday: true,
+      allowedShukla: SHUDDHA_TITHIS_STRICT, allowedKrishna: [],
       allowedNak: ['ROHINI', 'MRIGASHIRA', 'PUNARVASU', 'PUSHYA', 'HASTA', 'SHRAVANA'],
       avoidRikta: true, avoidAmavasya: true, avoidVishti: false, requireShukla: true, preferUttarayana: false,
-      excludeGuru: false, excludeShukra: false, blockedContextualPanchakas: ['ROGA', 'MRITYU']
+      excludeGuru: true, excludeShukra: true, blockedContextualPanchakas: ['ROGA', 'MRITYU'],
+      ruleKey: 'seemanta', preNoonOnly: false
     }
   ];
 
@@ -336,36 +347,51 @@
 
   function scanPersonalizedDates(profile, readiness, startDate, endDate, location, ayanamshaId, masaSystem, includeSunday, hideBadChandra) {
     const totalDays = Math.max(1, Math.min(366, startDate.daysUntil(endDate) + 1));
-    const allowedVaras = new Set(profile.allowedVaras);
+    const allowedVaras = new Set(profile.allowedVaras.filter((d) => !SF.STRICTLY_EXCLUDED_VARAS.includes(d)));
     if (profile.optionalSunday && includeSunday) allowedVaras.add(0);
 
-    let excludedVara = 0, excludedCombust = 0, excludedVishti = 0, excludedPanchanga = 0;
+    let excludedVara = 0, excludedCombust = 0, excludedVishti = 0, excludedPanchanga = 0, excludedShoonya = 0, excludedMahadosha = 0;
     const passing = [];
 
     for (let off = 0; off < totalDays; off++) {
       const date = startDate.plusDays(off);
       const dow = date.dayOfWeek();
-      if (!allowedVaras.has(dow)) { excludedVara++; continue; }
+      if (SF.STRICTLY_EXCLUDED_VARAS.includes(dow) || !allowedVaras.has(dow)) { excludedVara++; continue; }
 
       const sunriseLocal = E.computeSunriseLocalHours(date, location);
-      const sunSnap = E.computePlanetarySnapshot(julianDay(date.year, date.month, date.day, sunriseLocal - location.tzOffsetHours), ayanamshaId);
+      const jdRise = julianDay(date.year, date.month, date.day, sunriseLocal - location.tzOffsetHours);
+      const sunSnap = E.computePlanetarySnapshot(jdRise, ayanamshaId);
+      const isVenusRetro = SF.isVenusRetrograde(
+        E.computePlanetarySnapshot(jdRise - 0.05, ayanamshaId),
+        E.computePlanetarySnapshot(jdRise + 0.05, ayanamshaId)
+      );
       const guruSep = angularSeparation(sunSnap.siderealLongitudes.JUPITER, sunSnap.siderealLongitudes.SUN);
       const shukraSep = angularSeparation(sunSnap.siderealLongitudes.VENUS, sunSnap.siderealLongitudes.SUN);
-      if ((profile.excludeGuru && guruSep < 11.0) || (profile.excludeShukra && shukraSep < 10.0)) {
+
+      const riseTithi = V.tithiFromLongitudes(sunSnap.tropicalSunLon, sunSnap.tropicalMoonLon);
+      const risePanchanga = buildFullPanchanga(date, riseTithi, sunSnap.tropicalSunLon, sunSnap.tropicalMoonLon, sunSnap.siderealLongitudes.SUN, sunSnap.siderealLongitudes.MOON, masaSystem);
+      if (SF.checkShoonyaMasa(profile, sunSnap.siderealLongitudes.SUN, risePanchanga.masaEn)) {
+        excludedShoonya++;
+        continue;
+      }
+      if (SF.checkSunMoonCombustion(sunSnap, isVenusRetro).length > 0) {
         excludedCombust++;
         continue;
       }
 
-      const checkpoints = [sunriseLocal, 8, 10, 12, 14, 16, 18];
-      let matched = null, hitVishti = false;
+      const checkpoints = profile.preNoonOnly ? [sunriseLocal, 7.5, 9, 10.5, 11.5] : [sunriseLocal, 8, 10, 12, 14, 16, 18];
+      let matched = null, hitVishti = false, hitShoonya = false, hitMahadosha = false;
       for (let i = 0; i < checkpoints.length; i++) {
         const lh = checkpoints[i];
         const snap = i === 0 ? sunSnap : E.computePlanetarySnapshot(julianDay(date.year, date.month, date.day, lh - location.tzOffsetHours), ayanamshaId);
         const tithi = V.tithiFromLongitudes(snap.tropicalSunLon, snap.tropicalMoonLon);
         const moonSid = snap.siderealLongitudes.MOON;
+        const sunSid = snap.siderealLongitudes.SUN;
         const nak = V.nakshatraFromLongitude(moonSid);
         const karana = computeKarana(snap.tropicalSunLon, snap.tropicalMoonLon);
+        const yoga = computeYoga(sunSid, moonSid);
 
+        if (SF.STRICTLY_EXCLUDED_TITHIS.includes(tithi.pakshaNumber)) continue;
         if (profile.avoidAmavasya && tithi.absoluteNumber === 30) continue;
         if (profile.avoidRikta && [4, 9, 14].includes(tithi.pakshaNumber)) continue;
         if (profile.requireShukla && tithi.paksha.displayName !== 'Shukla') continue;
@@ -375,10 +401,16 @@
           : profile.allowedKrishna.includes(tithi.pakshaNumber);
         if (!tithiOk || !profile.allowedNak.includes(nak.id)) continue;
 
-        if (profile.avoidVishti && karana.isVishti) { hitVishti = true; continue; }
+        if (karana.isVishti) { hitVishti = true; continue; }
+
+        const fullPanchanga = buildFullPanchanga(date, tithi, snap.tropicalSunLon, snap.tropicalMoonLon, sunSid, moonSid, masaSystem);
+        if (SF.checkShoonyaMasa(profile, sunSid, fullPanchanga.masaEn)) { hitShoonya = true; continue; }
+        if (SF.BLOCKED_YOGAS.includes(yoga.number) || SF.isEclipseProximity(snap) || SF.isSuryaSankramana(sunSid)) {
+          hitMahadosha = true;
+          continue;
+        }
 
         const moonRashi = V.rashiFromLongitude(moonSid);
-        const fullPanchanga = buildFullPanchanga(date, tithi, snap.tropicalSunLon, snap.tropicalMoonLon, snap.siderealLongitudes.SUN, moonSid, masaSystem);
         const evals = readiness.map((r) => {
           const tara = V.computeTarabala(r.janmaNakshatra, nak);
           const chandra = V.computeChandrabala(r.janmaRashi, moonRashi);
@@ -391,20 +423,28 @@
           ? 'INAUSPICIOUS'
           : badChandra ? 'MODERATE' : 'AUSPICIOUS';
 
+        const notes = [];
+        if (dow === 0) notes.push('Sunday (Tier 2 minor · clean Lagna req)');
+        if (profile.preNoonOnly) notes.push('Purvahna (<12 PM)');
+        if (profile.preferUttarayana) notes.push(fullPanchanga.isUttarayana ? 'Uttarayana Preferred ✓' : 'Dakshinayana');
+
         matched = {
           date, sunriseLocalText: formatHoursToHHMM(sunriseLocal),
           tithi, nakshatra: nak, nakshatraPada: V.padaFromLongitude(moonSid), moonRashi,
-          fullPanchanga, guruSep, shukraSep, evals, overallStatus
+          fullPanchanga, guruSep, shukraSep, evals, overallStatus,
+          isSundayOptional: dow === 0, profileNote: notes.join(' · ')
         };
         break;
       }
 
       if (matched) passing.push(matched);
+      else if (hitShoonya) excludedShoonya++;
       else if (hitVishti) excludedVishti++;
+      else if (hitMahadosha) excludedMahadosha++;
       else excludedPanchanga++;
     }
 
-    return { totalDaysScanned: totalDays, excludedVara, excludedCombust, excludedVishti, excludedPanchanga, passingDates: passing };
+    return { totalDaysScanned: totalDays, excludedVara, excludedShoonya, excludedCombust, excludedMahadosha, excludedVishti, excludedPanchanga, passingDates: passing };
   }
 
   function scanExactMuhurthaWindows(profile, dateResult, readiness, location, ayanamshaId, masaSystem, strictPanchaka, startHour, endHour, minDuration) {
@@ -413,13 +453,25 @@
     const safeEnd = Math.max(safeStart + 1, Math.min(24, endHour));
     const startMin = safeStart * 60;
     const endMin = Math.min(1439, safeEnd * 60 - 1);
-    const varaSunOne = date.dayOfWeek() + 1;
+    const dow = date.dayOfWeek();
+    const varaSunOne = dow + 1;
+    const sunTimes = E.computeSunriseSunsetLocalHours(date, location);
+    const jdNoon = julianDay(date.year, date.month, date.day, 12 - location.tzOffsetHours);
+    const venusRetroDay = SF.isVenusRetrograde(
+      E.computePlanetarySnapshot(jdNoon - 0.05, ayanamshaId),
+      E.computePlanetarySnapshot(jdNoon + 0.05, ayanamshaId)
+    );
+    const participantJanmaLagnas = (readiness || [])
+      .filter((r) => r.natalChart && r.natalChart.janmaLagnaRashi)
+      .map((r) => ({ label: r.displayLabel, rashi: r.natalChart.janmaLagnaRashi }));
 
-    let totalScanned = 0, cPush = 0, cCsl = 0, cChain = 0, cPure = 0, cPan = 0, cAll = 0;
+    let totalScanned = 0, cPush = 0, cCsl = 0, cChain = 0, cPure = 0, cPan = 0, cTier1 = 0, cPreNoon = 0, cAll = 0;
     const samples = [];
 
     for (let m = startMin; m <= endMin; m++) {
       totalScanned++;
+      if (profile.preNoonOnly && m >= 720) { cPreNoon++; continue; }
+
       const snap = E.computePlanetarySnapshot(julianDay(date.year, date.month, date.day, m / 60 - location.tzOffsetHours), ayanamshaId);
       const chart = E.computePlacidusChart(snap, location.latitude, location.longitude);
 
@@ -467,13 +519,22 @@
       const p5 = strictPanchaka ? panchaka.isShubha : !profile.blockedContextualPanchakas.includes(panchaka.key);
       if (p5) cPan++;
 
-      if (p1 && p2 && p3 && p4 && p5) {
+      const fullPanchanga = buildFullPanchanga(date, tithi, snap.tropicalSunLon, snap.tropicalMoonLon, snap.siderealLongitudes.SUN, moonSid, masaSystem);
+      const shastricEval = SF.evaluateWindow({
+        profile, dayOfWeek: dow, minuteOfDay: m,
+        sunriseLocal: sunTimes.sunrise, sunsetLocal: sunTimes.sunset,
+        snap, chart, tithi, fullPanchanga,
+        participantJanmaLagnas, isVenusRetro: venusRetroDay
+      });
+      if (shastricEval.tier1Passed) cTier1++;
+
+      if (p1 && p2 && p3 && p4 && p5 && shastricEval.tier1Passed) {
         cAll++;
         samples.push({
           minuteOfDay: m, lagnaLon, lagnaRashi: lagnaD9.rashi, lagnaD9, lagnaD60,
           targetCusp: chosenCusp, cuspLon, cuspRashi: cuspKp.rashi, targetCsl: cuspKp.subLord,
           sig, matchedHouses, d60Chain, panchaka, tithi, nak,
-          fullPanchanga: buildFullPanchanga(date, tithi, snap.tropicalSunLon, snap.tropicalMoonLon, snap.siderealLongitudes.SUN, moonSid, masaSystem)
+          fullPanchanga, shastricEval
         });
       }
     }
@@ -487,6 +548,8 @@
         const dMap = new Map();
         items.forEach((it) => dMap.set(it.lagnaD60.number, it.lagnaD60));
         const timeRangeText = `${formatTimeMinutes(first.minuteOfDay)} – ${formatTimeMinutes(last.minuteOfDay)}`;
+        const se = mid.shastricEval;
+        const compositeScore = mid.d60Chain.totalScore + se.bonusScore - se.activePenalties.length;
         windows.push({
           shortlistKey: `${profile.id}_${date.formatIso()}_${first.minuteOfDay}_${last.minuteOfDay}`,
           profileId: profile.id, date, location, ayanamshaId, masaSystem,
@@ -498,7 +561,9 @@
           targetCusp: mid.targetCusp, cuspLon: mid.cuspLon, cuspRashi: mid.cuspRashi,
           targetCsl: mid.targetCsl, matchedHouses: mid.matchedHouses, d60Chain: mid.d60Chain,
           panchaka: mid.panchaka, tithi: mid.tithi, nakshatra: mid.nak, fullPanchanga: mid.fullPanchanga,
-          evals: dateResult.evals
+          evals: dateResult.evals,
+          shastricEval: se,
+          compositeScore
         });
       };
       for (let i = 1; i < samples.length; i++) {
@@ -511,10 +576,11 @@
       flush(block);
     }
 
+    const shieldedWindows = windows.filter((w) => w.shastricEval.shields.length > 0).length;
     return {
       profile, date, location, ayanamshaId, masaSystem, strictPanchaka,
       startHour: safeStart, endHour: safeEnd, minDuration, windows,
-      diagnostics: { totalScanned, cPush, cCsl, cChain, cPure, cPan, cAll }
+      diagnostics: { totalScanned, cPush, cCsl, cChain, cPure, cPan, cTier1, cPreNoon, shieldedWindows, cAll }
     };
   }
 

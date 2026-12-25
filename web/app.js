@@ -9,6 +9,7 @@
   const V = window.VivahaVedic;
   const S = window.ArunodayaSuite;
   const I = window.ArunodayaI18n;
+  const JI = window.ArunodayaJyotishaI18n;
   const JP = window.JanmaPatrika;
 
   function esc(val) {
@@ -31,6 +32,8 @@
       birthDateIso: today.formatIso(),
       birthTime: '06:30',
       birthPlace: E.LOCATION_PRESETS[0],
+      astrologerName: localStorage.getItem('arunodaya_astrologer_name') || '',
+      astrologerContact: localStorage.getItem('arunodaya_astrologer_contact') || '',
       useParchment: true
     },
     lang: localStorage.getItem('arunodaya_lang') || 'en',
@@ -53,29 +56,38 @@
     minDuration: 4,
     lagnaReport: null,
     shortlist: [],
-    meta: { yajamanaName: '', gotra: '', venueCity: E.LOCATION_PRESETS[0].name, signature: 'Arunodaya Studio — Jyotisha Acharya' }
+    meta: { yajamanaName: '', gotra: '', venueCity: E.LOCATION_PRESETS[0].name, signature: 'Arunodaya Darpana — Jyotisha Acharya' }
   };
 
   function fontClass() {
+    if (JI) return JI.langMeta(state.lang).fontClass;
     return state.lang === 'kn' ? 'font-kn' : state.lang === 'sa' ? 'font-sa' : 'font-en';
   }
 
   function profileTitle(p) {
+    if (JI) return JI.profileName(p.id, state.lang);
     return state.lang === 'kn' ? p.kn : state.lang === 'sa' ? p.sa : p.en;
   }
 
   function statusBadge(status, label) {
     const cls = status === 'AUSPICIOUS' ? 'badge-ok' : status === 'MODERATE' ? 'badge-warn' : 'badge-bad';
-    return `<span class="badge ${cls}">${esc(label || V.statusLabel(status))}</span>`;
+    const text = label || (JI ? JI.statusLabel(status, state.lang) : V.statusLabel(status));
+    return `<span class="badge ${cls} ${fontClass()}">${esc(text)}</span>`;
   }
 
   function refreshHeader() {
     const tr = I.t(state.lang);
-    document.getElementById('brandTitle').textContent = tr.brand;
-    document.getElementById('brandSubtitle').textContent = tr.subtitle;
+    document.documentElement.lang = state.lang;
+    const fCls = fontClass();
+    const bt = document.getElementById('brandTitle');
+    const bs = document.getElementById('brandSubtitle');
+    bt.textContent = tr.brand;
+    bt.className = fCls;
+    bs.textContent = tr.subtitle;
+    bs.className = `brand-sub ${fCls}`;
     document.getElementById('locationLabel').textContent = state.location.name;
-    document.getElementById('ayanLabel').textContent = state.ayanamshaId === 'LAHIRI' ? 'Lahiri' : 'KP';
-    document.getElementById('masaLabel').textContent = state.masaSystem === 'AMANTA' ? 'Amanta' : 'Purnimanta';
+    document.getElementById('ayanBtn').innerHTML = `${esc(tr.ayanLabel || 'Ayan')}: <span id="ayanLabel">${state.ayanamshaId === 'LAHIRI' ? 'Lahiri' : 'KP'}</span>`;
+    document.getElementById('masaBtn').innerHTML = `${esc(tr.masaLabel || 'Masa')}: <span id="masaLabel">${esc(state.masaSystem === 'AMANTA' ? (tr.amanta || 'Amanta') : (tr.purnimanta || 'Purnimanta'))}</span>`;
 
     const isHoroscope = state.section === 'HOROSCOPE';
     const mBtn = document.getElementById('modeMuhurthaBtn');
@@ -94,6 +106,8 @@
     const stepperEl = document.getElementById('muhurthaStepper');
     if (stepperEl) stepperEl.classList.toggle('hidden', isHoroscope);
 
+    const langSelect = document.getElementById('langSelect');
+    if (langSelect && langSelect.value !== state.lang) langSelect.value = state.lang;
     document.querySelectorAll('[data-lang]').forEach((b) => b.classList.toggle('active', b.dataset.lang === state.lang));
     [1, 2, 3, 4].forEach((n) => {
       const btn = document.getElementById('stepTab' + n);
@@ -109,7 +123,9 @@
     const tray = document.getElementById('shortlistTray');
     const showTray = !isHoroscope && state.step === 3 && state.shortlist.length >= 0;
     tray.classList.toggle('hidden', !showTray);
-    document.getElementById('trayCount').textContent = `Selected Muhurthas: ${state.shortlist.length}`;
+    document.getElementById('trayCount').textContent = `${tr.selectedMuhurthas || 'Selected Muhurthas'}: ${state.shortlist.length}`;
+    const trayBtn = document.getElementById('trayGoPatrika');
+    if (trayBtn) trayBtn.textContent = tr.reviewPatrika || 'Review Patrika →';
   }
 
   function computeReadiness() {
@@ -237,15 +253,15 @@
     el.innerHTML = `
       <div class="card">
         <h2 class="${fontClass()}">${esc(tr.step1Title)}</h2>
-        <p class="muted">Select one of the 9 modular Shastric Muhurtha profiles.</p>
+        <p class="muted ${fontClass()}">${esc(tr.selectProfileHint || 'Select one of the 9 modular Shastric Muhurtha profiles.')}</p>
         <div class="profile-grid" style="margin-top:12px">${profileCards}</div>
       </div>
       ${participantCards}
       <div class="card card-warm">
-        <h3>Yajamana Readiness Card · ${esc(active.en)}</h3>
+        <h3 class="${fontClass()}">${esc(tr.yajamanaReadiness || 'Yajamana Readiness Card')} · ${esc(profileTitle(active))}</h3>
         ${readinessHtml}
       </div>
-      <button type="button" class="btn-primary" id="toStep2Btn">Continue to Personalized Date Scanner →</button>
+      <button type="button" class="btn-primary ${fontClass()}" id="toStep2Btn">${esc(tr.continueDates || 'Continue to Personalized Date Scanner →')}</button>
     `;
 
     el.querySelectorAll('[data-profile]').forEach((b) => b.onclick = () => {
@@ -293,7 +309,8 @@
         birthTime: (p && p.birthTime) || '06:30',
         birthPlace: (p && p.birthPlace) || state.location,
         ayanamshaId: state.ayanamshaId,
-        masaSystem: state.masaSystem
+        masaSystem: state.masaSystem,
+        lang: state.lang
       });
       JP.openPreview(data);
     };
@@ -325,26 +342,28 @@
     el.innerHTML = `
       <div class="card">
         <h2 class="${fontClass()}">${esc(tr.step2Title)}</h2>
-        <p class="muted">${esc(profile.en)} · ${esc(state.masaSystem)} Masa · ${esc(state.location.name)}</p>
+        <p class="muted ${fontClass()}">${esc(profileTitle(profile))} · ${esc(state.masaSystem === 'AMANTA' ? (tr.amanta || 'Amanta') : (tr.purnimanta || 'Purnimanta'))} · ${esc(state.location.name)}</p>
         <div class="grid-2" style="margin-top:10px">
-          <label class="field">Start Date<input type="date" id="s2Start" class="input" value="${state.startDate.formatIso()}" /></label>
-          <label class="field">End Date<input type="date" id="s2End" class="input" value="${state.endDate.formatIso()}" /></label>
+          <label class="field">${esc(tr.startDate || 'Start Date')}<input type="date" id="s2Start" class="input" value="${state.startDate.formatIso()}" /></label>
+          <label class="field">${esc(tr.endDate || 'End Date')}<input type="date" id="s2End" class="input" value="${state.endDate.formatIso()}" /></label>
         </div>
         <div class="row" style="margin-top:10px">
           <button type="button" class="btn-chip" data-span="30">+30d</button>
           <button type="button" class="btn-chip" data-span="60">+60d</button>
           <button type="button" class="btn-chip" data-span="90">+90d</button>
-          ${profile.optionalSunday ? `<button type="button" class="btn-chip ${state.includeSunday ? 'active' : ''}" id="toggleSun">Include Sunday</button>` : ''}
+          ${profile.optionalSunday ? `<button type="button" class="btn-chip ${state.includeSunday ? 'active' : ''}" id="toggleSun">Sunday (if clean)</button>` : ''}
           <button type="button" class="btn-chip ${state.hideBadChandra ? 'active' : ''}" id="toggleBadCh">Hide Chandra 6/8/12</button>
-          <button type="button" class="btn-primary" id="rescanDatesBtn">Scan Dates</button>
+          <button type="button" class="btn-primary" id="rescanDatesBtn">${esc(tr.scanDates || 'Scan Dates')}</button>
         </div>
       </div>
       <div class="stat-strip">
-        <div><div class="stat-val">${sum.totalDaysScanned}</div><div class="stat-lbl">Scanned</div></div>
-        <div><div class="stat-val" style="color:var(--ok)">${sum.passingDates.length}</div><div class="stat-lbl">Passed</div></div>
-        <div><div class="stat-val">${sum.excludedVara}</div><div class="stat-lbl">Vara</div></div>
-        <div><div class="stat-val">${sum.excludedCombust}</div><div class="stat-lbl">Combust</div></div>
-        <div><div class="stat-val">${sum.excludedVishti}</div><div class="stat-lbl">Vishti</div></div>
+        <div><div class="stat-val">${sum.totalDaysScanned}</div><div class="stat-lbl">${esc(tr.scanned || 'Scanned')}</div></div>
+        <div><div class="stat-val" style="color:var(--ok)">${sum.passingDates.length}</div><div class="stat-lbl">${esc(tr.passed || 'Passed')}</div></div>
+        <div><div class="stat-val">${sum.excludedVara}</div><div class="stat-lbl">${esc(tr.vara || 'Vara')}</div></div>
+        <div><div class="stat-val" style="color:var(--bad)">${sum.excludedShoonya || 0}</div><div class="stat-lbl">${esc(tr.shoonya || 'Shoonya')}</div></div>
+        <div><div class="stat-val">${sum.excludedCombust}</div><div class="stat-lbl">${esc(tr.combust || 'Combust')}</div></div>
+        <div><div class="stat-val" style="color:var(--bad)">${sum.excludedMahadosha || 0}</div><div class="stat-lbl">${esc(tr.dosha || 'Dosha')}</div></div>
+        <div><div class="stat-val">${sum.excludedVishti}</div><div class="stat-lbl">${esc(tr.vishti || 'Vishti')}</div></div>
       </div>
       <div class="row">
         <span class="muted"><strong>Sort:</strong></span>
@@ -352,19 +371,28 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Date / Vara</th><th>Masa / Ayana</th><th>Tithi</th><th>Nakshatra</th><th>Yoga / Karana</th><th>Tarabala / Chandrabala</th><th>Status</th></tr></thead>
+          <thead><tr class="${fontClass()}"><th>${esc(tr.colDateVara || 'Date / Vara')}</th><th>${esc(tr.colMasaAyana || 'Masa / Ayana')}</th><th>${esc(tr.colTithi || 'Tithi')}</th><th>${esc(tr.colNakshatra || 'Nakshatra')}</th><th>${esc(tr.colYogaKarana || 'Yoga / Karana')}</th><th>${esc(tr.colTaraChandra || 'Tarabala / Chandrabala')}</th><th>${esc(tr.colStatus || 'Status')}</th></tr></thead>
           <tbody>
-            ${rows.map((d, i) => `
-              <tr class="clickable" data-pick-date="${esc(d.date.formatIso())}">
-                <td><strong>${esc(d.date.formatShort())}</strong><div class="muted">${esc(d.date.varaSanskrit())} · ${esc(d.sunriseLocalText)}</div></td>
-                <td>${esc(d.fullPanchanga.masaEn)}<div class="muted">${esc(d.fullPanchanga.ayanaEn)}</div></td>
-                <td>${esc(d.tithi.fullLabel)}</td>
-                <td>${esc(d.nakshatra.displayName)} P${d.nakshatraPada}<div class="muted">${esc(d.moonRashi.sanskritName)}</div></td>
-                <td>${esc(d.fullPanchanga.yoga.en)}<div class="muted">${esc(d.fullPanchanga.karana.en)}${d.fullPanchanga.karana.isVishti ? ' ⚠' : ''}</div></td>
+            ${rows.map((d) => {
+              const locVara = JI ? JI.vara(d.date.dayOfWeek(), state.lang) : d.date.varaSanskrit();
+              const locMasa = JI ? JI.masa(d.fullPanchanga.masaEn, state.lang) : d.fullPanchanga.masaEn;
+              const locAyana = JI ? JI.ayana(Boolean(d.fullPanchanga.isUttarayana), false, state.lang) : d.fullPanchanga.ayanaEn;
+              const locTithi = JI ? `${JI.paksha(d.tithi.paksha.displayName === 'Shukla', state.lang)} ${JI.tithi(d.tithi, state.lang)}` : d.tithi.fullLabel;
+              const locNak = JI ? JI.nakshatra(Math.max(0, d.nakshatra.number - 1), state.lang)[0] : d.nakshatra.displayName;
+              const locRashi = JI ? JI.rashi(Math.max(0, d.moonRashi.number - 1), state.lang) : d.moonRashi.sanskritName;
+              const locYoga = JI ? JI.yoga(Math.max(0, (d.fullPanchanga.yoga.number || 1) - 1), state.lang) : d.fullPanchanga.yoga.en;
+              const locKarana = JI ? JI.karana(d.fullPanchanga.karana.en, state.lang) : d.fullPanchanga.karana.en;
+              return `
+              <tr class="clickable ${fontClass()}" data-pick-date="${esc(d.date.formatIso())}">
+                <td><strong>${esc(d.date.formatShort())}</strong><div class="muted">${esc(locVara)} · ${esc(d.sunriseLocalText)}</div></td>
+                <td>${esc(locMasa)}<div class="muted">${esc(locAyana)}</div>${d.profileNote ? `<div class="muted" style="color:${d.isSundayOptional ? 'var(--warn)' : 'var(--maroon)'}">${esc(d.profileNote)}</div>` : ''}</td>
+                <td>${esc(locTithi)}</td>
+                <td>${esc(locNak)} P${d.nakshatraPada}<div class="muted">${esc(locRashi)}</div></td>
+                <td>${esc(locYoga)}<div class="muted">${esc(locKarana)}${d.fullPanchanga.karana.isVishti ? ' ⚠' : ''}</div></td>
                 <td>${d.evals.map((ev) => `<div class="mono">${esc(ev.displayLabel)}: T#${ev.tara.index} ${esc(ev.tara.name)} · C-H${ev.chandra.houseFromJanma}</div>`).join('')}</td>
                 <td>${statusBadge(d.overallStatus)}</td>
-              </tr>
-            `).join('') || '<tr><td colspan="7" style="text-align:center;padding:20px">No dates matched. Try expanding the range or disabling Hide Chandra 6/8/12.</td></tr>'}
+              </tr>`;
+            }).join('') || '<tr><td colspan="7" style="text-align:center;padding:20px">No dates matched. Try expanding the range or disabling Hide Chandra 6/8/12.</td></tr>'}
           </tbody>
         </table>
       </div>
@@ -401,46 +429,59 @@
     el.innerHTML = `
       <div class="card">
         <h2 class="${fontClass()}">${esc(tr.step3Title)}</h2>
-        <p class="muted">${esc(rep.profile.en)} · ${esc(state.selectedDate.date.formatShort())} (${esc(state.selectedDate.date.varaSanskrit())}) · ${esc(state.location.name)}</p>
+        <p class="muted ${fontClass()}">${esc(profileTitle(rep.profile))} · ${esc(state.selectedDate.date.formatShort())} (${esc(JI ? JI.vara(state.selectedDate.date.dayOfWeek(), state.lang) : state.selectedDate.date.varaSanskrit())}) · ${esc(state.location.name)}</p>
         <div class="row" style="margin-top:10px">
-          <button type="button" class="btn-chip ${state.strictPanchaka ? 'active' : ''}" id="pStrict">Strict Panchaka Rahita (All 5 Off)</button>
-          <button type="button" class="btn-chip ${!state.strictPanchaka ? 'active' : ''}" id="pContext">Contextual Exceptions</button>
+          <button type="button" class="btn-chip ${state.strictPanchaka ? 'active' : ''}" id="pStrict">${esc(tr.strictPanchaka || 'Strict Panchaka Rahita (All 5 Off)')}</button>
+          <button type="button" class="btn-chip ${!state.strictPanchaka ? 'active' : ''}" id="pContext">${esc(tr.contextualExceptions || 'Contextual Exceptions')}</button>
           <label class="field" style="flex-direction:row;align-items:center;gap:4px">From <input id="hStart" type="number" min="0" max="23" value="${state.scanStartHour}" class="input" style="width:68px" /></label>
           <label class="field" style="flex-direction:row;align-items:center;gap:4px">To <input id="hEnd" type="number" min="1" max="24" value="${state.scanEndHour}" class="input" style="width:68px" /></label>
           <label class="field" style="flex-direction:row;align-items:center;gap:4px">Min(m) <input id="mDur" type="number" min="1" max="30" value="${state.minDuration}" class="input" style="width:68px" /></label>
-          <button type="button" class="btn-primary" id="rescanLagnaBtn">Scan 5 Gates</button>
+          <button type="button" class="btn-primary" id="rescanLagnaBtn">${esc(tr.scan5Gates || 'Scan 5 Gates')}</button>
         </div>
       </div>
       <div class="stat-strip">
-        <div><div class="stat-val">${d.totalScanned}m</div><div class="stat-lbl">Scanned</div></div>
+        <div><div class="stat-val">${d.totalScanned}m</div><div class="stat-lbl">${esc(tr.scanned || 'Scanned')}</div></div>
         <div><div class="stat-val">${d.cPush}m</div><div class="stat-lbl">Push+D60</div></div>
         <div><div class="stat-val">${d.cCsl}m</div><div class="stat-lbl">KP CSL</div></div>
         <div><div class="stat-val">${d.cChain}m</div><div class="stat-lbl">Chain≥0</div></div>
         <div><div class="stat-val">${d.cPure}m</div><div class="stat-lbl">Pure H</div></div>
         <div><div class="stat-val">${d.cPan}m</div><div class="stat-lbl">Panchaka</div></div>
+        <div><div class="stat-val">${d.cTier1 || 0}m</div><div class="stat-lbl">Tier-1</div></div>
       </div>
+      ${d.cPreNoon > 0 ? `<div class="card"><p class="muted" style="color:var(--warn)">Upanayana pre-noon rule excluded ${d.cPreNoon} afternoon minutes.</p></div>` : ''}
       ${rep.windows.map((w, idx) => {
         const checked = keys.has(w.shortlistKey);
+        const se = w.shastricEval || { shields: [], bonusBadges: [], clearedPenalties: [], activePenalties: [] };
+        const comp = typeof w.compositeScore === 'number' ? w.compositeScore : w.d60Chain.totalScore;
+        const locPanchaka = JI ? JI.panchakaName(w.panchaka.key || 'SHUBHA', state.lang) : w.panchaka.en;
         return `
           <div class="window-card ${checked ? 'checked' : ''}">
             <div class="window-head">
               <input type="checkbox" class="check-lg" data-shortlist-idx="${idx}" ${checked ? 'checked' : ''} aria-label="Add to Shortlist" />
-              <div style="flex:1">
+              <div style="flex:1;min-width:0">
                 <div class="row between">
                   <strong class="mono" style="color:var(--maroon);font-size:0.94rem">${esc(w.timeRangeText)} ${esc(w.location.tzLabel)} (${w.durationMinutes} min)</strong>
-                  <span class="badge badge-ok">D60 ${w.d60Chain.totalScore >= 0 ? '+' : ''}${w.d60Chain.totalScore}</span>
+                  <span class="badge badge-ok">Score ${comp >= 0 ? '+' : ''}${comp}</span>
                 </div>
                 <div class="muted" style="margin-top:2px">
-                  Lagna <strong>${esc(w.lagnaSpanText)}</strong> · Pushkara D9 #${w.lagnaD9.navamshaInSign} (${esc(w.lagnaD9.navamshaRashi.sanskritName)}) · D60 ${esc(w.representativeLagnaD60.name)} #${w.representativeLagnaD60.number}
+                  Lagna <strong>${esc(w.lagnaSpanText)}</strong> · Pushkara D9 #${w.lagnaD9.navamshaInSign} (${esc(JI ? JI.rashi(Math.max(0, w.lagnaD9.navamshaRashi.number - 1), state.lang) : w.lagnaD9.navamshaRashi.sanskritName)}) · D60 ${esc(w.representativeLagnaD60.name)} #${w.representativeLagnaD60.number}
                 </div>
-                <div class="muted">
-                  KP Cusp ${w.targetCusp} CSL: <strong>${esc(w.targetCsl.displayName)}</strong> → H[${w.matchedHouses.join(',')}] · Panchaka: <strong>${esc(w.panchaka.en)}</strong> (Rem ${w.panchaka.remDisplay})
+                <div class="muted ${fontClass()}">
+                  KP Cusp ${w.targetCusp} CSL: <strong>${esc(w.targetCsl.displayName)}</strong> → H[${w.matchedHouses.join(',')}] · Panchaka: <strong>${esc(locPanchaka)}</strong> (Rem ${w.panchaka.remDisplay})
                 </div>
+                ${(se.shields.length || se.bonusBadges.length || se.clearedPenalties.length || se.activePenalties.length) ? `
+                  <div class="row" style="margin-top:6px;gap:6px">
+                    ${se.shields.map((s) => `<span class="badge badge-shield ${fontClass()}">🛡 ${esc(JI ? JI.translateShield(s, state.lang) : s)}</span>`).join('')}
+                    ${se.bonusBadges.map((b) => `<span class="badge badge-bonus ${fontClass()}">★ ${esc(b)}</span>`).join('')}
+                    ${se.clearedPenalties.map((p) => `<span class="badge badge-cleared ${fontClass()}">${esc(p)}</span>`).join('')}
+                    ${se.activePenalties.map((p) => `<span class="badge badge-warn ${fontClass()}">${esc(tr.tier2Prefix || 'Tier 2')}: ${esc(p)}</span>`).join('')}
+                  </div>
+                ` : ''}
               </div>
             </div>
           </div>
         `;
-      }).join('') || `<div class="card"><p class="muted">No windows ≥${rep.minDuration}m passed all 5 gates. Try Contextual Exceptions, hours 0–24, or another date.</p></div>`}
+      }).join('') || `<div class="card"><p class="muted">No windows ≥${rep.minDuration}m passed all 5 gates and Tier-1 Shastric checks. Try Contextual Exceptions, hours 0–24, or another date.</p></div>`}
     `;
 
     document.getElementById('pStrict').onclick = () => { state.strictPanchaka = true; runLagnaScan(); render(); };
@@ -470,9 +511,9 @@
         <div class="row between">
           <div>
             <h2 class="${fCls}">${esc(tr.step4Title)}</h2>
-            <p class="muted">Reorder/remove shortlisted windows, choose English / Kannada / Sanskrit, and print/download your Patrika PDF.</p>
+            <p class="muted">Reorder/remove shortlisted windows and print/download your Patrika PDF in ${esc(JI ? JI.langMeta(state.lang).nativeLabel : state.lang)}.</p>
           </div>
-          <button type="button" class="btn-primary" id="printPatrikaBtn" ${state.shortlist.length ? '' : 'disabled'}>Download Muhurtha Patrika (PDF)</button>
+          <button type="button" class="btn-primary ${fCls}" id="printPatrikaBtn" ${state.shortlist.length ? '' : 'disabled'}>${esc(tr.downloadMuhurthaPdf || 'Download Muhurtha Patrika (PDF)')}</button>
         </div>
         <div class="grid-2" style="margin-top:12px">
           <label class="field">Yajamana Name<input class="input" id="mYajamana" value="${esc(state.meta.yajamanaName)}" placeholder="e.g. Sri Raghavendra Rao" /></label>
@@ -485,7 +526,7 @@
       ${state.shortlist.length === 0 ? `<div class="card"><p class="muted">No Muhurthas shortlisted yet. Go to Step 3 and check "Add to Shortlist" on one or more windows.</p></div>` : `
         <div class="patrika-sheet">
           <div class="patrika-banner">
-            <div class="kicker">Arunodaya Studio · Complete Muhurtha Engine</div>
+            <div class="kicker">Arunodaya Darpana · Complete Muhurtha Engine</div>
             <h2 class="${fCls}">${esc(tr.patrikaTitle)}</h2>
             <div style="font-size:0.82rem;color:#F7E6C4">${esc(S.profileById(state.shortlist[0].profileId).en)} · ${state.shortlist.length} Preferred Option(s)</div>
           </div>
@@ -512,7 +553,7 @@
             </div>
           `).join('')}
           <div style="display:flex;justify-content:space-between;border-top:1px solid var(--gold);padding-top:10px;font-size:0.78rem;color:var(--muted);margin-top:8px">
-            <span>Arunodaya Studio — Complete Muhurtha Engine</span>
+            <span>Arunodaya Darpana — Complete Muhurtha Engine</span>
             <span>${esc(state.meta.signature)}</span>
           </div>
         </div>
@@ -541,6 +582,98 @@
     });
   }
 
+  const ALL_LOCAL_CITIES = (E.MAJOR_INDIAN_CITIES && E.MAJOR_INDIAN_CITIES.length)
+    ? E.MAJOR_INDIAN_CITIES
+    : E.LOCATION_PRESETS;
+
+  function filterLocalCities(query, limit = 8) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return ALL_LOCAL_CITIES.slice(0, limit);
+    return ALL_LOCAL_CITIES.filter((c) =>
+      c.name.toLowerCase().includes(q) ||
+      String(c.state || '').toLowerCase().includes(q) ||
+      String(c.country || '').toLowerCase().includes(q)
+    ).slice(0, limit);
+  }
+
+  function resolveNominatimTz(countryCode, lon) {
+    const cc = String(countryCode || '').toLowerCase();
+    if (cc === 'in') return { ianaTz: 'Asia/Kolkata', tzOffsetHours: 5.5, tzLabel: 'IST' };
+    if (cc === 'lk') return { ianaTz: 'Asia/Colombo', tzOffsetHours: 5.5, tzLabel: 'IST' };
+    if (cc === 'np') return { ianaTz: 'Asia/Kathmandu', tzOffsetHours: 5.75, tzLabel: 'NPT' };
+    if (cc === 'sg') return { ianaTz: 'Asia/Singapore', tzOffsetHours: 8.0, tzLabel: 'SGT' };
+    if (cc === 'my') return { ianaTz: 'Asia/Kuala_Lumpur', tzOffsetHours: 8.0, tzLabel: 'MYT' };
+    if (cc === 'ae') return { ianaTz: 'Asia/Dubai', tzOffsetHours: 4.0, tzLabel: 'GST' };
+    if (cc === 'jp') return { ianaTz: 'Asia/Tokyo', tzOffsetHours: 9.0, tzLabel: 'JST' };
+    if (cc === 'gb') return { ianaTz: 'Europe/London', tzOffsetHours: 0.0, tzLabel: 'GMT' };
+    if (cc === 'de' || cc === 'fr' || cc === 'it' || cc === 'es' || cc === 'nl' || cc === 'ch') {
+      return { ianaTz: 'Europe/Berlin', tzOffsetHours: 1.0, tzLabel: 'CET' };
+    }
+    if (cc === 'us' || cc === 'ca') {
+      if (lon < -115) return { ianaTz: 'America/Los_Angeles', tzOffsetHours: -8.0, tzLabel: 'PST' };
+      if (lon < -102) return { ianaTz: 'America/Denver', tzOffsetHours: -7.0, tzLabel: 'MST' };
+      if (lon < -86) return { ianaTz: 'America/Chicago', tzOffsetHours: -6.0, tzLabel: 'CST' };
+      return { ianaTz: 'America/New_York', tzOffsetHours: -5.0, tzLabel: 'EST' };
+    }
+    if (cc === 'au') {
+      if (lon < 129) return { ianaTz: 'Australia/Perth', tzOffsetHours: 8.0, tzLabel: 'AWST' };
+      if (lon < 141) return { ianaTz: 'Australia/Adelaide', tzOffsetHours: 9.5, tzLabel: 'ACST' };
+      return { ianaTz: 'Australia/Sydney', tzOffsetHours: 10.0, tzLabel: 'AEST' };
+    }
+    const est = Math.round((lon / 15) * 2) / 2;
+    const label = est === 0 ? 'UTC' : `UTC${est > 0 ? '+' : ''}${est}`;
+    return { ianaTz: label, tzOffsetHours: est, tzLabel: label };
+  }
+
+  async function searchNominatimPlaces(query) {
+    const resp = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=8&q=${encodeURIComponent(query)}`,
+      { headers: { Accept: 'application/json' } }
+    );
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const items = await resp.json();
+    if (!Array.isArray(items)) return [];
+    return items.map((it) => {
+      const lat = Number(it.lat);
+      const lon = Number(it.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -66 || lat > 66 || lon < -180 || lon > 180) return null;
+      const addr = it.address || {};
+      const name = it.name || addr.city || addr.town || addr.village || addr.hamlet || String(it.display_name || '').split(',')[0].trim();
+      if (!name) return null;
+      const state = addr.state || addr.county || '';
+      const country = addr.country || '';
+      const tz = resolveNominatimTz(addr.country_code, lon);
+      return {
+        name,
+        state,
+        country,
+        latitude: lat,
+        longitude: lon,
+        tzOffsetHours: tz.tzOffsetHours,
+        tzLabel: tz.tzLabel,
+        ianaTz: tz.ianaTz
+      };
+    }).filter(Boolean);
+  }
+
+  function renderLocationOptionsHtml(items) {
+    return items.map((it, idx) => {
+      const sub = [it.state, it.country].filter(Boolean).join(', ');
+      return `
+        <button type="button" class="loc-option" data-loc-idx="${idx}">
+          <span class="loc-option-main">
+            <div class="loc-option-name">${esc(it.name)}</div>
+            ${sub ? `<div class="loc-option-sub">${esc(sub)}</div>` : ''}
+          </span>
+          <span class="loc-option-tz">${esc(it.ianaTz || it.tzLabel)}</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  let hpSearchTimer = null;
+  let hpSearchSeq = 0;
+
   function buildHoroscopeData() {
     const h = state.horoscope;
     return JP.generate({
@@ -552,8 +685,11 @@
       birthDateIso: h.birthDateIso,
       birthTime: h.birthTime,
       birthPlace: h.birthPlace || state.location,
+      astrologerName: h.astrologerName,
+      astrologerContact: h.astrologerContact,
       ayanamshaId: state.ayanamshaId,
-      masaSystem: state.masaSystem
+      masaSystem: state.masaSystem,
+      lang: state.lang
     });
   }
 
@@ -563,60 +699,96 @@
     const h = state.horoscope;
     const stage = h.stage;
 
-    const placeOptions = E.LOCATION_PRESETS.slice();
-    const hasCurrentPlace = placeOptions.some((loc) => loc.name === h.birthPlace.name);
-    if (!hasCurrentPlace && h.birthPlace) placeOptions.unshift(h.birthPlace);
-
+    const tr = I.t(state.lang);
+    const fCls = fontClass();
+    const hpStages = tr.hpStages || ['1. Details', '2. Preview', '3. Download'];
     const stageBar = `
       <div class="hp-stages no-print" role="navigation" aria-label="Horoscope steps">
-        <button type="button" class="hp-stage-pill ${stage === 1 ? 'active' : 'done'}" data-hp-stage="1">${stage > 1 ? '✓ ' : ''}1. Details</button>
-        <button type="button" class="hp-stage-pill ${stage === 2 ? 'active' : stage > 2 ? 'done' : ''}" data-hp-stage="2">${stage > 2 ? '✓ ' : ''}2. Preview</button>
-        <button type="button" class="hp-stage-pill ${stage === 3 ? 'active' : ''}" data-hp-stage="3">3. Download</button>
+        <button type="button" class="hp-stage-pill ${fCls} ${stage === 1 ? 'active' : 'done'}" data-hp-stage="1">${stage > 1 ? '✓ ' : ''}${esc(hpStages[0])}</button>
+        <button type="button" class="hp-stage-pill ${fCls} ${stage === 2 ? 'active' : stage > 2 ? 'done' : ''}" data-hp-stage="2">${stage > 2 ? '✓ ' : ''}${esc(hpStages[1])}</button>
+        <button type="button" class="hp-stage-pill ${fCls} ${stage === 3 ? 'active' : ''}" data-hp-stage="3">${esc(hpStages[2])}</button>
       </div>
     `;
 
     let bodyHtml = '';
     if (stage === 1) {
+      const bp = h.birthPlace || state.location;
       bodyHtml = `
         <div class="card">
-          <h2>One Page Horoscope (Janma Patrika)</h2>
-          <p class="muted">Enter family, Gotra, and birth details below to generate a traditional single-page A4 Kannada Janma Patrika ready for matchmaking and print.</p>
+          <h2 class="${fCls}">${esc(tr.hpHeading || 'One Page Horoscope (Janma Patrika)')}</h2>
+          <p class="muted ${fCls}">${esc(tr.hpIntro || 'Enter family, Gotra, and birth details below to generate a traditional single-page A4 Janma Patrika ready for matchmaking and print.')}</p>
           <div class="grid-2" style="margin-top:12px">
-            <label class="field">Full / Child Name
+            <label class="field ${fCls}">${esc(tr.hpFullName || 'Full / Child Name')}
               <input type="text" class="input" id="hpName" value="${esc(h.name)}" placeholder="e.g. Aarav Rao" />
             </label>
-            <label class="field">Gotra
+            <label class="field ${fCls}">${esc(tr.hpGotra || 'Gotra')}
               <input type="text" class="input" id="hpGotra" value="${esc(h.gotra)}" placeholder="e.g. Bharadwaja" />
             </label>
-            <label class="field">Father's Name
+            <label class="field ${fCls}">${esc(tr.hpFather || "Father's Name")}
               <input type="text" class="input" id="hpFather" value="${esc(h.fatherName)}" placeholder="Father's full name" />
             </label>
-            <label class="field">Mother's Name
+            <label class="field ${fCls}">${esc(tr.hpMother || "Mother's Name")}
               <input type="text" class="input" id="hpMother" value="${esc(h.motherName)}" placeholder="Mother's full name" />
             </label>
           </div>
           <div style="margin-top:12px">
-            <div class="field" style="margin-bottom:6px">Gender</div>
+            <div class="field ${fCls}" style="margin-bottom:6px">${esc(tr.hpGender || 'Gender')}</div>
             <div class="hp-gender-row">
-              ${Object.values(JP.CHILD_GENDERS).map((g) => `<button type="button" class="btn-chip ${h.genderId === g.id ? 'active' : ''}" data-hp-gender="${g.id}">${esc(g.label)}</button>`).join('')}
+              ${Object.values(JP.CHILD_GENDERS).map((g) => `<button type="button" class="btn-chip ${fCls} ${h.genderId === g.id ? 'active' : ''}" data-hp-gender="${g.id}">${esc(JI ? JI.gender(g.id, state.lang).label : g.label)}</button>`).join('')}
             </div>
           </div>
           <div class="grid-2" style="margin-top:12px">
-            <label class="field">Birth Date
+            <label class="field ${fCls}">${esc(tr.hpBirthDate || 'Birth Date')}
               <input type="date" class="input" id="hpBirthDate" value="${esc(h.birthDateIso)}" />
             </label>
-            <label class="field">Birth Time
+            <label class="field ${fCls}">${esc(tr.hpBirthTime || 'Birth Time')}
               <input type="time" class="input" id="hpBirthTime" value="${esc(h.birthTime)}" />
             </label>
-            <label class="field" style="grid-column: 1 / -1">Birth Place
-              <select class="input" id="hpBirthPlace">
-                ${placeOptions.map((loc, idx) => `<option value="${idx}" ${loc.name === h.birthPlace.name ? 'selected' : ''}>${esc(loc.name)} (${loc.latitude.toFixed(2)}°N, ${loc.longitude.toFixed(2)}°E · ${esc(loc.tzLabel)})</option>`).join('')}
-              </select>
+          </div>
+          <div class="loc-combobox" style="margin-top:12px">
+            <label class="field ${fCls}">${esc(tr.hpBirthPlace || 'Birth Place (search any city, town, or village worldwide)')}
+              <input type="text" class="input" id="hpPlaceSearch" autocomplete="off" placeholder="Search e.g. Udupi, Tirupati, Shimoga, London..." />
+            </label>
+            <div id="hpPlaceSelected" class="loc-selected-pill">
+              <strong>📍 ${esc(bp.name)}</strong>
+              <span class="muted">${esc(E.formatCoordinates(bp))}</span>
+            </div>
+            <div id="hpPlaceStatus" class="muted" style="margin-top:4px"></div>
+            <div id="hpPlaceResults" class="loc-suggestions"></div>
+            <details class="loc-manual-details" id="hpManualDetails">
+              <summary class="${fCls}">${esc(tr.hpManualFallback || 'Enter Lat/Lon manually (offline fallback)')}</summary>
+              <div class="loc-manual-body">
+                <div class="grid-2">
+                  <label class="field">Place Name
+                    <input type="text" class="input" id="hpLocName" value="${esc(bp.name)}" />
+                  </label>
+                  <label class="field">Timezone Label
+                    <input type="text" class="input" id="hpLocTzLabel" value="${esc(bp.tzLabel)}" />
+                  </label>
+                  <label class="field">Latitude (+N)
+                    <input type="number" step="0.0001" class="input" id="hpLocLat" value="${esc(bp.latitude)}" />
+                  </label>
+                  <label class="field">Longitude (+E)
+                    <input type="number" step="0.0001" class="input" id="hpLocLon" value="${esc(bp.longitude)}" />
+                  </label>
+                  <label class="field">UTC Offset (hrs)
+                    <input type="number" step="0.25" class="input" id="hpLocTz" value="${esc(bp.tzOffsetHours)}" />
+                  </label>
+                </div>
+              </div>
+            </details>
+          </div>
+          <div class="grid-2" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+            <label class="field ${fCls}">${esc(tr.hpAstroName || "Astrologer's Name (optional · saved)")}
+              <input type="text" class="input" id="hpAstroName" value="${esc(h.astrologerName)}" placeholder="e.g. Pt. Raghavendra Shastri" />
+            </label>
+            <label class="field ${fCls}">${esc(tr.hpAstroContact || 'Contact Details (phone / WhatsApp / address · optional)')}
+              <input type="text" class="input" id="hpAstroContact" value="${esc(h.astrologerContact)}" placeholder="e.g. +91 98450 00000 · Jayanagar, Bengaluru" />
             </label>
           </div>
-          <p class="muted" style="margin-top:10px">Tip: Use the global location, ayanamsha (Lahiri / KP), and masa settings in the top bar for custom coordinates or traditions.</p>
+          <p class="muted" style="margin-top:10px">Tip: Astrologer details are saved on this device and shown neatly in the PDF footer when provided.</p>
           <div style="margin-top:14px">
-            <button type="button" class="btn-primary" style="width:100%" id="hpToPreviewBtn">Preview Horoscope →</button>
+            <button type="button" class="btn-primary ${fCls}" style="width:100%" id="hpToPreviewBtn">${esc(tr.hpPreviewBtn || 'Preview Horoscope →')}</button>
           </div>
         </div>
       `;
@@ -626,17 +798,17 @@
         <div class="card no-print">
           <div class="row between">
             <div>
-              <h2>Preview Horoscope</h2>
-              <p class="muted">${esc(data.safePdfFileName)} · Single-page A4 Kannada Janma Patrika</p>
+              <h2 class="${fCls}">${esc(tr.hpPreviewHeading || 'Preview Horoscope')}</h2>
+              <p class="muted">${esc(data.safePdfFileName)} · ${esc(JI ? JI.langMeta(state.lang).nativeLabel : state.lang)} · A4</p>
             </div>
             <div class="row">
-              <button type="button" class="btn-chip ${h.useParchment ? 'active' : ''}" id="hpBgParchment">Parchment (#FAF6EE)</button>
-              <button type="button" class="btn-chip ${!h.useParchment ? 'active' : ''}" id="hpBgWhite">Plain White (Print)</button>
+              <button type="button" class="btn-chip ${fCls} ${h.useParchment ? 'active' : ''}" id="hpBgParchment">${esc(tr.hpParchment || 'Parchment (#FAF6EE)')}</button>
+              <button type="button" class="btn-chip ${fCls} ${!h.useParchment ? 'active' : ''}" id="hpBgWhite">${esc(tr.hpWhite || 'Plain White (Print)')}</button>
             </div>
           </div>
           <div class="hp-actions-row" style="margin-top:12px">
-            <button type="button" class="btn-outline" id="hpEditBtn">← Edit Details</button>
-            <button type="button" class="btn-primary" id="hpDownloadBtn">Download PDF</button>
+            <button type="button" class="btn-outline ${fCls}" id="hpEditBtn">${esc(tr.hpEditBtn || '← Edit Details')}</button>
+            <button type="button" class="btn-primary ${fCls}" id="hpDownloadBtn">${esc(tr.hpDownloadBtn || 'Download PDF')}</button>
           </div>
         </div>
         <div class="hp-preview-box">
@@ -645,26 +817,27 @@
       `;
     } else {
       const data = buildHoroscopeData();
+      const L = data.localized || {};
       bodyHtml = `
         <div class="card hp-done-card">
           <div class="hp-done-icon" aria-hidden="true">✓</div>
-          <h2>Horoscope Ready to Save</h2>
+          <h2 class="${fCls}">${esc(tr.hpReadyTitle || 'Horoscope Ready to Save')}</h2>
           <p class="muted" style="max-width:460px">Your print/save dialog was opened for <strong>${esc(data.safePdfFileName)}</strong>. Choose &ldquo;Save as PDF&rdquo; with portrait A4 paper and background graphics enabled for the best result.</p>
-          <div class="hp-summary-grid">
-            <strong>Name</strong><span>${esc(data.name)}</span>
-            <strong>Gotra</strong><span>${esc(data.gotra || '—')}</span>
-            <strong>Parents</strong><span>${esc(data.fatherName)} &amp; ${esc(data.motherName)}</span>
-            <strong>Janma Nakshatra</strong><span>${esc(data.janmaNakshatraKn)} (ಪಾದ ${data.janmaPada}) · ${esc(data.janmaRashiKn)}</span>
-            <strong>Birth Place</strong><span>${esc(data.birthPlace)}</span>
-            <strong>Birth Date &amp; Time</strong><span>${esc(data.dobAndTimeDisplay)}</span>
+          <div class="hp-summary-grid ${fCls}">
+            <strong>${esc(tr.hpFullName || 'Name')}</strong><span>${esc(data.name)}</span>
+            <strong>${esc(tr.hpGotra || 'Gotra')}</strong><span>${esc(data.gotra || '—')}</span>
+            <strong>${esc(tr.hpFather || 'Parents')}</strong><span>${esc(data.fatherName)} &amp; ${esc(data.motherName)}</span>
+            <strong>${esc(tr.colNakshatra || 'Janma Nakshatra')}</strong><span>${esc(L.janmaNakshatra || data.janmaNakshatraKn)} (${esc(tr.hpPadaLabel || 'Pada')} ${data.janmaPada}) · ${esc(L.janmaRashi || data.janmaRashiKn)}</span>
+            <strong>${esc(tr.hpBirthPlace || 'Birth Place')}</strong><span>${esc(data.birthPlace)}</span>
+            <strong>${esc(tr.hpBirthDate || 'Birth Date & Time')}</strong><span>${esc(data.dobAndTimeDisplay)}</span>
           </div>
           <div class="hp-actions-row" style="width:100%;max-width:520px;margin-top:8px">
-            <button type="button" class="btn-primary" id="hpReprintBtn">Print / Save PDF Again</button>
-            <button type="button" class="btn-outline" id="hpBackPreviewBtn">Back to Preview</button>
+            <button type="button" class="btn-primary ${fCls}" id="hpReprintBtn">${esc(tr.hpReprint || 'Print / Save PDF Again')}</button>
+            <button type="button" class="btn-outline ${fCls}" id="hpBackPreviewBtn">${esc(tr.hpBackPreview || 'Back to Preview')}</button>
           </div>
           <div class="hp-actions-row" style="width:100%;max-width:520px">
-            <button type="button" class="btn-outline" id="hpDoneEditBtn">Edit Details</button>
-            <button type="button" class="btn-chip" id="hpCreateNewBtn">Create Another Horoscope</button>
+            <button type="button" class="btn-outline ${fCls}" id="hpDoneEditBtn">${esc(tr.hpEditBtn || 'Edit Details')}</button>
+            <button type="button" class="btn-chip ${fCls}" id="hpCreateNewBtn">${esc(tr.hpCreateNew || 'Create Another Horoscope')}</button>
           </div>
         </div>
       `;
@@ -686,12 +859,101 @@
       bindVal('hpGotra', 'gotra');
       bindVal('hpFather', 'fatherName');
       bindVal('hpMother', 'motherName');
+      const astroNameInp = document.getElementById('hpAstroName');
+      if (astroNameInp) astroNameInp.oninput = () => {
+        h.astrologerName = astroNameInp.value;
+        localStorage.setItem('arunodaya_astrologer_name', h.astrologerName);
+      };
+      const astroContactInp = document.getElementById('hpAstroContact');
+      if (astroContactInp) astroContactInp.oninput = () => {
+        h.astrologerContact = astroContactInp.value;
+        localStorage.setItem('arunodaya_astrologer_contact', h.astrologerContact);
+      };
       const bDate = document.getElementById('hpBirthDate');
       if (bDate) bDate.onchange = () => { if (bDate.value) h.birthDateIso = bDate.value; };
       const bTime = document.getElementById('hpBirthTime');
       if (bTime) bTime.onchange = () => { if (bTime.value) h.birthTime = bTime.value; };
-      const bPlace = document.getElementById('hpBirthPlace');
-      if (bPlace) bPlace.onchange = () => { h.birthPlace = placeOptions[Number(bPlace.value)] || E.LOCATION_PRESETS[0]; };
+
+      const pSearch = document.getElementById('hpPlaceSearch');
+      const pResults = document.getElementById('hpPlaceResults');
+      const pStatus = document.getElementById('hpPlaceStatus');
+      const pSelected = document.getElementById('hpPlaceSelected');
+      const syncManualInputs = (loc) => {
+        const set = (id, val) => { const node = document.getElementById(id); if (node) node.value = val; };
+        set('hpLocName', loc.name);
+        set('hpLocLat', loc.latitude);
+        set('hpLocLon', loc.longitude);
+        set('hpLocTz', loc.tzOffsetHours);
+        set('hpLocTzLabel', loc.tzLabel);
+        if (pSelected) {
+          pSelected.innerHTML = `<strong>📍 ${esc(loc.name)}</strong><span class="muted">${esc(E.formatCoordinates(loc))}</span>`;
+        }
+      };
+      const bindResultClicks = (items) => {
+        if (!pResults) return;
+        pResults.innerHTML = renderLocationOptionsHtml(items);
+        pResults.querySelectorAll('[data-loc-idx]').forEach((btn) => btn.onclick = () => {
+          const picked = items[Number(btn.dataset.locIdx)];
+          if (!picked) return;
+          h.birthPlace = picked;
+          syncManualInputs(picked);
+          if (pSearch) pSearch.value = '';
+          pResults.innerHTML = '';
+          if (pStatus) pStatus.textContent = '';
+        });
+      };
+      if (pSearch && pResults) {
+        pSearch.onfocus = () => {
+          if (!pSearch.value.trim()) bindResultClicks(filterLocalCities('', 6));
+        };
+        pSearch.oninput = () => {
+          clearTimeout(hpSearchTimer);
+          const q = pSearch.value.trim();
+          const local = filterLocalCities(q, 6);
+          bindResultClicks(local);
+          if (q.length < 2) {
+            if (pStatus) pStatus.textContent = '';
+            return;
+          }
+          const mySeq = ++hpSearchSeq;
+          if (pStatus) pStatus.textContent = 'Searching worldwide…';
+          hpSearchTimer = setTimeout(async () => {
+            try {
+              const remote = await searchNominatimPlaces(q);
+              if (mySeq !== hpSearchSeq) return;
+              if (remote.length) {
+                bindResultClicks(remote);
+                if (pStatus) pStatus.textContent = '';
+              } else if (pStatus) {
+                pStatus.textContent = local.length ? '' : 'No matches found. Try entering Lat/Lon manually below.';
+              }
+            } catch (e) {
+              if (mySeq !== hpSearchSeq) return;
+              if (pStatus) pStatus.textContent = 'Offline — pick a popular city above or enter Lat/Lon manually.';
+            }
+          }, 400);
+        };
+      }
+      const applyManualPlace = () => {
+        const lat = Number(document.getElementById('hpLocLat').value);
+        const lon = Number(document.getElementById('hpLocLon').value);
+        const tz = Number(document.getElementById('hpLocTz').value);
+        h.birthPlace = {
+          name: document.getElementById('hpLocName').value.trim() || 'Custom Location',
+          latitude: Number.isFinite(lat) ? Math.max(-66, Math.min(66, lat)) : h.birthPlace.latitude,
+          longitude: Number.isFinite(lon) ? Math.max(-180, Math.min(180, lon)) : h.birthPlace.longitude,
+          tzOffsetHours: Number.isFinite(tz) ? Math.max(-12, Math.min(14, tz)) : h.birthPlace.tzOffsetHours,
+          tzLabel: document.getElementById('hpLocTzLabel').value.trim() || 'UTC',
+          ianaTz: ''
+        };
+        if (pSelected) {
+          pSelected.innerHTML = `<strong>📍 ${esc(h.birthPlace.name)}</strong><span class="muted">${esc(E.formatCoordinates(h.birthPlace))}</span>`;
+        }
+      };
+      ['hpLocName', 'hpLocLat', 'hpLocLon', 'hpLocTz', 'hpLocTzLabel'].forEach((id) => {
+        const node = document.getElementById(id);
+        if (node) node.oninput = applyManualPlace;
+      });
       el.querySelectorAll('[data-hp-gender]').forEach((btn) => btn.onclick = () => {
         h.genderId = btn.dataset.hpGender;
         render();
@@ -726,6 +988,8 @@
           birthDateIso: today.formatIso(),
           birthTime: '06:30',
           birthPlace: state.location,
+          astrologerName: localStorage.getItem('arunodaya_astrologer_name') || '',
+          astrologerContact: localStorage.getItem('arunodaya_astrologer_contact') || '',
           useParchment: true
         };
         render();
@@ -756,6 +1020,15 @@
     state.section = 'HOROSCOPE';
     render();
   };
+  const langSelectEl = document.getElementById('langSelect');
+  if (langSelectEl) {
+    langSelectEl.value = state.lang;
+    langSelectEl.onchange = () => {
+      state.lang = langSelectEl.value;
+      localStorage.setItem('arunodaya_lang', state.lang);
+      render();
+    };
+  }
   document.querySelectorAll('[data-lang]').forEach((btn) => btn.onclick = () => {
     state.lang = btn.dataset.lang;
     localStorage.setItem('arunodaya_lang', state.lang);
@@ -810,28 +1083,39 @@
   };
 
   let searchTimer = null;
-  document.getElementById('placeSearchInput').oninput = (ev) => {
+  let globalSearchSeq = 0;
+  const globalSearchInput = document.getElementById('placeSearchInput');
+  const bindGlobalResults = (items) => {
+    const resEl = document.getElementById('placeResults');
+    resEl.innerHTML = renderLocationOptionsHtml(items);
+    resEl.querySelectorAll('[data-loc-idx]').forEach((row) => row.onclick = () => {
+      const it = items[Number(row.dataset.locIdx)];
+      if (!it) return;
+      document.getElementById('locName').value = it.name;
+      document.getElementById('locLat').value = it.latitude;
+      document.getElementById('locLon').value = it.longitude;
+      document.getElementById('locTz').value = it.tzOffsetHours;
+      document.getElementById('locTzLabel').value = it.tzLabel;
+      resEl.innerHTML = '';
+    });
+  };
+  globalSearchInput.onfocus = () => {
+    if (!globalSearchInput.value.trim()) bindGlobalResults(filterLocalCities('', 6));
+  };
+  globalSearchInput.oninput = (ev) => {
     clearTimeout(searchTimer);
     const q = ev.target.value.trim();
-    const resEl = document.getElementById('placeResults');
-    if (q.length < 2) { resEl.innerHTML = ''; return; }
+    const local = filterLocalCities(q, 6);
+    bindGlobalResults(local);
+    if (q.length < 2) return;
+    const mySeq = ++globalSearchSeq;
     searchTimer = setTimeout(async () => {
       try {
-        const resp = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=en&format=json`);
-        const json = await resp.json();
-        const items = json.results || [];
-        resEl.innerHTML = items.map((it, idx) => `<div class="search-item" data-sidx="${idx}"><span><strong>${esc(it.name)}</strong>, ${esc(it.admin1 || it.country || '')}</span><span class="muted">${esc(it.timezone || '')}</span></div>`).join('');
-        resEl.querySelectorAll('[data-sidx]').forEach((row) => row.onclick = () => {
-          const it = items[Number(row.dataset.sidx)];
-          document.getElementById('locName').value = it.name;
-          document.getElementById('locLat').value = it.latitude;
-          document.getElementById('locLon').value = it.longitude;
-          document.getElementById('locTz').value = Math.round((it.longitude / 15) * 2) / 2;
-          document.getElementById('locTzLabel').value = (it.timezone || 'UTC').split('/').pop().slice(0, 4).toUpperCase();
-          resEl.innerHTML = '';
-        });
-      } catch (e) { resEl.innerHTML = ''; }
-    }, 350);
+        const remote = await searchNominatimPlaces(q);
+        if (mySeq !== globalSearchSeq) return;
+        if (remote.length) bindGlobalResults(remote);
+      } catch (e) { /* keep instant local results on offline */ }
+    }, 400);
   };
 
   if ('serviceWorker' in navigator) {

@@ -136,7 +136,9 @@ object MuhurthaSuiteEngine {
         val excludedByVishti: Int,
         val excludedByTithiOrNakshatra: Int,
         val chandrabalaWarningCount: Int,
-        val passingDates: List<SuiteDateResult>
+        val passingDates: List<SuiteDateResult>,
+        val excludedByShoonyaMasa: Int = 0,
+        val excludedByMahadosha: Int = 0
     )
 
     data class SuiteMuhurthaWindow(
@@ -169,10 +171,14 @@ object MuhurthaSuiteEngine {
         val moonRashi: Rashi,
         val fullPanchanga: FullPanchangaContext,
         val participantEvals: List<ParticipantDateEval>,
-        val ashtamaWarnings: List<String> = emptyList()
+        val ashtamaWarnings: List<String> = emptyList(),
+        val shastricEval: ShastricFilterEngine.ShastricEvaluation? = null
     ) {
         val shortlistKey: String
             get() = "${profileId.name}_${date.formatIso()}_${startMinuteOfDay}_${endMinuteOfDay}"
+
+        val compositeScore: Int
+            get() = d60Chain.totalScore + (shastricEval?.bonusScore ?: 0) - (shastricEval?.activePenalties?.size ?: 0)
 
         fun timeRangeText(): String =
             "${formatTimeMinutes(startMinuteOfDay)} – ${formatTimeMinutes(endMinuteOfDay)}"
@@ -203,7 +209,10 @@ object MuhurthaSuiteEngine {
         val passedD60Chain: Int,
         val passedPureHouses: Int,
         val passedPanchaka: Int,
-        val passedAllFive: Int
+        val passedAllFive: Int,
+        val passedTier1Shastric: Int = 0,
+        val shieldedWindows: Int = 0,
+        val blockedByPreNoon: Int = 0
     )
 
     data class SuiteMuhurthaScanReport(
@@ -224,7 +233,7 @@ object MuhurthaSuiteEngine {
         val yajamanaName: String = "",
         val gotra: String = "",
         val venueCity: String = "Bengaluru",
-        val astrologerSignature: String = "Arunodaya Studio — Jyotisha Acharya"
+        val astrologerSignature: String = "Arunodaya Darpana — Jyotisha Acharya"
     )
 
     fun defaultParticipantsFor(profile: MuhurthaProfile): List<ParticipantInput> =
@@ -355,17 +364,19 @@ object MuhurthaSuiteEngine {
         var excludedCombustion = 0
         var excludedVishti = 0
         var excludedPanchanga = 0
+        var excludedShoonya = 0
+        var excludedMahadosha = 0
         var chandraWarnCount = 0
 
         val allowedVaras = buildSet {
-            addAll(profile.allowedVaras)
+            addAll(profile.allowedVaras.filterNot { it in ShastricFilterEngine.STRICTLY_EXCLUDED_VARAS })
             if (profile.optionalSunday && includeSunday) add(0)
         }
 
         for (dayOffset in 0 until totalDays) {
             val date = startDate.plusDays(dayOffset)
             val dow = date.dayOfWeek()
-            if (dow !in allowedVaras) {
+            if (dow in ShastricFilterEngine.STRICTLY_EXCLUDED_VARAS || dow !in allowedVaras) {
                 excludedVara++
                 continue
             }
@@ -375,22 +386,48 @@ object MuhurthaSuiteEngine {
                 date.year, date.month, date.day, sunriseLocal - location.tzOffsetHours
             )
             val sunriseSnap = EphemerisEngine.computePlanetarySnapshot(jdSunriseUt, ayanamsha)
+            val snapBefore = EphemerisEngine.computePlanetarySnapshot(jdSunriseUt - 0.05, ayanamsha)
+            val snapAfter = EphemerisEngine.computePlanetarySnapshot(jdSunriseUt + 0.05, ayanamsha)
+            val isVenusRetro = isVenusRetrograde(snapBefore, snapAfter)
+
             val sunSid = sunriseSnap.siderealLongitudes.getValue(Planet.SUN)
             val guruSid = sunriseSnap.siderealLongitudes.getValue(Planet.JUPITER)
             val shukraSid = sunriseSnap.siderealLongitudes.getValue(Planet.VENUS)
-
             val guruSep = angularSeparation(guruSid, sunSid)
             val shukraSep = angularSeparation(shukraSid, sunSid)
-            if ((profile.excludeGuruCombustion && guruSep < GURU_COMBUSTION_MIN_DEG) ||
-                (profile.excludeShukraCombustion && shukraSep < SHUKRA_COMBUSTION_MIN_DEG)
-            ) {
+
+            // Tier 1 Shoonya Masa check at sunrise (both Solar Rashi & Lunar Masa; Upanayana Meena/Chaitra exception)
+            val sunriseTithi = TithiInfo.fromLongitudes(sunriseSnap.tropicalSunLon, sunriseSnap.tropicalMoonLon)
+            val sunriseMoonSid = sunriseSnap.siderealLongitudes.getValue(Planet.MOON)
+            val sunrisePanchanga = VedicPanchangaExtras.buildFullPanchangaContext(
+                date = date,
+                tithi = sunriseTithi,
+                tropicalSun = sunriseSnap.tropicalSunLon,
+                tropicalMoon = sunriseSnap.tropicalMoonLon,
+                siderealSun = sunSid,
+                siderealMoon = sunriseMoonSid,
+                masaSystem = masaSystem
+            )
+            if (ShastricFilterEngine.checkShoonyaMasa(profile, sunSid, sunrisePanchanga.masaEn) != null) {
+                excludedShoonya++
+                continue
+            }
+
+            // Tier 1 Guru/Shukra Asta (universal combustion block)
+            if (ShastricFilterEngine.checkSunMoonCombustion(sunriseSnap, isVenusRetro).isNotEmpty()) {
                 excludedCombustion++
                 continue
             }
 
-            val checkpoints = listOf(sunriseLocal, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0)
+            val checkpoints = if (profile.preNoonOnly) {
+                listOf(sunriseLocal, 7.5, 9.0, 10.5, 11.5)
+            } else {
+                listOf(sunriseLocal, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0)
+            }
             var matchedSlot: SuiteDateResult? = null
             var hitVishti = false
+            var hitMahadosha = false
+            var hitShoonya = false
 
             for ((idx, localHour) in checkpoints.withIndex()) {
                 val snap = if (idx == 0) sunriseSnap else {
@@ -402,9 +439,13 @@ object MuhurthaSuiteEngine {
 
                 val tithi = TithiInfo.fromLongitudes(snap.tropicalSunLon, snap.tropicalMoonLon)
                 val moonSid = snap.siderealLongitudes.getValue(Planet.MOON)
+                val chkSunSid = snap.siderealLongitudes.getValue(Planet.SUN)
                 val nak = Nakshatra.fromLongitude(moonSid)
                 val karana = VedicPanchangaExtras.computeKarana(snap.tropicalSunLon, snap.tropicalMoonLon)
+                val yoga = VedicPanchangaExtras.computeYoga(chkSunSid, moonSid)
 
+                // Tier 1 strictly excluded tithis (1, 4, 6, 8, 12, 14, 15) + Amavasya/Rikta
+                if (tithi.pakshaNumber in ShastricFilterEngine.STRICTLY_EXCLUDED_TITHIS) continue
                 if (profile.avoidAmavasya && tithi.absoluteNumber == 30) continue
                 if (profile.avoidRikta && tithi.pakshaNumber in setOf(4, 9, 14)) continue
                 if (profile.requireShuklaPaksha && tithi.paksha != Paksha.SHUKLA) continue
@@ -415,22 +456,36 @@ object MuhurthaSuiteEngine {
                 }
                 if (!tithiOk || nak !in profile.allowedNakshatras) continue
 
-                if (profile.avoidVishtiBhadra && karana.isVishtiBhadra) {
+                if (karana.isVishtiBhadra) {
                     hitVishti = true
                     continue
                 }
 
-                val moonRashi = Rashi.fromLongitude(moonSid)
-                val pada = Nakshatra.padaFromLongitude(moonSid)
                 val fullPanchanga = VedicPanchangaExtras.buildFullPanchangaContext(
                     date = date,
                     tithi = tithi,
                     tropicalSun = snap.tropicalSunLon,
                     tropicalMoon = snap.tropicalMoonLon,
-                    siderealSun = snap.siderealLongitudes.getValue(Planet.SUN),
+                    siderealSun = chkSunSid,
                     siderealMoon = moonSid,
                     masaSystem = masaSystem
                 )
+                if (ShastricFilterEngine.checkShoonyaMasa(profile, chkSunSid, fullPanchanga.masaEn) != null) {
+                    hitShoonya = true
+                    continue
+                }
+
+                // Tier 1 Yoga, Eclipse, Surya Sankramana blocks
+                if (yoga.number in ShastricFilterEngine.BLOCKED_YOGAS ||
+                    ShastricFilterEngine.isEclipseProximity(snap) ||
+                    ShastricFilterEngine.isSuryaSankramana(chkSunSid)
+                ) {
+                    hitMahadosha = true
+                    continue
+                }
+
+                val moonRashi = Rashi.fromLongitude(moonSid)
+                val pada = Nakshatra.padaFromLongitude(moonSid)
 
                 val evals = participants.map { p ->
                     val tara = VivahaScannerService.computeTarabala(p.janmaNakshatra, nak)
@@ -452,11 +507,11 @@ object MuhurthaSuiteEngine {
                     continue
                 }
 
-                val note = when {
-                    profile.preferUttarayana && fullPanchanga.isUttarayana -> "Uttarayana Preferred ✓"
-                    profile.preferUttarayana && !fullPanchanga.isUttarayana -> "Dakshinayana"
-                    else -> ""
-                }
+                val notes = mutableListOf<String>()
+                if (dow == 0) notes += "Sunday (Tier 2 minor · clean Lagna req)"
+                if (profile.preNoonOnly) notes += "Purvahna (<12 PM)"
+                if (profile.preferUttarayana && fullPanchanga.isUttarayana) notes += "Uttarayana Preferred ✓"
+                else if (profile.preferUttarayana) notes += "Dakshinayana"
 
                 matchedSlot = SuiteDateResult(
                     date = date,
@@ -472,17 +527,17 @@ object MuhurthaSuiteEngine {
                     isSundayOptional = (dow == 0),
                     activeAtSunrise = (idx == 0),
                     participantEvals = evals,
-                    profileNote = note
+                    profileNote = notes.joinToString(" · ")
                 )
                 break
             }
 
-            if (matchedSlot != null) {
-                passingDates += matchedSlot
-            } else if (hitVishti) {
-                excludedVishti++
-            } else {
-                excludedPanchanga++
+            when {
+                matchedSlot != null -> passingDates += matchedSlot
+                hitShoonya -> excludedShoonya++
+                hitVishti -> excludedVishti++
+                hitMahadosha -> excludedMahadosha++
+                else -> excludedPanchanga++
             }
         }
 
@@ -494,8 +549,20 @@ object MuhurthaSuiteEngine {
             excludedByVishti = excludedVishti,
             excludedByTithiOrNakshatra = excludedPanchanga,
             chandrabalaWarningCount = chandraWarnCount,
-            passingDates = passingDates
+            passingDates = passingDates,
+            excludedByShoonyaMasa = excludedShoonya,
+            excludedByMahadosha = excludedMahadosha
         )
+    }
+
+    private fun isVenusRetrograde(
+        snapBefore: EphemerisEngine.PlanetarySnapshot,
+        snapAfter: EphemerisEngine.PlanetarySnapshot
+    ): Boolean {
+        val before = snapBefore.siderealLongitudes.getValue(Planet.VENUS)
+        val after = snapAfter.siderealLongitudes.getValue(Planet.VENUS)
+        val delta = ((after - before + 540.0) % 360.0) - 180.0
+        return delta < 0.0
     }
 
     private data class PassingSuiteSample(
@@ -517,7 +584,8 @@ object MuhurthaSuiteEngine {
         val nakshatra: Nakshatra,
         val nakshatraPada: Int,
         val moonRashi: Rashi,
-        val fullPanchanga: FullPanchangaContext
+        val fullPanchanga: FullPanchangaContext,
+        val shastricEval: ShastricFilterEngine.ShastricEvaluation
     )
 
     fun scanExactMuhurthaWindows(
@@ -537,7 +605,18 @@ object MuhurthaSuiteEngine {
         val safeEnd = endHour.coerceIn(safeStart + 1, 24)
         val startMin = safeStart * 60
         val endMin = (safeEnd * 60 - 1).coerceAtMost(1439)
-        val varaSunOne = date.dayOfWeek() + 1 // 1=Sun..7=Sat
+        val dow = date.dayOfWeek()
+        val varaSunOne = dow + 1 // 1=Sun..7=Sat
+
+        val (sunriseLocal, sunsetLocal) = EphemerisEngine.computeSunriseSunsetLocalHours(date, location)
+        val jdNoonUt = CivilDate.julianDay(date.year, date.month, date.day, 12.0 - location.tzOffsetHours)
+        val venusRetroDay = isVenusRetrograde(
+            EphemerisEngine.computePlanetarySnapshot(jdNoonUt - 0.05, ayanamsha),
+            EphemerisEngine.computePlanetarySnapshot(jdNoonUt + 0.05, ayanamsha)
+        )
+        val participantJanmaLagnas = participants.mapNotNull { p ->
+            p.natalChart?.janmaLagnaRashi?.let { p.displayLabel to it }
+        }
 
         var totalScanned = 0
         var cPushkaraD60 = 0
@@ -545,12 +624,19 @@ object MuhurthaSuiteEngine {
         var cD60Chain = 0
         var cPureHouses = 0
         var cPanchaka = 0
+        var cTier1Shastric = 0
+        var cPreNoonBlocked = 0
         var cAllFive = 0
 
         val passingSamples = mutableListOf<PassingSuiteSample>()
 
         for (minute in startMin..endMin) {
             totalScanned++
+            if (profile.preNoonOnly && minute >= 720) {
+                cPreNoonBlocked++
+                continue
+            }
+
             val localHours = minute / 60.0
             val jdUt = CivilDate.julianDay(
                 date.year, date.month, date.day, localHours - location.tzOffsetHours
@@ -632,17 +718,35 @@ object MuhurthaSuiteEngine {
             }
             if (pass5) cPanchaka++
 
-            if (pass1 && pass2 && pass3 && pass4 && pass5) {
+            val fullPanchanga = VedicPanchangaExtras.buildFullPanchangaContext(
+                date = date,
+                tithi = tithi,
+                tropicalSun = snapshot.tropicalSunLon,
+                tropicalMoon = snapshot.tropicalMoonLon,
+                siderealSun = snapshot.siderealLongitudes.getValue(Planet.SUN),
+                siderealMoon = moonSid,
+                masaSystem = masaSystem
+            )
+
+            // Tier 1 / Tier 2 Shastric Evaluation + Dosha Nullification Shield
+            val shastricEval = ShastricFilterEngine.evaluateWindow(
+                profile = profile,
+                dayOfWeek = dow,
+                minuteOfDay = minute,
+                sunriseLocal = sunriseLocal,
+                sunsetLocal = sunsetLocal,
+                snap = snapshot,
+                chart = chart,
+                tithi = tithi,
+                nakshatra = nak,
+                fullPanchanga = fullPanchanga,
+                participantJanmaLagnas = participantJanmaLagnas,
+                isVenusRetrograde = venusRetroDay
+            )
+            if (shastricEval.tier1Passed) cTier1Shastric++
+
+            if (pass1 && pass2 && pass3 && pass4 && pass5 && shastricEval.tier1Passed) {
                 cAllFive++
-                val fullPanchanga = VedicPanchangaExtras.buildFullPanchangaContext(
-                    date = date,
-                    tithi = tithi,
-                    tropicalSun = snapshot.tropicalSunLon,
-                    tropicalMoon = snapshot.tropicalMoonLon,
-                    siderealSun = snapshot.siderealLongitudes.getValue(Planet.SUN),
-                    siderealMoon = moonSid,
-                    masaSystem = masaSystem
-                )
                 passingSamples += PassingSuiteSample(
                     minuteOfDay = minute,
                     lagnaDeg = lagnaLon,
@@ -662,7 +766,8 @@ object MuhurthaSuiteEngine {
                     nakshatra = nak,
                     nakshatraPada = pada,
                     moonRashi = Rashi.fromLongitude(moonSid),
-                    fullPanchanga = fullPanchanga
+                    fullPanchanga = fullPanchanga,
+                    shastricEval = shastricEval
                 )
             }
         }
@@ -722,7 +827,8 @@ object MuhurthaSuiteEngine {
                         moonRashi = mid.moonRashi,
                         fullPanchanga = mid.fullPanchanga,
                         participantEvals = dateResult.participantEvals,
-                        ashtamaWarnings = ashtamaWarnings
+                        ashtamaWarnings = ashtamaWarnings,
+                        shastricEval = mid.shastricEval
                     )
                 }
             }
@@ -739,6 +845,8 @@ object MuhurthaSuiteEngine {
             }
             finalizeBlock(block)
         }
+
+        val shieldedCount = mergedWindows.count { it.shastricEval?.shields?.isNotEmpty() == true }
 
         return SuiteMuhurthaScanReport(
             profile = profile,
@@ -758,7 +866,10 @@ object MuhurthaSuiteEngine {
                 passedD60Chain = cD60Chain,
                 passedPureHouses = cPureHouses,
                 passedPanchaka = cPanchaka,
-                passedAllFive = cAllFive
+                passedAllFive = cAllFive,
+                passedTier1Shastric = cTier1Shastric,
+                shieldedWindows = shieldedCount,
+                blockedByPreNoon = cPreNoonBlocked
             )
         )
     }

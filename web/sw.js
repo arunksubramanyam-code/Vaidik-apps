@@ -1,11 +1,14 @@
-const CACHE_NAME = 'arunodaya-studio-pwa-v8';
+const CACHE_NAME = 'arunodaya-studio-pwa-v13';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './ephemeris.js',
   './vedic.js',
+  './shastric-filter.js',
+  './muhurtha_rules_21.json',
   './profiles.js',
+  './i18n-jyotisha.js',
   './i18n.js',
   './janma-patrika.js',
   './app.js',
@@ -20,7 +23,13 @@ const ASSETS = [
   './fonts/jetbrains_mono.ttf',
   './fonts/noto_serif.ttf',
   './fonts/noto_serif_kannada.ttf',
-  './fonts/noto_serif_devanagari.ttf'
+  './fonts/noto_serif_devanagari.ttf',
+  './fonts/noto_sans_devanagari.ttf',
+  './fonts/noto_sans_kannada.ttf',
+  './fonts/noto_sans_telugu.ttf',
+  './fonts/noto_serif_telugu.ttf',
+  './fonts/noto_sans_tamil.ttf',
+  './fonts/noto_serif_tamil.ttf'
 ];
 
 self.addEventListener('install', (event) => {

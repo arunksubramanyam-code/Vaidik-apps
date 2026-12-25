@@ -78,7 +78,9 @@ data class MuhurthaProfile(
     val preferUttarayana: Boolean = false,
     val excludeGuruCombustion: Boolean = false,
     val excludeShukraCombustion: Boolean = false,
-    val blockedContextualPanchakas: Set<PanchakaType> = emptySet()
+    val blockedContextualPanchakas: Set<PanchakaType> = emptySet(),
+    val ruleKey: String = "",
+    val preNoonOnly: Boolean = false
 )
 
 object MuhurthaProfiles {
@@ -95,8 +97,10 @@ object MuhurthaProfiles {
         Nakshatra.ASHWINI, Nakshatra.PUSHYA, Nakshatra.HASTA
     )
 
-    private val NON_RIKTA_SHUKLA = setOf(1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 15)
-    private val NON_RIKTA_KRISHNA = setOf(1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13)
+    // Strictly excludes Tier 1 tithis: 1, 4, 6, 8, 12, 14, 15 (and Rikta 9)
+    private val SHUDDHA_TITHIS_ALL = setOf(2, 3, 5, 7, 10, 13)
+    private val SHUDDHA_TITHIS_STRICT = setOf(2, 3, 5, 7, 10)
+    private val SHUDDHA_TITHIS_GRUHARAMBHA = setOf(3, 5, 7, 10, 13)
 
     val VIVAHA = MuhurthaProfile(
         id = MuhurthaProfileId.VIVAHA,
@@ -111,8 +115,8 @@ object MuhurthaProfiles {
         pureMaleficFreeHouses = setOf(7, 8),
         allowedVaras = setOf(1, 3, 4, 5),
         optionalSunday = true,
-        allowedTithiShukla = setOf(2, 3, 5, 7, 10, 11, 12, 13),
-        allowedTithiKrishna = setOf(2, 3, 5, 7, 10),
+        allowedTithiShukla = SHUDDHA_TITHIS_STRICT,
+        allowedTithiKrishna = SHUDDHA_TITHIS_STRICT,
         allowedNakshatras = setOf(
             Nakshatra.ROHINI, Nakshatra.MRIGASHIRA, Nakshatra.MAGHA,
             Nakshatra.UTTARA_PHALGUNI, Nakshatra.HASTA, Nakshatra.SWATI,
@@ -121,7 +125,8 @@ object MuhurthaProfiles {
         ),
         excludeGuruCombustion = true,
         excludeShukraCombustion = true,
-        blockedContextualPanchakas = setOf(PanchakaType.MRITYU, PanchakaType.ROGA)
+        blockedContextualPanchakas = setOf(PanchakaType.MRITYU, PanchakaType.ROGA),
+        ruleKey = "vivaha"
     )
 
     val NAMAKARANA = MuhurthaProfile(
@@ -136,8 +141,9 @@ object MuhurthaProfiles {
         requiredKpHouses = setOf(1, 5, 11),
         pureMaleficFreeHouses = setOf(8),
         allowedVaras = setOf(1, 3, 4, 5),
-        allowedTithiShukla = NON_RIKTA_SHUKLA,
-        allowedTithiKrishna = NON_RIKTA_KRISHNA,
+        optionalSunday = true,
+        allowedTithiShukla = SHUDDHA_TITHIS_ALL,
+        allowedTithiKrishna = SHUDDHA_TITHIS_ALL,
         allowedNakshatras = setOf(
             Nakshatra.ASHWINI, Nakshatra.ROHINI, Nakshatra.MRIGASHIRA, Nakshatra.PUNARVASU,
             Nakshatra.PUSHYA, Nakshatra.UTTARA_PHALGUNI, Nakshatra.HASTA, Nakshatra.CHITRA,
@@ -146,7 +152,8 @@ object MuhurthaProfiles {
         ),
         avoidRikta = true,
         avoidAmavasya = true,
-        blockedContextualPanchakas = setOf(PanchakaType.MRITYU, PanchakaType.ROGA)
+        blockedContextualPanchakas = setOf(PanchakaType.MRITYU, PanchakaType.ROGA),
+        ruleKey = "namakarana"
     )
 
     val GRUHA_PRAVESHA = MuhurthaProfile(
@@ -161,12 +168,16 @@ object MuhurthaProfiles {
         requiredKpHouses = setOf(4, 11),
         pureMaleficFreeHouses = setOf(4, 8),
         allowedVaras = setOf(1, 3, 4, 5),
-        allowedTithiShukla = setOf(2, 3, 5, 7, 10, 11, 12, 13),
-        allowedTithiKrishna = setOf(2, 3, 5, 7, 10),
+        optionalSunday = true,
+        allowedTithiShukla = SHUDDHA_TITHIS_ALL,
+        allowedTithiKrishna = SHUDDHA_TITHIS_ALL,
         allowedNakshatras = STHIRA_NAK + MRIDU_NAK,
         avoidRikta = true,
         avoidAmavasya = true,
-        blockedContextualPanchakas = setOf(PanchakaType.AGNI)
+        excludeGuruCombustion = true,
+        excludeShukraCombustion = true,
+        blockedContextualPanchakas = setOf(PanchakaType.AGNI),
+        ruleKey = "gruhapravesha"
     )
 
     val ANNA_PRASHANA = MuhurthaProfile(
@@ -182,8 +193,9 @@ object MuhurthaProfiles {
         pureMaleficFreeHouses = setOf(8, 10),
         completelyEmptyHouses = setOf(10),
         allowedVaras = setOf(1, 3, 4, 5),
-        allowedTithiShukla = setOf(2, 3, 5, 7, 10, 11, 12, 13),
-        allowedTithiKrishna = setOf(2, 3, 5, 7, 10),
+        optionalSunday = true,
+        allowedTithiShukla = SHUDDHA_TITHIS_ALL,
+        allowedTithiKrishna = SHUDDHA_TITHIS_ALL,
         allowedNakshatras = setOf(
             Nakshatra.ASHWINI, Nakshatra.ROHINI, Nakshatra.MRIGASHIRA, Nakshatra.PUNARVASU,
             Nakshatra.PUSHYA, Nakshatra.HASTA, Nakshatra.CHITRA, Nakshatra.SWATI,
@@ -192,7 +204,8 @@ object MuhurthaProfiles {
         ),
         avoidRikta = true,
         avoidAmavasya = true,
-        blockedContextualPanchakas = setOf(PanchakaType.ROGA)
+        blockedContextualPanchakas = setOf(PanchakaType.ROGA),
+        ruleKey = "annaprashana"
     )
 
     val UPANAYANA = MuhurthaProfile(
@@ -200,14 +213,15 @@ object MuhurthaProfiles {
         englishTitle = "Upanayana",
         kannadaTitle = "ಉಪನಯನ",
         sanskritTitle = "उपनयनम्",
-        shortSummary = "KP 5th/9th CSL (5,9,11) · Pure H8 · Uttarayana & Shukla preferred",
+        shortSummary = "KP 5th/9th CSL (5,9,11) · Pre-noon only · Allows Meena/Chaitra",
         participantMode = ParticipantMode.VATU,
         participantLabelEn = "Vatu (Boy)",
         targetKpCusps = listOf(5, 9),
         requiredKpHouses = setOf(5, 9, 11),
         pureMaleficFreeHouses = setOf(8),
-        allowedVaras = setOf(0, 1, 3, 4, 5),
-        allowedTithiShukla = setOf(2, 3, 5, 7, 10, 11, 12, 13),
+        allowedVaras = setOf(1, 3, 4, 5),
+        optionalSunday = true,
+        allowedTithiShukla = SHUDDHA_TITHIS_ALL,
         allowedTithiKrishna = setOf(2, 3, 5),
         allowedNakshatras = setOf(
             Nakshatra.ASHWINI, Nakshatra.ROHINI, Nakshatra.MRIGASHIRA, Nakshatra.PUNARVASU,
@@ -219,7 +233,9 @@ object MuhurthaProfiles {
         preferUttarayana = true,
         excludeGuruCombustion = true,
         excludeShukraCombustion = true,
-        blockedContextualPanchakas = setOf(PanchakaType.MRITYU, PanchakaType.RAJA)
+        blockedContextualPanchakas = setOf(PanchakaType.MRITYU, PanchakaType.RAJA),
+        ruleKey = "upanayana",
+        preNoonOnly = true
     )
 
     val GRUHARAMBHA = MuhurthaProfile(
@@ -233,13 +249,17 @@ object MuhurthaProfiles {
         targetKpCusps = listOf(4),
         requiredKpHouses = setOf(4, 10, 11),
         pureMaleficFreeHouses = setOf(4, 8),
-        allowedVaras = setOf(1, 3, 4, 5),
-        allowedTithiShukla = setOf(2, 3, 5, 7, 10, 11, 12, 13),
-        allowedTithiKrishna = setOf(2, 3, 5, 7, 10),
+        allowedVaras = setOf(3, 4, 5),
+        optionalSunday = true,
+        allowedTithiShukla = SHUDDHA_TITHIS_GRUHARAMBHA,
+        allowedTithiKrishna = SHUDDHA_TITHIS_GRUHARAMBHA,
         allowedNakshatras = STHIRA_NAK + MRIDU_NAK + setOf(Nakshatra.PUSHYA, Nakshatra.HASTA),
         avoidRikta = true,
         avoidAmavasya = true,
-        blockedContextualPanchakas = setOf(PanchakaType.AGNI)
+        excludeGuruCombustion = true,
+        excludeShukraCombustion = true,
+        blockedContextualPanchakas = setOf(PanchakaType.AGNI),
+        ruleKey = "gruharambha"
     )
 
     val SHOP_OPENING = MuhurthaProfile(
@@ -253,16 +273,20 @@ object MuhurthaProfiles {
         targetKpCusps = listOf(7, 10),
         requiredKpHouses = setOf(2, 7, 10, 11),
         pureMaleficFreeHouses = setOf(7, 8, 10),
-        allowedVaras = setOf(0, 1, 3, 4, 5),
-        allowedTithiShukla = NON_RIKTA_SHUKLA,
-        allowedTithiKrishna = setOf(2, 3, 5, 7, 10, 11, 12, 13),
+        allowedVaras = setOf(1, 3, 4, 5),
+        optionalSunday = true,
+        allowedTithiShukla = SHUDDHA_TITHIS_ALL,
+        allowedTithiKrishna = SHUDDHA_TITHIS_ALL,
         allowedNakshatras = setOf(
             Nakshatra.ASHWINI, Nakshatra.PUSHYA, Nakshatra.HASTA,
             Nakshatra.MRIGASHIRA, Nakshatra.CHITRA, Nakshatra.ANURADHA, Nakshatra.REVATI
         ) + STHIRA_NAK,
         avoidRikta = true,
         avoidAmavasya = true,
-        blockedContextualPanchakas = setOf(PanchakaType.CHORA)
+        excludeGuruCombustion = true,
+        excludeShukraCombustion = true,
+        blockedContextualPanchakas = setOf(PanchakaType.CHORA),
+        ruleKey = "shop_opening"
     )
 
     val NEW_JOB = MuhurthaProfile(
@@ -276,16 +300,20 @@ object MuhurthaProfiles {
         targetKpCusps = listOf(6, 10),
         requiredKpHouses = setOf(2, 6, 10, 11),
         pureMaleficFreeHouses = setOf(8, 12),
-        allowedVaras = setOf(0, 1, 3, 4, 5),
-        allowedTithiShukla = NON_RIKTA_SHUKLA,
-        allowedTithiKrishna = setOf(1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13),
+        allowedVaras = setOf(1, 3, 4, 5),
+        optionalSunday = true,
+        allowedTithiShukla = SHUDDHA_TITHIS_ALL,
+        allowedTithiKrishna = SHUDDHA_TITHIS_ALL,
         allowedNakshatras = setOf(
             Nakshatra.ASHWINI, Nakshatra.PUSHYA, Nakshatra.HASTA
         ) + CHARA_NAK + STHIRA_NAK,
         avoidRikta = true,
         avoidAmavasya = true,
         avoidVishtiBhadra = true,
-        blockedContextualPanchakas = setOf(PanchakaType.RAJA)
+        excludeGuruCombustion = true,
+        excludeShukraCombustion = true,
+        blockedContextualPanchakas = setOf(PanchakaType.RAJA),
+        ruleKey = "new_job"
     )
 
     val SEEMANTA = MuhurthaProfile(
@@ -299,8 +327,9 @@ object MuhurthaProfiles {
         targetKpCusps = listOf(5),
         requiredKpHouses = setOf(5, 11),
         pureMaleficFreeHouses = setOf(5, 8),
-        allowedVaras = setOf(0, 1, 3, 4, 5), // Avoid Tue (2) & Sat (6)
-        allowedTithiShukla = setOf(1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 15),
+        allowedVaras = setOf(1, 3, 5), // Avoid Tue (2) & Sat (6)
+        optionalSunday = true,
+        allowedTithiShukla = SHUDDHA_TITHIS_STRICT,
         allowedTithiKrishna = emptySet(),
         allowedNakshatras = setOf(
             Nakshatra.ROHINI, Nakshatra.MRIGASHIRA, Nakshatra.PUNARVASU,
@@ -309,7 +338,10 @@ object MuhurthaProfiles {
         avoidRikta = true,
         avoidAmavasya = true,
         requireShuklaPaksha = true,
-        blockedContextualPanchakas = setOf(PanchakaType.ROGA, PanchakaType.MRITYU)
+        excludeGuruCombustion = true,
+        excludeShukraCombustion = true,
+        blockedContextualPanchakas = setOf(PanchakaType.ROGA, PanchakaType.MRITYU),
+        ruleKey = "seemanta"
     )
 
     val ALL: List<MuhurthaProfile> = listOf(

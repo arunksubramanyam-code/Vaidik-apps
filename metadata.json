@@ -1,6 +1,6 @@
 {
-  "name": "Arunodaya Studio",
-  "description": "Arunodaya Studio — Complete Muhurtha Engine with 9 Vedic Muhurtha profiles, Yajamana evaluation, Vimshottari Dasha, Panchaka Rahita, KP Astrology, BPHS D60, and Swastishree Unicode PDF Patrika.",
+  "name": "Arunodaya Darpana",
+  "description": "Arunodaya Darpana — Complete Muhurtha Engine with 9 Vedic Muhurtha profiles, Yajamana evaluation, Vimshottari Dasha, Panchaka Rahita, KP Astrology, BPHS D60, and Swastishree Unicode PDF Patrika.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

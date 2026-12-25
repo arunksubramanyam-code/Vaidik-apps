@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_vivaha_icon_fg_1797064170854"
+        android:drawable="@drawable/ic_kalasha_logo"
         android:gravity="center" />
 </layer-list>

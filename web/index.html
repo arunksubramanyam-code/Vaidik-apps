@@ -19,9 +19,12 @@
     <div class="header-bg"></div>
     <div class="header-inner">
       <div class="brand-row">
-        <div>
-          <h1 id="brandTitle">Arunodaya Studio</h1>
-          <p id="brandSubtitle" class="brand-sub">Complete Muhurtha Engine · Vedic · KP · D60</p>
+        <div class="brand-id">
+          <img src="./icons/icon-192.png" alt="Arunodaya Studio Kalasha Logo" class="brand-logo" />
+          <div>
+            <h1 id="brandTitle">Arunodaya Studio</h1>
+            <p id="brandSubtitle" class="brand-sub">Complete Muhurtha Engine · Vedic · KP · D60</p>
+          </div>
         </div>
         <div class="lang-toggle" role="group" aria-label="Script and Language">
           <button type="button" class="pill-btn active" data-lang="en">EN</button>
@@ -36,7 +39,12 @@
         <button type="button" id="masaBtn" class="setting-chip">Masa: <span id="masaLabel">Amanta</span></button>
       </div>
 
-      <nav class="stepper" aria-label="Workflow Steps">
+      <nav class="mode-tabs" role="tablist" aria-label="App Sections">
+        <button type="button" role="tab" class="mode-pill active" id="modeMuhurthaBtn" aria-selected="true">Muhurtha Suite</button>
+        <button type="button" role="tab" class="mode-pill" id="modeHoroscopeBtn" aria-selected="false">One Page Horoscope</button>
+      </nav>
+
+      <nav class="stepper" id="muhurthaStepper" aria-label="Workflow Steps">
         <button type="button" class="step-pill active" data-step="1" id="stepTab1">1. Profile</button>
         <button type="button" class="step-pill" data-step="2" id="stepTab2">2. Dates</button>
         <button type="button" class="step-pill" data-step="3" id="stepTab3" disabled>3. Lagna</button>
@@ -50,6 +58,7 @@
     <section id="step2View" class="view"></section>
     <section id="step3View" class="view"></section>
     <section id="step4View" class="view"></section>
+    <section id="horoscopeView" class="view"></section>
   </main>
 
   <div id="shortlistTray" class="shortlist-tray no-print hidden">
@@ -85,6 +94,7 @@
   <script src="./vedic.js"></script>
   <script src="./profiles.js"></script>
   <script src="./i18n.js"></script>
+  <script src="./janma-patrika.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

@@ -889,7 +889,7 @@
     };
   }
 
-  function computeSunriseLocalHours(date, location) {
+  function computeSunriseSunsetLocalHours(date, location) {
     const jdNoonUt = julianDay(date.year, date.month, date.day, 12.0 - location.tzOffsetHours);
     const jdEt = jdUtToJdEt(jdNoonUt);
     const nut = computeNutation(jdEt);
@@ -913,7 +913,18 @@
     const h0Hours = (Math.acos(clampedCos) * RAD2DEG) / 15.0;
 
     const solarNoonLocal = 12.0 + location.tzOffsetHours - location.longitude / 15.0 - eotHours;
-    return Math.max(3.0, Math.min(9.5, solarNoonLocal - h0Hours));
+    return {
+      sunrise: Math.max(3.0, Math.min(9.5, solarNoonLocal - h0Hours)),
+      sunset: Math.max(15.0, Math.min(22.0, solarNoonLocal + h0Hours))
+    };
+  }
+
+  function computeSunriseLocalHours(date, location) {
+    return computeSunriseSunsetLocalHours(date, location).sunrise;
+  }
+
+  function computeSunsetLocalHours(date, location) {
+    return computeSunriseSunsetLocalHours(date, location).sunset;
   }
 
   root.VivahaEphemeris = {
@@ -934,6 +945,8 @@
     computePlanetarySnapshot,
     computePlacidusChart,
     findPlacidusHouse,
-    computeSunriseLocalHours
+    computeSunriseLocalHours,
+    computeSunsetLocalHours,
+    computeSunriseSunsetLocalHours
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

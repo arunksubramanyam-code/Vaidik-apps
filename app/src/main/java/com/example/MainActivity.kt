@@ -24,9 +24,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.astrology.MasaSystem
 import com.example.astrology.PatrikaLanguage
+import com.example.ui.AppSection
 import com.example.ui.ArunodayaViewModel
 import com.example.ui.components.ArunodayaTopBar
 import com.example.ui.components.LocationConfigDialog
+import com.example.ui.screens.OnePageHoroscopeScreen
 import com.example.ui.screens.Step1ProfileScreen
 import com.example.ui.screens.Step2SuiteDatesScreen
 import com.example.ui.screens.Step3SuiteLagnaScreen
@@ -65,7 +67,7 @@ fun ArunodayaStudioApp(
         }
     }
 
-    BackHandler(enabled = state.currentStep > 1) {
+    BackHandler(enabled = state.activeSection == AppSection.ONE_PAGE_HOROSCOPE || state.currentStep > 1) {
         viewModel.goBackStep()
     }
 
@@ -75,6 +77,7 @@ fun ArunodayaStudioApp(
         contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
             ArunodayaTopBar(
+                activeSection = state.activeSection,
                 currentStep = state.currentStep,
                 hasSelectedDate = state.selectedDateResult != null,
                 shortlistCount = state.shortlist.size,
@@ -93,6 +96,7 @@ fun ArunodayaStudioApp(
                     prefs.edit().putString("patrika_language", lang.code).apply()
                     viewModel.setPatrikaLanguage(lang)
                 },
+                onSectionSelected = viewModel::selectSection,
                 onStepSelected = viewModel::goToStep
             )
         }
@@ -105,58 +109,68 @@ fun ArunodayaStudioApp(
             contentAlignment = Alignment.TopCenter
         ) {
             AnimatedContent(
-                targetState = state.currentStep,
+                targetState = state.activeSection to state.currentStep,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "arunodaya_step_transition",
                 modifier = Modifier
                     .fillMaxHeight()
                     .widthIn(max = 760.dp)
                     .fillMaxWidth()
-            ) { step ->
-                when (step) {
-                    1 -> Step1ProfileScreen(
-                        state = state,
-                        onSelectProfile = viewModel::selectProfile,
-                        onUpdateParticipant = viewModel::updateParticipant,
-                        onUpdateNakshatra = viewModel::updateParticipantNakshatra,
-                        onUpdateRashi = viewModel::updateParticipantRashi,
-                        onProceedToStep2 = viewModel::proceedToStep2
+            ) { (section, step) ->
+                if (section == AppSection.ONE_PAGE_HOROSCOPE) {
+                    OnePageHoroscopeScreen(
+                        form = state.horoscopeForm,
+                        ayanamsha = state.ayanamsha,
+                        masaSystem = state.masaSystem,
+                        onUpdateForm = viewModel::updateHoroscopeForm,
+                        onStageChange = viewModel::setHoroscopeStage
                     )
-                    2 -> Step2SuiteDatesScreen(
-                        state = state,
-                        onStartDateChange = viewModel::updateStartDate,
-                        onEndDateChange = viewModel::updateEndDate,
-                        onQuickSpan = viewModel::applyQuickDateSpan,
-                        onToggleSunday = viewModel::toggleIncludeSunday,
-                        onToggleExcludeBadChandra = viewModel::toggleExcludeBadChandrabala,
-                        onSortChange = viewModel::updateSortOption,
-                        onScanDates = viewModel::scanDates,
-                        onSelectDate = viewModel::selectDateForStep3,
-                        onBackToStep1 = { viewModel.goToStep(1) }
-                    )
-                    3 -> Step3SuiteLagnaScreen(
-                        state = state,
-                        onHourRangeChange = viewModel::updateScanHours,
-                        onApplyHourPreset = viewModel::applyHourPreset,
-                        onMinDurationChange = viewModel::updateMinDuration,
-                        onToggleStrictPanchaka = viewModel::setStrictPanchakaRahita,
-                        onScanLagna = viewModel::scanLagnaWindows,
-                        onToggleExpanded = viewModel::toggleWindowExpanded,
-                        onToggleShortlist = viewModel::toggleShortlist,
-                        onBackToStep2 = { viewModel.goToStep(2) },
-                        onProceedToPatrika = { viewModel.goToStep(4) }
-                    )
-                    else -> Step4PatrikaScreen(
-                        state = state,
-                        onLanguageSelected = { lang ->
-                            prefs.edit().putString("patrika_language", lang.code).apply()
-                            viewModel.setPatrikaLanguage(lang)
-                        },
-                        onMetadataChange = viewModel::updatePatrikaMetadata,
-                        onMoveItem = viewModel::moveShortlistItem,
-                        onRemoveItem = viewModel::removeShortlistItem,
-                        onGoToDates = { viewModel.goToStep(2) }
-                    )
+                } else {
+                    when (step) {
+                        1 -> Step1ProfileScreen(
+                            state = state,
+                            onSelectProfile = viewModel::selectProfile,
+                            onUpdateParticipant = viewModel::updateParticipant,
+                            onUpdateNakshatra = viewModel::updateParticipantNakshatra,
+                            onUpdateRashi = viewModel::updateParticipantRashi,
+                            onProceedToStep2 = viewModel::proceedToStep2
+                        )
+                        2 -> Step2SuiteDatesScreen(
+                            state = state,
+                            onStartDateChange = viewModel::updateStartDate,
+                            onEndDateChange = viewModel::updateEndDate,
+                            onQuickSpan = viewModel::applyQuickDateSpan,
+                            onToggleSunday = viewModel::toggleIncludeSunday,
+                            onToggleExcludeBadChandra = viewModel::toggleExcludeBadChandrabala,
+                            onSortChange = viewModel::updateSortOption,
+                            onScanDates = viewModel::scanDates,
+                            onSelectDate = viewModel::selectDateForStep3,
+                            onBackToStep1 = { viewModel.goToStep(1) }
+                        )
+                        3 -> Step3SuiteLagnaScreen(
+                            state = state,
+                            onHourRangeChange = viewModel::updateScanHours,
+                            onApplyHourPreset = viewModel::applyHourPreset,
+                            onMinDurationChange = viewModel::updateMinDuration,
+                            onToggleStrictPanchaka = viewModel::setStrictPanchakaRahita,
+                            onScanLagna = viewModel::scanLagnaWindows,
+                            onToggleExpanded = viewModel::toggleWindowExpanded,
+                            onToggleShortlist = viewModel::toggleShortlist,
+                            onBackToStep2 = { viewModel.goToStep(2) },
+                            onProceedToPatrika = { viewModel.goToStep(4) }
+                        )
+                        else -> Step4PatrikaScreen(
+                            state = state,
+                            onLanguageSelected = { lang ->
+                                prefs.edit().putString("patrika_language", lang.code).apply()
+                                viewModel.setPatrikaLanguage(lang)
+                            },
+                            onMetadataChange = viewModel::updatePatrikaMetadata,
+                            onMoveItem = viewModel::moveShortlistItem,
+                            onRemoveItem = viewModel::removeShortlistItem,
+                            onGoToDates = { viewModel.goToStep(2) }
+                        )
+                    }
                 }
             }
         }

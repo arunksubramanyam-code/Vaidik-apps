@@ -8,6 +8,8 @@
     en: {
       brand: 'Arunodaya Studio',
       subtitle: 'Complete Muhurtha Engine · Vedic · KP · D60',
+      modeMuhurtha: 'Muhurtha Suite',
+      modeHoroscope: 'One Page Horoscope',
       steps: ['1. Profile', '2. Dates', '3. Lagna', '4. Patrika'],
       patrikaTitle: 'Shubha Muhurtha Patrika',
       selectedTitle: 'Selected Auspicious Muhurtha Options',
@@ -19,6 +21,8 @@
     kn: {
       brand: 'ಅರುಣೋದಯ ಸ್ಟುಡಿಯೋ',
       subtitle: 'ಸಂಪೂರ್ಣ ಮುಹೂರ್ತ ಎಂಜಿನ್ · ವೈದಿಕ · KP · D60',
+      modeMuhurtha: 'ಮುಹೂರ್ತ ಸೂಟ್',
+      modeHoroscope: 'ಒನ್ ಪೇಜ್ ಜಾತಕ',
       steps: ['1. ಪ್ರೊಫೈಲ್', '2. ದಿನಾಂಕ', '3. ಲಗ್ನ', '4. ಪತ್ರಿಕಾ'],
       patrikaTitle: 'ಶುಭ ಮುಹೂರ್ತ ಪತ್ರಿಕಾ',
       selectedTitle: 'ಆಯ್ಕೆ ಮಾಡಿದ ಶುಭ ಮುಹೂರ್ತಗಳು',
@@ -30,6 +34,8 @@
     sa: {
       brand: 'अरुणोदय स्टूडियो',
       subtitle: 'सम्पूर्ण मुहूर्त यन्त्रम् · वैदिक · KP · D60',
+      modeMuhurtha: 'मुहूर्त सूट',
+      modeHoroscope: 'एकपृष्ठ जन्मपत्रिका',
       steps: ['1. चयनम्', '2. तिथयः', '3. लग्नम्', '4. पत्रिका'],
       patrikaTitle: 'शुभ मुहूर्त पत्रिका',
       selectedTitle: 'चयनित शुभ मुहूर्ताः',

@@ -32,9 +32,11 @@ import com.example.astrology.MasaSystem
 import com.example.astrology.PatrikaLanguage
 import com.example.ephemeris.AyanamshaType
 import com.example.ephemeris.GeoLocation
+import com.example.ui.AppSection
 
 @Composable
 fun ArunodayaTopBar(
+    activeSection: AppSection,
     currentStep: Int,
     hasSelectedDate: Boolean,
     shortlistCount: Int,
@@ -46,6 +48,7 @@ fun ArunodayaTopBar(
     onToggleAyanamsha: () -> Unit,
     onToggleMasaSystem: () -> Unit,
     onLanguageSelected: (PatrikaLanguage) -> Unit,
+    onSectionSelected: (AppSection) -> Unit,
     onStepSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -189,44 +192,69 @@ fun ArunodayaTopBar(
                     )
                 }
 
-                // 4-Step Workflow Stepper
+                // Primary Section Switcher: Muhurtha Suite | One Page Horoscope
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FourStepPill(
-                        label = "1. Profile",
-                        isActive = currentStep == 1,
-                        isCompleted = currentStep > 1,
-                        isEnabled = true,
-                        onClick = { onStepSelected(1) },
-                        modifier = Modifier.weight(1f).testTag("step_tab_1")
-                    )
-                    FourStepPill(
-                        label = "2. Dates",
-                        isActive = currentStep == 2,
-                        isCompleted = currentStep > 2,
-                        isEnabled = true,
-                        onClick = { onStepSelected(2) },
-                        modifier = Modifier.weight(1f).testTag("step_tab_2")
-                    )
-                    FourStepPill(
-                        label = "3. Lagna",
-                        isActive = currentStep == 3,
-                        isCompleted = currentStep > 3,
-                        isEnabled = hasSelectedDate,
-                        onClick = { onStepSelected(3) },
-                        modifier = Modifier.weight(1f).testTag("step_tab_3")
-                    )
-                    FourStepPill(
-                        label = if (shortlistCount > 0) "4. Patrika ($shortlistCount)" else "4. Patrika",
-                        isActive = currentStep == 4,
+                        label = "Muhurtha Suite",
+                        isActive = activeSection == AppSection.MUHURTHA_SUITE,
                         isCompleted = false,
                         isEnabled = true,
-                        onClick = { onStepSelected(4) },
-                        modifier = Modifier.weight(1.15f).testTag("step_tab_4")
+                        onClick = { onSectionSelected(AppSection.MUHURTHA_SUITE) },
+                        modifier = Modifier.weight(1f).testTag("section_tab_muhurtha")
                     )
+                    FourStepPill(
+                        label = "One Page Horoscope",
+                        isActive = activeSection == AppSection.ONE_PAGE_HOROSCOPE,
+                        isCompleted = false,
+                        isEnabled = true,
+                        onClick = { onSectionSelected(AppSection.ONE_PAGE_HOROSCOPE) },
+                        modifier = Modifier.weight(1.1f).testTag("section_tab_horoscope")
+                    )
+                }
+
+                // 4-Step Workflow Stepper (visible when Muhurtha Suite is active)
+                if (activeSection == AppSection.MUHURTHA_SUITE) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FourStepPill(
+                            label = "1. Profile",
+                            isActive = currentStep == 1,
+                            isCompleted = currentStep > 1,
+                            isEnabled = true,
+                            onClick = { onStepSelected(1) },
+                            modifier = Modifier.weight(1f).testTag("step_tab_1")
+                        )
+                        FourStepPill(
+                            label = "2. Dates",
+                            isActive = currentStep == 2,
+                            isCompleted = currentStep > 2,
+                            isEnabled = true,
+                            onClick = { onStepSelected(2) },
+                            modifier = Modifier.weight(1f).testTag("step_tab_2")
+                        )
+                        FourStepPill(
+                            label = "3. Lagna",
+                            isActive = currentStep == 3,
+                            isCompleted = currentStep > 3,
+                            isEnabled = hasSelectedDate,
+                            onClick = { onStepSelected(3) },
+                            modifier = Modifier.weight(1f).testTag("step_tab_3")
+                        )
+                        FourStepPill(
+                            label = if (shortlistCount > 0) "4. Patrika ($shortlistCount)" else "4. Patrika",
+                            isActive = currentStep == 4,
+                            isCompleted = false,
+                            isEnabled = true,
+                            onClick = { onStepSelected(4) },
+                            modifier = Modifier.weight(1.15f).testTag("step_tab_4")
+                        )
+                    }
                 }
             }
         }

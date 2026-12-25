@@ -2,6 +2,7 @@ package com.example.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.astrology.ChildGender
 import com.example.astrology.MasaSystem
 import com.example.astrology.MuhurthaProfile
 import com.example.astrology.MuhurthaProfileId
@@ -30,13 +31,36 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+enum class AppSection {
+    MUHURTHA_SUITE,
+    ONE_PAGE_HOROSCOPE
+}
+
+data class OnePageHoroscopeFormState(
+    val stage: Int = 1, // 1 = Details Form, 2 = Preview, 3 = Download Complete
+    val name: String = "",
+    val fatherName: String = "",
+    val motherName: String = "",
+    val gotra: String = "",
+    val gender: ChildGender = ChildGender.UNSPECIFIED,
+    val birthDate: CivilDate = CivilDate.today(5.5),
+    val birthHour: Int = 6,
+    val birthMinute: Int = 30,
+    val birthPlace: GeoLocation = GeoLocation.BENGALURU,
+    val useParchment: Boolean = true,
+    val lastSavedPath: String? = null
+)
+
 data class ArunodayaUiState(
+    val activeSection: AppSection = AppSection.MUHURTHA_SUITE,
     val currentStep: Int = 1, // 1..4
     val selectedProfileId: MuhurthaProfileId = MuhurthaProfileId.VIVAHA,
     val location: GeoLocation = GeoLocation.BENGALURU,
     val ayanamsha: AyanamshaType = AyanamshaType.LAHIRI,
     val masaSystem: MasaSystem = MasaSystem.AMANTA,
     val patrikaLanguage: PatrikaLanguage = PatrikaLanguage.EN,
+    // One Page Horoscope dedicated tab state
+    val horoscopeForm: OnePageHoroscopeFormState = OnePageHoroscopeFormState(),
     // Step 1: Participants & Readiness
     val participants: List<ParticipantInput> = MuhurthaSuiteEngine.defaultParticipantsFor(MuhurthaProfiles.VIVAHA),
     val readinessReports: List<YajamanaReadinessReport> = emptyList(),
@@ -131,11 +155,24 @@ class ArunodayaViewModel : ViewModel() {
 
     // --- Navigation ---
 
+    fun selectSection(section: AppSection) {
+        _uiState.update { it.copy(activeSection = section) }
+    }
+
+    fun updateHoroscopeForm(form: OnePageHoroscopeFormState) {
+        _uiState.update { it.copy(horoscopeForm = form) }
+    }
+
+    fun setHoroscopeStage(stage: Int) {
+        val clamped = stage.coerceIn(1, 3)
+        _uiState.update { it.copy(horoscopeForm = it.horoscopeForm.copy(stage = clamped)) }
+    }
+
     fun goToStep(step: Int) {
         val clamped = step.coerceIn(1, 4)
         val state = _uiState.value
         if (clamped == 3 && state.selectedDateResult == null) return
-        _uiState.update { it.copy(currentStep = clamped) }
+        _uiState.update { it.copy(activeSection = AppSection.MUHURTHA_SUITE, currentStep = clamped) }
         if (clamped == 2 && state.dateScanSummary == null && !state.isScanningDates) {
             scanDates()
         } else if (clamped == 3 && state.muhurthaReport == null && !state.isScanningLagna && state.selectedDateResult != null) {
@@ -144,7 +181,16 @@ class ArunodayaViewModel : ViewModel() {
     }
 
     fun goBackStep() {
-        val curr = _uiState.value.currentStep
+        val s = _uiState.value
+        if (s.activeSection == AppSection.ONE_PAGE_HOROSCOPE) {
+            if (s.horoscopeForm.stage > 1) {
+                setHoroscopeStage(s.horoscopeForm.stage - 1)
+            } else {
+                selectSection(AppSection.MUHURTHA_SUITE)
+            }
+            return
+        }
+        val curr = s.currentStep
         if (curr > 1) {
             _uiState.update { it.copy(currentStep = curr - 1) }
         }

@@ -276,4 +276,39 @@ class VivahaAstronomyUnitTest {
         assertTrue(kn.startsWith("ಸ್ವಸ್ತಿ ಶ್ರೀ ವಿಜಯಾಭ್ಯುದಯ ಶಾಲಿವಾಹನ ಶಕ 1948"))
         assertTrue(sa.startsWith("स्वस्ति श्री विजयाभ्युदय शालिवाहन शक 1948"))
     }
+
+    @Test
+    fun testJanmaPatrikaEngineCalculations() {
+        val data = JanmaPatrikaEngine.generate(
+            name = "Aarav Rao",
+            fatherName = "Suresh Rao",
+            motherName = "Lakshmi Rao",
+            gotra = "Bharadwaja",
+            gender = ChildGender.MALE,
+            birthDate = CivilDate(1996, 5, 15),
+            birthHour = 8,
+            birthMinute = 30,
+            birthPlace = GeoLocation.BENGALURU,
+            ayanamsha = AyanamshaType.LAHIRI,
+            masaSystem = MasaSystem.AMANTA
+        )
+        assertEquals("Aarav_Rao_Janma_Patrika.pdf", data.safePdfFileName())
+        assertEquals("Bharadwaja", data.gotra)
+        assertEquals(9, data.planetRows.size)
+        assertEquals(
+            listOf("ರವಿ", "ಚಂದ್ರ", "ಕುಜ", "ಬುಧ", "ಗುರು", "ಶುಕ್ರ", "ಶನಿ", "ರಾಹು", "ಕೇತು"),
+            data.planetRows.map { it.kannadaHeader }
+        )
+        assertTrue(data.planetRows.all { it.pada in 1..4 && it.rashiNumber in 1..12 && it.navamshaNumber in 1..12 })
+        assertTrue(data.rashiChartOccupancy.getValue(data.lagnaRashiNumber).contains("ಲ"))
+        assertTrue(data.navamshaChartOccupancy.getValue(data.lagnaNavamshaNumber).contains("ಲ"))
+        assertTrue(data.ahahPramanaGv.ghati in 25..36)
+        assertTrue(data.birthFromSunriseGv.ghati in 0..59)
+        assertTrue(data.totalNakGv.ghati in 45..70)
+        assertTrue(data.elapsedNakGv.ghati <= data.totalNakGv.ghati + 1)
+        assertTrue(data.childGenderAndNameKn.startsWith("ಕುಮಾರ Aarav Rao"))
+        val elapsedYears = data.elapsedDashaYmd.years + data.elapsedDashaYmd.months / 12.0 + data.elapsedDashaYmd.days / 360.0
+        val balanceYears = data.balanceDashaYmd.years + data.balanceDashaYmd.months / 12.0 + data.balanceDashaYmd.days / 360.0
+        assertTrue("Ududasha elapsed+balance should match a valid Mahadasha duration (6..20y)", (elapsedYears + balanceYears) in 5.9..20.1)
+    }
 }

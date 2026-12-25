@@ -23,11 +23,13 @@ import androidx.compose.ui.unit.dp
 import com.example.astrology.*
 import com.example.astrology.MuhurthaSuiteEngine.ParticipantInput
 import com.example.astrology.MuhurthaSuiteEngine.YajamanaReadinessReport
+import com.example.ephemeris.AyanamshaType
 import com.example.ephemeris.CivilDate
 import com.example.ephemeris.GeoLocation
 import com.example.ephemeris.formatDegMin
 import com.example.ui.ArunodayaUiState
 import com.example.ui.components.CivilDatePickerDialog
+import com.example.ui.components.JanmaPatrikaPreviewDialog
 import com.example.ui.components.LocationConfigDialog
 import com.example.ui.theme.LocalStatusColors
 
@@ -119,6 +121,8 @@ fun Step1ProfileScreen(
             ParticipantInputCard(
                 participant = participant,
                 readiness = state.readinessReports.firstOrNull { it.id == participant.id },
+                ayanamsha = state.ayanamsha,
+                masaSystem = state.masaSystem,
                 onUpdate = onUpdateParticipant,
                 onSelectNakshatra = { onUpdateNakshatra(participant.id, it) },
                 onSelectRashi = { onUpdateRashi(participant.id, it) }
@@ -228,6 +232,8 @@ private fun ProfileSelectCard(
 private fun ParticipantInputCard(
     participant: ParticipantInput,
     readiness: YajamanaReadinessReport?,
+    ayanamsha: AyanamshaType,
+    masaSystem: MasaSystem,
     onUpdate: (ParticipantInput) -> Unit,
     onSelectNakshatra: (Nakshatra) -> Unit,
     onSelectRashi: (Rashi) -> Unit
@@ -235,6 +241,7 @@ private fun ParticipantInputCard(
     var showNakMenu by remember { mutableStateOf(false) }
     var showBirthDatePicker by remember { mutableStateOf(false) }
     var showBirthPlaceDialog by remember { mutableStateOf(false) }
+    var patrikaPreviewData by remember { mutableStateOf<JanmaPatrikaData?>(null) }
 
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
@@ -333,6 +340,43 @@ private fun ParticipantInputCard(
                         onClick = { onUpdate(participant.copy(birthMinute = (participant.birthMinute + 5) % 60)) }
                     ) { Icon(Icons.Outlined.Add, contentDescription = "Minute +") }
                 }
+                // Optional fields for Matchmaking Janma Patrika (Kannada A4 PDF)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = participant.fatherName,
+                        onValueChange = { onUpdate(participant.copy(fatherName = it)) },
+                        label = { Text("Father's Name (opt.)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("patrika_father_name_${participant.id}")
+                    )
+                    OutlinedTextField(
+                        value = participant.motherName,
+                        onValueChange = { onUpdate(participant.copy(motherName = it)) },
+                        label = { Text("Mother's Name (opt.)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f).testTag("patrika_mother_name_${participant.id}")
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Gender:", style = MaterialTheme.typography.labelLarge)
+                    ChildGender.entries.forEach { g ->
+                        FilterChip(
+                            selected = participant.gender == g,
+                            onClick = { onUpdate(participant.copy(gender = g)) },
+                            label = { Text(g.label, maxLines = 1) },
+                            modifier = Modifier.testTag("patrika_gender_${participant.id}_${g.name.lowercase()}")
+                        )
+                    }
+                }
                 readiness?.natalChart?.let { nc ->
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -345,6 +389,40 @@ private fun ParticipantInputCard(
                             modifier = Modifier.padding(10.dp)
                         )
                     }
+                }
+                OutlinedButton(
+                    onClick = {
+                        val bDate = participant.birthDate ?: return@OutlinedButton
+                        patrikaPreviewData = JanmaPatrikaEngine.generate(
+                            name = participant.name.ifBlank { participant.role },
+                            fatherName = participant.fatherName,
+                            motherName = participant.motherName,
+                            gender = participant.gender,
+                            birthDate = bDate,
+                            birthHour = participant.birthHour,
+                            birthMinute = participant.birthMinute,
+                            birthPlace = participant.birthPlace,
+                            ayanamsha = ayanamsha,
+                            masaSystem = masaSystem
+                        )
+                    },
+                    enabled = participant.birthDate != null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("preview_janma_patrika_btn_${participant.id}")
+                ) {
+                    Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (participant.birthDate != null) {
+                            "Preview & Download Matchmaking PDF"
+                        } else {
+                            "Pick Birth Date to Generate Janma Patrika PDF"
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             } else {
                 // Direct Janma Nakshatra & valid Janma Rashi
@@ -387,6 +465,21 @@ private fun ParticipantInputCard(
                         )
                     }
                 }
+                OutlinedButton(
+                    onClick = { onUpdate(participant.copy(useBirthDetails = true)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("switch_to_birth_chart_${participant.id}")
+                ) {
+                    Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Enter Birth Chart & Parents for Janma Patrika PDF",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -410,6 +503,12 @@ private fun ParticipantInputCard(
                 onUpdate(participant.copy(birthPlace = loc, useBirthDetails = true))
                 showBirthPlaceDialog = false
             }
+        )
+    }
+    patrikaPreviewData?.let { data ->
+        JanmaPatrikaPreviewDialog(
+            data = data,
+            onDismiss = { patrikaPreviewData = null }
         )
     }
 }

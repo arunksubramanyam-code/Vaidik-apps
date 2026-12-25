@@ -436,9 +436,9 @@ object EphemerisEngine {
     }
 
     /**
-     * Approximate local Sunrise hour (standard upper limb with atmospheric refraction -0.833°).
+     * Approximate local Sunrise and Sunset hours (standard upper limb with atmospheric refraction -0.833°).
      */
-    fun computeSunriseLocalHours(date: CivilDate, location: GeoLocation): Double {
+    fun computeSunriseSunsetLocalHours(date: CivilDate, location: GeoLocation): Pair<Double, Double> {
         val jdNoonUt = CivilDate.julianDay(date.year, date.month, date.day, 12.0 - location.tzOffsetHours)
         val jdEt = jdUtToJdEt(jdNoonUt)
         val nut = computeNutation(jdEt)
@@ -462,8 +462,22 @@ object EphemerisEngine {
         val h0Hours = acos(cosH0.coerceIn(-1.0, 1.0)) * RAD2DEG / 15.0
 
         val solarNoonLocal = 12.0 + location.tzOffsetHours - location.longitude / 15.0 - eotHours
-        return (solarNoonLocal - h0Hours).coerceIn(3.0, 9.5)
+        val sunrise = (solarNoonLocal - h0Hours).coerceIn(3.0, 9.5)
+        val sunset = (solarNoonLocal + h0Hours).coerceIn(15.0, 22.0)
+        return sunrise to sunset
     }
+
+    /**
+     * Approximate local Sunrise hour (standard upper limb with atmospheric refraction -0.833°).
+     */
+    fun computeSunriseLocalHours(date: CivilDate, location: GeoLocation): Double =
+        computeSunriseSunsetLocalHours(date, location).first
+
+    /**
+     * Approximate local Sunset hour (standard upper limb with atmospheric refraction -0.833°).
+     */
+    fun computeSunsetLocalHours(date: CivilDate, location: GeoLocation): Double =
+        computeSunriseSunsetLocalHours(date, location).second
 
     // IAU 1980 Nutation terms: [D, M, M', F, Omega, psi0, psiT, eps0, epsT] (in 0.0001")
     private val NUTATION_TERMS = arrayOf(

@@ -9,6 +9,7 @@
   const V = window.VivahaVedic;
   const S = window.ArunodayaSuite;
   const I = window.ArunodayaI18n;
+  const JP = window.JanmaPatrika;
 
   function esc(val) {
     return String(val == null ? '' : val)
@@ -18,7 +19,20 @@
 
   const today = E.CivilDate.today(5.5);
   const state = {
+    section: 'MUHURTHA',
     step: 1,
+    horoscope: {
+      stage: 1,
+      name: '',
+      fatherName: '',
+      motherName: '',
+      gotra: '',
+      genderId: 'UNSPECIFIED',
+      birthDateIso: today.formatIso(),
+      birthTime: '06:30',
+      birthPlace: E.LOCATION_PRESETS[0],
+      useParchment: true
+    },
     lang: localStorage.getItem('arunodaya_lang') || 'en',
     masaSystem: localStorage.getItem('arunodaya_masa') || 'AMANTA',
     ayanamshaId: 'LAHIRI',
@@ -63,17 +77,37 @@
     document.getElementById('ayanLabel').textContent = state.ayanamshaId === 'LAHIRI' ? 'Lahiri' : 'KP';
     document.getElementById('masaLabel').textContent = state.masaSystem === 'AMANTA' ? 'Amanta' : 'Purnimanta';
 
+    const isHoroscope = state.section === 'HOROSCOPE';
+    const mBtn = document.getElementById('modeMuhurthaBtn');
+    const hBtn = document.getElementById('modeHoroscopeBtn');
+    if (mBtn) {
+      mBtn.textContent = tr.modeMuhurtha || 'Muhurtha Suite';
+      mBtn.classList.toggle('active', !isHoroscope);
+      mBtn.setAttribute('aria-selected', String(!isHoroscope));
+    }
+    if (hBtn) {
+      hBtn.textContent = tr.modeHoroscope || 'One Page Horoscope';
+      hBtn.classList.toggle('active', isHoroscope);
+      hBtn.setAttribute('aria-selected', String(isHoroscope));
+    }
+
+    const stepperEl = document.getElementById('muhurthaStepper');
+    if (stepperEl) stepperEl.classList.toggle('hidden', isHoroscope);
+
     document.querySelectorAll('[data-lang]').forEach((b) => b.classList.toggle('active', b.dataset.lang === state.lang));
     [1, 2, 3, 4].forEach((n) => {
       const btn = document.getElementById('stepTab' + n);
       btn.textContent = n === 4 && state.shortlist.length ? `${tr.steps[3]} (${state.shortlist.length})` : tr.steps[n - 1];
-      btn.classList.toggle('active', state.step === n);
+      btn.classList.toggle('active', !isHoroscope && state.step === n);
       if (n === 3) btn.disabled = !state.selectedDate;
-      document.getElementById('step' + n + 'View').classList.toggle('active', state.step === n);
+      document.getElementById('step' + n + 'View').classList.toggle('active', !isHoroscope && state.step === n);
     });
 
+    const hpView = document.getElementById('horoscopeView');
+    if (hpView) hpView.classList.toggle('active', isHoroscope);
+
     const tray = document.getElementById('shortlistTray');
-    const showTray = state.step === 3 && state.shortlist.length >= 0;
+    const showTray = !isHoroscope && state.step === 3 && state.shortlist.length >= 0;
     tray.classList.toggle('hidden', !showTray);
     document.getElementById('trayCount').textContent = `Selected Muhurthas: ${state.shortlist.length}`;
   }
@@ -152,6 +186,17 @@
                   ${E.LOCATION_PRESETS.map((loc, li) => `<option value="${li}" ${loc.name === p.birthPlace.name ? 'selected' : ''}>${esc(loc.name)}</option>`).join('')}
                 </select>
               </label>
+              <label class="field">Father's Name (optional)
+                <input class="input" data-pfather="${idx}" value="${esc(p.fatherName || '')}" placeholder="Father's name" />
+              </label>
+              <label class="field">Mother's Name (optional)
+                <input class="input" data-pmother="${idx}" value="${esc(p.motherName || '')}" placeholder="Mother's name" />
+              </label>
+              <label class="field">Child Gender (for Patrika)
+                <select class="input" data-pgender="${idx}">
+                  ${Object.values(JP.CHILD_GENDERS).map((g) => `<option value="${g.id}" ${(p.genderId || 'UNSPECIFIED') === g.id ? 'selected' : ''}>${esc(g.label)}</option>`).join('')}
+                </select>
+              </label>
             ` : `
               <label class="field">Janma Nakshatra
                 <select class="input" data-pnak="${idx}">${nakOpts}</select>
@@ -162,6 +207,19 @@
             `}
           </div>
           ${r && r.natalChart ? `<p class="muted" style="margin-top:8px;color:var(--maroon)">Auto-calculated: <strong>${esc(r.natalChart.janmaNakshatra.displayName)}</strong> (P${r.natalChart.janmaNakshatraPada}) · ${esc(r.natalChart.janmaRashi.sanskritName)} · Lagna ${esc(r.natalChart.janmaLagnaRashi.sanskritName)} ${esc(E.formatDegMin(r.natalChart.janmaLagnaDeg % 30))}</p>` : ''}
+          ${p.useBirth ? `
+            <div style="margin-top:10px">
+              <button type="button" class="btn-outline" style="width:100%" data-jp-preview="${idx}">
+                Preview &amp; Download Matchmaking PDF
+              </button>
+            </div>
+          ` : `
+            <div style="margin-top:10px">
+              <button type="button" class="btn-outline" style="width:100%" data-pmode="${idx}:birth">
+                Enter Birth Chart &amp; Parents for Janma Patrika PDF
+              </button>
+            </div>
+          `}
         </div>
       `;
     }).join('');
@@ -215,6 +273,32 @@
     el.querySelectorAll('[data-pbplace]').forEach((sel) => sel.onchange = () => {
       state.participants[Number(sel.dataset.pbplace)].birthPlace = E.LOCATION_PRESETS[Number(sel.value)];
       state.dateSummary = null; render();
+    });
+    el.querySelectorAll('[data-pfather]').forEach((inp) => inp.oninput = () => {
+      state.participants[Number(inp.dataset.pfather)].fatherName = inp.value;
+    });
+    el.querySelectorAll('[data-pmother]').forEach((inp) => inp.oninput = () => {
+      state.participants[Number(inp.dataset.pmother)].motherName = inp.value;
+    });
+    el.querySelectorAll('[data-pgender]').forEach((sel) => sel.onchange = () => {
+      state.participants[Number(sel.dataset.pgender)].genderId = sel.value;
+    });
+    const openParticipantPatrika = (p) => {
+      const data = JP.generate({
+        name: (p && p.name) || (p && p.role) || state.meta.yajamanaName || 'Native',
+        fatherName: (p && p.fatherName) || '',
+        motherName: (p && p.motherName) || '',
+        genderId: (p && p.genderId) || 'UNSPECIFIED',
+        birthDateIso: (p && p.birthDateIso) || state.startDate.formatIso(),
+        birthTime: (p && p.birthTime) || '06:30',
+        birthPlace: (p && p.birthPlace) || state.location,
+        ayanamshaId: state.ayanamshaId,
+        masaSystem: state.masaSystem
+      });
+      JP.openPreview(data);
+    };
+    el.querySelectorAll('[data-jp-preview]').forEach((btn) => btn.onclick = () => {
+      openParticipantPatrika(state.participants[Number(btn.dataset.jpPreview)]);
     });
     el.querySelectorAll('[data-pnak]').forEach((sel) => sel.onchange = () => {
       const p = state.participants[Number(sel.dataset.pnak)];
@@ -457,8 +541,204 @@
     });
   }
 
+  function buildHoroscopeData() {
+    const h = state.horoscope;
+    return JP.generate({
+      name: h.name,
+      fatherName: h.fatherName,
+      motherName: h.motherName,
+      gotra: h.gotra,
+      genderId: h.genderId,
+      birthDateIso: h.birthDateIso,
+      birthTime: h.birthTime,
+      birthPlace: h.birthPlace || state.location,
+      ayanamshaId: state.ayanamshaId,
+      masaSystem: state.masaSystem
+    });
+  }
+
+  function renderHoroscope() {
+    const el = document.getElementById('horoscopeView');
+    if (!el) return;
+    const h = state.horoscope;
+    const stage = h.stage;
+
+    const placeOptions = E.LOCATION_PRESETS.slice();
+    const hasCurrentPlace = placeOptions.some((loc) => loc.name === h.birthPlace.name);
+    if (!hasCurrentPlace && h.birthPlace) placeOptions.unshift(h.birthPlace);
+
+    const stageBar = `
+      <div class="hp-stages no-print" role="navigation" aria-label="Horoscope steps">
+        <button type="button" class="hp-stage-pill ${stage === 1 ? 'active' : 'done'}" data-hp-stage="1">${stage > 1 ? '✓ ' : ''}1. Details</button>
+        <button type="button" class="hp-stage-pill ${stage === 2 ? 'active' : stage > 2 ? 'done' : ''}" data-hp-stage="2">${stage > 2 ? '✓ ' : ''}2. Preview</button>
+        <button type="button" class="hp-stage-pill ${stage === 3 ? 'active' : ''}" data-hp-stage="3">3. Download</button>
+      </div>
+    `;
+
+    let bodyHtml = '';
+    if (stage === 1) {
+      bodyHtml = `
+        <div class="card">
+          <h2>One Page Horoscope (Janma Patrika)</h2>
+          <p class="muted">Enter family, Gotra, and birth details below to generate a traditional single-page A4 Kannada Janma Patrika ready for matchmaking and print.</p>
+          <div class="grid-2" style="margin-top:12px">
+            <label class="field">Full / Child Name
+              <input type="text" class="input" id="hpName" value="${esc(h.name)}" placeholder="e.g. Aarav Rao" />
+            </label>
+            <label class="field">Gotra
+              <input type="text" class="input" id="hpGotra" value="${esc(h.gotra)}" placeholder="e.g. Bharadwaja" />
+            </label>
+            <label class="field">Father's Name
+              <input type="text" class="input" id="hpFather" value="${esc(h.fatherName)}" placeholder="Father's full name" />
+            </label>
+            <label class="field">Mother's Name
+              <input type="text" class="input" id="hpMother" value="${esc(h.motherName)}" placeholder="Mother's full name" />
+            </label>
+          </div>
+          <div style="margin-top:12px">
+            <div class="field" style="margin-bottom:6px">Gender</div>
+            <div class="hp-gender-row">
+              ${Object.values(JP.CHILD_GENDERS).map((g) => `<button type="button" class="btn-chip ${h.genderId === g.id ? 'active' : ''}" data-hp-gender="${g.id}">${esc(g.label)}</button>`).join('')}
+            </div>
+          </div>
+          <div class="grid-2" style="margin-top:12px">
+            <label class="field">Birth Date
+              <input type="date" class="input" id="hpBirthDate" value="${esc(h.birthDateIso)}" />
+            </label>
+            <label class="field">Birth Time
+              <input type="time" class="input" id="hpBirthTime" value="${esc(h.birthTime)}" />
+            </label>
+            <label class="field" style="grid-column: 1 / -1">Birth Place
+              <select class="input" id="hpBirthPlace">
+                ${placeOptions.map((loc, idx) => `<option value="${idx}" ${loc.name === h.birthPlace.name ? 'selected' : ''}>${esc(loc.name)} (${loc.latitude.toFixed(2)}°N, ${loc.longitude.toFixed(2)}°E · ${esc(loc.tzLabel)})</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <p class="muted" style="margin-top:10px">Tip: Use the global location, ayanamsha (Lahiri / KP), and masa settings in the top bar for custom coordinates or traditions.</p>
+          <div style="margin-top:14px">
+            <button type="button" class="btn-primary" style="width:100%" id="hpToPreviewBtn">Preview Horoscope →</button>
+          </div>
+        </div>
+      `;
+    } else if (stage === 2) {
+      const data = buildHoroscopeData();
+      bodyHtml = `
+        <div class="card no-print">
+          <div class="row between">
+            <div>
+              <h2>Preview Horoscope</h2>
+              <p class="muted">${esc(data.safePdfFileName)} · Single-page A4 Kannada Janma Patrika</p>
+            </div>
+            <div class="row">
+              <button type="button" class="btn-chip ${h.useParchment ? 'active' : ''}" id="hpBgParchment">Parchment (#FAF6EE)</button>
+              <button type="button" class="btn-chip ${!h.useParchment ? 'active' : ''}" id="hpBgWhite">Plain White (Print)</button>
+            </div>
+          </div>
+          <div class="hp-actions-row" style="margin-top:12px">
+            <button type="button" class="btn-outline" id="hpEditBtn">← Edit Details</button>
+            <button type="button" class="btn-primary" id="hpDownloadBtn">Download PDF</button>
+          </div>
+        </div>
+        <div class="hp-preview-box">
+          <div class="hp-preview-inner">${JP.renderSheetHtml(data, h.useParchment)}</div>
+        </div>
+      `;
+    } else {
+      const data = buildHoroscopeData();
+      bodyHtml = `
+        <div class="card hp-done-card">
+          <div class="hp-done-icon" aria-hidden="true">✓</div>
+          <h2>Horoscope Ready to Save</h2>
+          <p class="muted" style="max-width:460px">Your print/save dialog was opened for <strong>${esc(data.safePdfFileName)}</strong>. Choose &ldquo;Save as PDF&rdquo; with portrait A4 paper and background graphics enabled for the best result.</p>
+          <div class="hp-summary-grid">
+            <strong>Name</strong><span>${esc(data.name)}</span>
+            <strong>Gotra</strong><span>${esc(data.gotra || '—')}</span>
+            <strong>Parents</strong><span>${esc(data.fatherName)} &amp; ${esc(data.motherName)}</span>
+            <strong>Janma Nakshatra</strong><span>${esc(data.janmaNakshatraKn)} (ಪಾದ ${data.janmaPada}) · ${esc(data.janmaRashiKn)}</span>
+            <strong>Birth Place</strong><span>${esc(data.birthPlace)}</span>
+            <strong>Birth Date &amp; Time</strong><span>${esc(data.dobAndTimeDisplay)}</span>
+          </div>
+          <div class="hp-actions-row" style="width:100%;max-width:520px;margin-top:8px">
+            <button type="button" class="btn-primary" id="hpReprintBtn">Print / Save PDF Again</button>
+            <button type="button" class="btn-outline" id="hpBackPreviewBtn">Back to Preview</button>
+          </div>
+          <div class="hp-actions-row" style="width:100%;max-width:520px">
+            <button type="button" class="btn-outline" id="hpDoneEditBtn">Edit Details</button>
+            <button type="button" class="btn-chip" id="hpCreateNewBtn">Create Another Horoscope</button>
+          </div>
+        </div>
+      `;
+    }
+
+    el.innerHTML = stageBar + bodyHtml;
+
+    el.querySelectorAll('[data-hp-stage]').forEach((btn) => btn.onclick = () => {
+      h.stage = Number(btn.dataset.hpStage);
+      render();
+    });
+
+    if (stage === 1) {
+      const bindVal = (id, key) => {
+        const inp = document.getElementById(id);
+        if (inp) inp.oninput = () => { h[key] = inp.value; };
+      };
+      bindVal('hpName', 'name');
+      bindVal('hpGotra', 'gotra');
+      bindVal('hpFather', 'fatherName');
+      bindVal('hpMother', 'motherName');
+      const bDate = document.getElementById('hpBirthDate');
+      if (bDate) bDate.onchange = () => { if (bDate.value) h.birthDateIso = bDate.value; };
+      const bTime = document.getElementById('hpBirthTime');
+      if (bTime) bTime.onchange = () => { if (bTime.value) h.birthTime = bTime.value; };
+      const bPlace = document.getElementById('hpBirthPlace');
+      if (bPlace) bPlace.onchange = () => { h.birthPlace = placeOptions[Number(bPlace.value)] || E.LOCATION_PRESETS[0]; };
+      el.querySelectorAll('[data-hp-gender]').forEach((btn) => btn.onclick = () => {
+        h.genderId = btn.dataset.hpGender;
+        render();
+      });
+      document.getElementById('hpToPreviewBtn').onclick = () => {
+        h.stage = 2;
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+    } else if (stage === 2) {
+      document.getElementById('hpBgParchment').onclick = () => { h.useParchment = true; render(); };
+      document.getElementById('hpBgWhite').onclick = () => { h.useParchment = false; render(); };
+      document.getElementById('hpEditBtn').onclick = () => { h.stage = 1; render(); };
+      document.getElementById('hpDownloadBtn').onclick = () => {
+        const data = buildHoroscopeData();
+        h.stage = 3;
+        render();
+        JP.printData(data, h.useParchment);
+      };
+    } else {
+      document.getElementById('hpReprintBtn').onclick = () => JP.printData(buildHoroscopeData(), h.useParchment);
+      document.getElementById('hpBackPreviewBtn').onclick = () => { h.stage = 2; render(); };
+      document.getElementById('hpDoneEditBtn').onclick = () => { h.stage = 1; render(); };
+      document.getElementById('hpCreateNewBtn').onclick = () => {
+        state.horoscope = {
+          stage: 1,
+          name: '',
+          fatherName: '',
+          motherName: '',
+          gotra: '',
+          genderId: 'UNSPECIFIED',
+          birthDateIso: today.formatIso(),
+          birthTime: '06:30',
+          birthPlace: state.location,
+          useParchment: true
+        };
+        render();
+      };
+    }
+  }
+
   function render() {
     refreshHeader();
+    if (state.section === 'HOROSCOPE') {
+      renderHoroscope();
+      return;
+    }
     if (state.step === 1) renderStep1();
     if (state.step === 2) renderStep2();
     if (state.step === 3) renderStep3();
@@ -466,12 +746,25 @@
   }
 
   // Global Header Wire-up
+  const modeMuhurthaBtn = document.getElementById('modeMuhurthaBtn');
+  if (modeMuhurthaBtn) modeMuhurthaBtn.onclick = () => {
+    state.section = 'MUHURTHA';
+    render();
+  };
+  const modeHoroscopeBtn = document.getElementById('modeHoroscopeBtn');
+  if (modeHoroscopeBtn) modeHoroscopeBtn.onclick = () => {
+    state.section = 'HOROSCOPE';
+    render();
+  };
   document.querySelectorAll('[data-lang]').forEach((btn) => btn.onclick = () => {
     state.lang = btn.dataset.lang;
     localStorage.setItem('arunodaya_lang', state.lang);
     render();
   });
-  document.querySelectorAll('[data-step]').forEach((btn) => btn.onclick = () => goToStep(Number(btn.dataset.step)));
+  document.querySelectorAll('[data-step]').forEach((btn) => btn.onclick = () => {
+    state.section = 'MUHURTHA';
+    goToStep(Number(btn.dataset.step));
+  });
   document.getElementById('ayanBtn').onclick = () => {
     state.ayanamshaId = state.ayanamshaId === 'LAHIRI' ? 'KP' : 'LAHIRI';
     state.dateSummary = null; state.lagnaReport = null; render();

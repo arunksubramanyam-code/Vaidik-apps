@@ -509,6 +509,43 @@ private fun SuiteWindowCard(
                 ScoreBadge(score = window.compositeScore)
             }
 
+            // Side-by-side Tarabala pills (especially key for Business Opening Partnership mode)
+            if (window.participantEvals.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 6.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    window.participantEvals.forEach { ev ->
+                        val shortLabel = when {
+                            ev.name.isNotBlank() -> ev.name.trim()
+                            ev.role.startsWith("Key Partner 1") -> "Partner 1"
+                            ev.role.startsWith("Key Partner 2") -> "Partner 2"
+                            else -> ev.role
+                        }
+                        val isBad = ev.isAshtamaChandra || ev.tarabala.status.name == "INAUSPICIOUS"
+                        Surface(
+                            color = if (isBad) statusColors.doshaBg else statusColors.auspiciousBg,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                (if (isBad) statusColors.dosha else statusColors.auspicious).copy(alpha = 0.35f)
+                            )
+                        ) {
+                            Text(
+                                text = "$shortLabel: ${ev.tarabala.name} (Ch H${ev.chandrabala.houseFromJanma})",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (isBad) statusColors.dosha else statusColors.auspicious,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             // Dosha Nullification Shield, 5-Gate, Trimmed-Slice & Tier 2 Penalty chips
             val eval = window.shastricEval
             val hasChips = window.passedAllFiveGates || window.trimmedNotes.isNotEmpty() ||

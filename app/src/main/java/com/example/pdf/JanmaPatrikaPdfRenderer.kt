@@ -38,11 +38,13 @@ import kotlin.math.sin
  */
 object JanmaPatrikaPdfRenderer {
 
-    // Logical A4 coordinate grid (1000 x 1414.2 -> exact 210:297 ratio)
+    // Logical A4 coordinate grid (1000 x 1414.2857 -> exact 210:297 ratio, uniformly scaled inside 190mm x 277mm)
     private const val LOGICAL_W = 1000f
     private const val LOGICAL_H = 1414.2857f
-    private const val PDF_PAGE_W = 595 // A4 width in pt (72 dpi)
-    private const val PDF_PAGE_H = 842 // A4 height in pt (72 dpi)
+    private const val PDF_PAGE_W = 595 // A4 width in pt (210mm at 72 dpi)
+    private const val PDF_PAGE_H = 842 // A4 height in pt (297mm at 72 dpi)
+    private const val PRINT_MARGIN_MM = 10f
+    private const val PRINT_MARGIN_PT = PRINT_MARGIN_MM / 25.4f * 72f // ~28.35pt -> 190mm x 277mm printable area
 
     // South Indian chart cell positions: (row, col) -> Rashi number (1..12)
     private val SOUTH_INDIAN_CELLS = listOf(
@@ -89,9 +91,24 @@ object JanmaPatrikaPdfRenderer {
         val document = PdfDocument()
         val pageInfo = PdfDocument.PageInfo.Builder(PDF_PAGE_W, PDF_PAGE_H, 1).create()
         val page = document.startPage(pageInfo)
-        val destRect = Rect(0, 0, PDF_PAGE_W, PDF_PAGE_H)
+        val pageCanvas = page.canvas
+        val outerBgColor = if (useParchment) Color.parseColor("#FAF6EE") else Color.parseColor("#FFFFFF")
+        pageCanvas.drawColor(outerBgColor)
+
+        // Safe physical printer margins: 10mm on all four sides (190mm x 277mm printable box)
+        val printableW = PDF_PAGE_W - (2f * PRINT_MARGIN_PT)
+        val printableH = PDF_PAGE_H - (2f * PRINT_MARGIN_PT)
+        val scale = minOf(
+            printableW / highDpiBitmap.width.toFloat(),
+            printableH / highDpiBitmap.height.toFloat()
+        )
+        val drawW = highDpiBitmap.width * scale
+        val drawH = highDpiBitmap.height * scale
+        val destLeft = (PDF_PAGE_W - drawW) / 2f
+        val destTop = (PDF_PAGE_H - drawH) / 2f
+        val destRect = RectF(destLeft, destTop, destLeft + drawW, destTop + drawH)
         val imgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        page.canvas.drawBitmap(highDpiBitmap, null, destRect, imgPaint)
+        pageCanvas.drawBitmap(highDpiBitmap, null, destRect, imgPaint)
         document.finishPage(page)
 
         val fileName = data.safePdfFileName()
@@ -187,8 +204,8 @@ object JanmaPatrikaPdfRenderer {
         // 2. Ornamental Floral Border (matching attached image)
         drawOrnamentalBorder(canvas, borderColor, borderAccent)
 
-        val contentLeft = 82f
-        val contentRight = LOGICAL_W - 82f
+        val contentLeft = 62f
+        val contentRight = LOGICAL_W - 62f
         val contentW = contentRight - contentLeft
         val centerX = LOGICAL_W / 2f
 
@@ -213,51 +230,51 @@ object JanmaPatrikaPdfRenderer {
         val shreePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkColor
             typeface = knBold
-            textSize = 20f
+            textSize = 18.5f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(labels.topShree, centerX, 114f, shreePaint)
+        canvas.drawText(labels.topShree, centerX, 86f, shreePaint)
 
         // 4. Circular Sunburst Om (ॐ) Emblem
-        drawSunburstOmEmblem(canvas, centerX, 168f, 38f, borderColor, bgColor, devTypeface)
+        drawSunburstOmEmblem(canvas, centerX, 134f, 33f, borderColor, bgColor, devTypeface)
 
         // 5. Header Left & Right Metadata with dotted underlines
         val metaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkColor
             typeface = knTypeface
-            textSize = 16.2f
+            textSize = 15.2f
         }
         val metaValuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = valueColor
             typeface = knBold
-            textSize = 16f
+            textSize = 15f
         }
         val locJanmaNak = JyotishaLocalizer.nakshatraByKn(data.janmaNakshatraKn, language)
-        drawDottedMetaField(canvas, contentLeft, 146f, 345f, labels.lblName, data.name, metaPaint, metaValuePaint, dotPaint)
-        drawDottedMetaField(canvas, contentLeft, 184f, 345f, labels.lblNak, locJanmaNak, metaPaint, metaValuePaint, dotPaint)
+        drawDottedMetaField(canvas, contentLeft, 118f, centerX - 66f, labels.lblName, data.name, metaPaint, metaValuePaint, dotPaint)
+        drawDottedMetaField(canvas, contentLeft, 152f, centerX - 66f, labels.lblNak, locJanmaNak, metaPaint, metaValuePaint, dotPaint)
 
-        val rightColX = centerX + 74f
+        val rightColX = centerX + 66f
         val rightColRight = contentRight
-        drawDottedMetaField(canvas, rightColX, 146f, rightColRight, labels.lblPlace, data.birthPlace, metaPaint, metaValuePaint, dotPaint)
-        drawDottedMetaField(canvas, rightColX, 184f, rightColRight, labels.lblDob, data.dobAndTimeDisplay, metaPaint, metaValuePaint, dotPaint)
+        drawDottedMetaField(canvas, rightColX, 118f, rightColRight, labels.lblPlace, data.birthPlace, metaPaint, metaValuePaint, dotPaint)
+        drawDottedMetaField(canvas, rightColX, 152f, rightColRight, labels.lblDob, data.dobAndTimeDisplay, metaPaint, metaValuePaint, dotPaint)
 
         // 6. Main Title
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = borderColor
             typeface = knBold
-            textSize = 31f
+            textSize = 28f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(labels.title, centerX, 240f, titlePaint)
+        canvas.drawText(labels.title, centerX, 200f, titlePaint)
 
         // 7. Shloka
         val shlokaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkColor
             typeface = knTypeface
-            textSize = 14.5f
+            textSize = 13.5f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(labels.shloka, centerX, 270f, shlokaPaint)
+        canvas.drawText(labels.shloka, centerX, 224f, shlokaPaint)
 
         // 8. Panchanga & Birth Details Continuous Paragraph with Dotted Underlines
         val ayanaDisplay = when {
@@ -481,42 +498,48 @@ object JanmaPatrikaPdfRenderer {
             }
         }
 
+        val paraTextSize = when (language) {
+            PatrikaLanguage.TA -> 15.2f
+            PatrikaLanguage.TE, PatrikaLanguage.KN -> 16.0f
+            PatrikaLanguage.HI, PatrikaLanguage.SA -> 16.4f
+            PatrikaLanguage.EN -> 16.8f
+        }
         val paraPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkColor
             typeface = knTypeface
-            textSize = 18.2f
+            textSize = paraTextSize
         }
         val paraLayout = StaticLayout.Builder.obtain(
             paraBuilder, 0, paraBuilder.length, paraPaint, contentW.toInt()
         )
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(10f, 1.32f)
+            .setLineSpacing(5.5f, 1.18f)
             .setIncludePad(false)
             .build()
 
-        val paraTop = 294f
+        val paraTop = 244f
         canvas.save()
         canvas.translate(contentLeft, paraTop)
         drawDottedUnderlinesForRanges(canvas, paraLayout, markedRanges, dotPaint)
         paraLayout.draw(canvas)
         canvas.restore()
 
-        var y = paraTop + paraLayout.height + 26f
+        var y = paraTop + paraLayout.height + 24f
 
         // 9. Planetary Positions Table Heading: ತತ್ಕಾಲ ಗ್ರಹ ಸಂಪತ್ತಿಃ
         val subHeadingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = borderColor
             typeface = knBold
-            textSize = 23f
+            textSize = 21f
             textAlign = Paint.Align.CENTER
         }
         canvas.drawText(labels.tableTitle, centerX, y, subHeadingPaint)
-        y += 18f
+        y += 14f
 
         // 10. 3-Row x 10-Column Bordered Table
-        val tableH = 122f
+        val tableH = 104f
         val rowH = tableH / 3f
-        val labelColW = 92f
+        val labelColW = 90f
         val planetColW = (contentW - labelColW) / 9f
 
         val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -605,20 +628,26 @@ object JanmaPatrikaPdfRenderer {
                 .setIncludePad(false)
                 .build()
             canvas.save()
-            canvas.translate(contentLeft, y + 6f)
+            canvas.translate(contentLeft, y + 4f)
             legendLayout.draw(canvas)
             canvas.restore()
-            y += legendLayout.height + 16f
+            y += legendLayout.height + 14f
         } else {
-            y += 24f
+            y += 18f
         }
 
-        // 11. Side-by-Side South Indian Charts (4x4 square grids)
-        val chartGap = 32f
-        val chartSize = (contentW - chartGap) / 2f
+        // 11. Side-by-Side South Indian Charts (4x4 square grids, dynamically capped so footer never clips)
+        val hasAstrologer = data.astrologerName.isNotBlank() || data.astrologerTitle.isNotBlank() || data.astrologerContact.isNotBlank()
+        val footerLineY = if (hasAstrologer) LOGICAL_H - 114f else LOGICAL_H - 90f
+        val reservedBelowCharts = 196f // Dasha (2 blocks) + Closing + Footer line clearance
+        val maxChartH = (footerLineY - y - reservedBelowCharts).coerceAtLeast(240f)
+        val chartGap = 30f
+        val chartSize = minOf((contentW - chartGap) / 2f, maxChartH)
+        val chartsTotalW = chartSize * 2f + chartGap
+        val chartsStartX = contentLeft + (contentW - chartsTotalW) / 2f
         drawSouthIndianChart(
             canvas = canvas,
-            left = contentLeft,
+            left = chartsStartX,
             top = y,
             size = chartSize,
             centerTitle = labels.rashiChart,
@@ -634,7 +663,7 @@ object JanmaPatrikaPdfRenderer {
         )
         drawSouthIndianChart(
             canvas = canvas,
-            left = contentLeft + chartSize + chartGap,
+            left = chartsStartX + chartSize + chartGap,
             top = y,
             size = chartSize,
             centerTitle = labels.navamshaChart,
@@ -649,7 +678,7 @@ object JanmaPatrikaPdfRenderer {
             language = language
         )
 
-        y += chartSize + 30f
+        y += chartSize + 20f
 
         // 12. Dasha Balance & Closing Section
         val (lblTotalNakGv, lblElapsedNakGv, lblUdudasha, lblElapsedY, lblBalanceY) = when (language) {
@@ -680,7 +709,7 @@ object JanmaPatrikaPdfRenderer {
             dashaMarks1.add(MarkedRange(s2, e2))
         }
         drawMarkedSingleBlock(canvas, contentLeft, y, contentW, dashaLine1, dashaMarks1, paraPaint, dotPaint)
-        y += 40f
+        y += 32f
 
         val dashaLine2 = SpannableStringBuilder()
         val dashaMarks2 = mutableListOf<MarkedRange>()
@@ -704,7 +733,7 @@ object JanmaPatrikaPdfRenderer {
             dashaLine2, 0, dashaLine2.length, paraPaint, contentW.toInt()
         )
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(8f, 1.3f)
+            .setLineSpacing(5f, 1.18f)
             .setIncludePad(false)
             .build()
         canvas.save()
@@ -718,41 +747,43 @@ object JanmaPatrikaPdfRenderer {
         val closingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = borderColor
             typeface = knBold
-            textSize = 24f
+            textSize = 22f
             textAlign = Paint.Align.CENTER
         }
-        val hasAstrologer = data.astrologerName.isNotBlank() || data.astrologerContact.isNotBlank()
-        val closingY = y.coerceAtMost(if (hasAstrologer) LOGICAL_H - 138f else LOGICAL_H - 122f)
+        val closingY = y.coerceAtMost(footerLineY - 22f)
         canvas.drawText(labels.closing, centerX, closingY, closingPaint)
 
-        // Footer inside bottom margin (optional Astrologer details + subtle Arunodaya Darpana credit)
+        // Footer strictly inside bottom ornamental border (optional Astrologer details + subtle brand credit)
         val footerLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = borderAccent
             strokeWidth = 0.9f
         }
-        val footerLineY = if (hasAstrologer) LOGICAL_H - 94f else LOGICAL_H - 68f
         canvas.drawLine(contentLeft + 80f, footerLineY, contentRight - 80f, footerLineY, footerLinePaint)
         val footerBrandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = mutedColor
             typeface = Typeface.create(enSerif, Typeface.BOLD)
-            textSize = 13.5f
+            textSize = 12.8f
             textAlign = Paint.Align.CENTER
         }
         val footerSubPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = mutedColor
             typeface = enSerif
-            textSize = 11.2f
+            textSize = 10.6f
             textAlign = Paint.Align.CENTER
         }
         if (hasAstrologer) {
-            val astroLine = listOfNotNull(
+            val astroHeadline = listOfNotNull(
                 data.astrologerName.trim().takeIf { it.isNotEmpty() },
+                data.astrologerTitle.trim().takeIf { it.isNotEmpty() }
+            ).joinToString(", ")
+            val astroLine = listOfNotNull(
+                astroHeadline.takeIf { it.isNotEmpty() },
                 data.astrologerContact.trim().takeIf { it.isNotEmpty() }
             ).joinToString("  ·  ")
             val astroPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = inkColor
                 typeface = knBold
-                textSize = 14.5f
+                textSize = 13.8f
                 textAlign = Paint.Align.CENTER
             }
             val clippedAstro = android.text.TextUtils.ellipsize(
@@ -761,10 +792,10 @@ object JanmaPatrikaPdfRenderer {
                 contentW - 40f,
                 android.text.TextUtils.TruncateAt.END
             ).toString()
-            canvas.drawText(clippedAstro, centerX, LOGICAL_H - 72f, astroPaint)
+            canvas.drawText(clippedAstro, centerX, LOGICAL_H - 93f, astroPaint)
         }
-        canvas.drawText(labels.brandFooter, centerX, LOGICAL_H - 48f, footerBrandPaint)
-        canvas.drawText("Calculated via High-Precision VSOP87D / ELP-2000 / Lahiri & KP Ephemeris", centerX, LOGICAL_H - 30f, footerSubPaint)
+        canvas.drawText(labels.brandFooter, centerX, LOGICAL_H - 71f, footerBrandPaint)
+        canvas.drawText("Calculated via High-Precision VSOP87D / ELP-2000 / Lahiri & KP Ephemeris", centerX, LOGICAL_H - 54f, footerSubPaint)
 
         // Suppress unused parameter lint cleanly
         textPaint.color = inkColor
@@ -1019,8 +1050,8 @@ object JanmaPatrikaPdfRenderer {
     }
 
     private fun drawOrnamentalBorder(canvas: Canvas, primaryColor: Int, accentColor: Int) {
-        val outer = 34f
-        val inner = 62f
+        val outer = 16f
+        val inner = 40f
         val outerFrame = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = primaryColor
             style = Paint.Style.STROKE

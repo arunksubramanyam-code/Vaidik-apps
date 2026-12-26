@@ -22,11 +22,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.astrology.AstrologerProfile
 import com.example.astrology.MasaSystem
 import com.example.astrology.PatrikaLanguage
 import com.example.ui.AppSection
 import com.example.ui.ArunodayaViewModel
 import com.example.ui.components.ArunodayaTopBar
+import com.example.ui.components.AstrologerProfileDialog
 import com.example.ui.components.LocationConfigDialog
 import com.example.ui.screens.OnePageHoroscopeScreen
 import com.example.ui.screens.Step1ProfileScreen
@@ -57,6 +59,7 @@ fun ArunodayaStudioApp(
     val prefs = remember { context.getSharedPreferences("arunodaya_prefs", Context.MODE_PRIVATE) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showLocationDialog by remember { mutableStateOf(false) }
+    var showAstrologerDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         prefs.getString("patrika_language", null)?.let { code ->
@@ -65,16 +68,8 @@ fun ArunodayaStudioApp(
         prefs.getString("masa_system", null)?.let { ms ->
             runCatching { MasaSystem.valueOf(ms) }.getOrNull()?.let { viewModel.updateMasaSystem(it) }
         }
-        val savedAstroName = prefs.getString("astrologer_name", "") ?: ""
-        val savedAstroContact = prefs.getString("astrologer_contact", "") ?: ""
-        if (savedAstroName.isNotEmpty() || savedAstroContact.isNotEmpty()) {
-            viewModel.updateHoroscopeForm(
-                state.horoscopeForm.copy(
-                    astrologerName = savedAstroName,
-                    astrologerContact = savedAstroContact
-                )
-            )
-        }
+        val savedProfile = AstrologerProfile.load(prefs)
+        viewModel.updateAstrologerProfile(savedProfile)
     }
 
     BackHandler(enabled = state.activeSection == AppSection.ONE_PAGE_HOROSCOPE || state.currentStep > 1) {
@@ -97,7 +92,9 @@ fun ArunodayaStudioApp(
                 ayanamsha = state.ayanamsha,
                 masaSystem = state.masaSystem,
                 patrikaLanguage = state.patrikaLanguage,
+                hasAstrologerProfile = state.astrologerProfile.hasAnyDetails,
                 onOpenLocationDialog = { showLocationDialog = true },
+                onOpenAstrologerDialog = { showAstrologerDialog = true },
                 onToggleAyanamsha = viewModel::toggleAyanamsha,
                 onToggleMasaSystem = {
                     val next = if (state.masaSystem == MasaSystem.AMANTA) MasaSystem.PURNIMANTA else MasaSystem.AMANTA
@@ -132,20 +129,12 @@ fun ArunodayaStudioApp(
                 if (section == AppSection.ONE_PAGE_HOROSCOPE) {
                     OnePageHoroscopeScreen(
                         form = state.horoscopeForm,
+                        astrologerProfile = state.astrologerProfile,
                         ayanamsha = state.ayanamsha,
                         masaSystem = state.masaSystem,
                         language = state.patrikaLanguage,
-                        onUpdateForm = { updated ->
-                            if (updated.astrologerName != state.horoscopeForm.astrologerName ||
-                                updated.astrologerContact != state.horoscopeForm.astrologerContact
-                            ) {
-                                prefs.edit()
-                                    .putString("astrologer_name", updated.astrologerName)
-                                    .putString("astrologer_contact", updated.astrologerContact)
-                                    .apply()
-                            }
-                            viewModel.updateHoroscopeForm(updated)
-                        },
+                        onUpdateForm = viewModel::updateHoroscopeForm,
+                        onOpenAstrologerDialog = { showAstrologerDialog = true },
                         onStageChange = viewModel::setHoroscopeStage
                     )
                 } else {
@@ -153,6 +142,9 @@ fun ArunodayaStudioApp(
                         1 -> Step1ProfileScreen(
                             state = state,
                             onSelectProfile = viewModel::selectProfile,
+                            onSelectBusinessMode = viewModel::selectBusinessMode,
+                            onUpdateCompanyName = viewModel::updateCompanyName,
+                            onResetCompanyAutoNama = viewModel::resetCompanyAutoNama,
                             onUpdateParticipant = viewModel::updateParticipant,
                             onUpdateNakshatra = viewModel::updateParticipantNakshatra,
                             onUpdateRashi = viewModel::updateParticipantRashi,
@@ -189,6 +181,7 @@ fun ArunodayaStudioApp(
                                 viewModel.setPatrikaLanguage(lang)
                             },
                             onMetadataChange = viewModel::updatePatrikaMetadata,
+                            onOpenAstrologerDialog = { showAstrologerDialog = true },
                             onMoveItem = viewModel::moveShortlistItem,
                             onRemoveItem = viewModel::removeShortlistItem,
                             onGoToDates = { viewModel.goToStep(2) }
@@ -206,6 +199,24 @@ fun ArunodayaStudioApp(
             onApply = { loc ->
                 viewModel.updateLocation(loc)
                 showLocationDialog = false
+            }
+        )
+    }
+
+    if (showAstrologerDialog) {
+        AstrologerProfileDialog(
+            current = state.astrologerProfile,
+            onDismiss = { showAstrologerDialog = false },
+            onSave = { profile ->
+                AstrologerProfile.save(prefs, profile)
+                viewModel.updateAstrologerProfile(profile)
+                showAstrologerDialog = false
+            },
+            onClear = {
+                val empty = AstrologerProfile()
+                AstrologerProfile.save(prefs, empty)
+                viewModel.updateAstrologerProfile(empty)
+                showAstrologerDialog = false
             }
         )
     }

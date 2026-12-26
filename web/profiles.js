@@ -19,6 +19,8 @@
   const SHUDDHA_TITHIS_ALL = [2, 3, 5, 7, 10, 13];
   const SHUDDHA_TITHIS_STRICT = [2, 3, 5, 7, 10];
   const SHUDDHA_TITHIS_GRUHARAMBHA = [3, 5, 7, 10, 13];
+  const SHUDDHA_TITHIS_BUSINESS = [2, 3, 5, 7, 10, 11, 13];
+  const FAVORABLE_TARABALA_INDICES = [2, 4, 6, 8, 9];
 
   const PANCHAKA_META = {
     SHUBHA: { en: 'Shubha (Auspicious)', kn: 'ಶುಭ', sa: 'शुभम्', isShubha: true },
@@ -147,6 +149,22 @@
       avoidRikta: true, avoidAmavasya: true, avoidVishti: false, requireShukla: true, preferUttarayana: false,
       excludeGuru: true, excludeShukra: true, blockedContextualPanchakas: ['ROGA', 'MRITYU'],
       ruleKey: 'seemanta', preNoonOnly: false
+    },
+    {
+      id: 'BUSINESS_OPENING', en: 'Business Opening', kn: 'ವ್ಯಾಪಾರ / ಸಂಸ್ಥೆ ಪ್ರಾರಂಭ', sa: 'व्यापार / संस्था प्रारंभः',
+      summary: 'Proprietor / Partnership / Company · Fixed & Dual Lagnas · Favorable Tarabala · Pure H8',
+      mode: 'BUSINESS', participantLabel: 'Owner / Partners / Company',
+      targetKpCusps: [10, 7, 11], requiredKpHouses: [2, 7, 10, 11], pureHouses: [8], emptyHouses: [],
+      allowedVaras: [1, 3, 4, 5], optionalSunday: true,
+      allowedShukla: SHUDDHA_TITHIS_BUSINESS, allowedKrishna: SHUDDHA_TITHIS_BUSINESS,
+      allowedNak: [
+        'ASHWINI', 'ROHINI', 'MRIGASHIRA', 'PUNARVASU', 'PUSHYA', 'UTTARA_PHALGUNI',
+        'HASTA', 'CHITRA', 'SWATI', 'ANURADHA', 'UTTARA_ASHADHA', 'SHRAVANA',
+        'DHANISHTA', 'SHATABHISHA', 'UTTARA_BHADRAPADA', 'REVATI'
+      ],
+      avoidRikta: true, avoidAmavasya: true, avoidVishti: true, requireShukla: false, preferUttarayana: false,
+      excludeGuru: true, excludeShukra: true, blockedContextualPanchakas: ['CHORA', 'MRITYU'],
+      ruleKey: 'business_opening', preNoonOnly: false, enforceFavorableTaraAndNoAshtama: true
     }
   ];
 
@@ -154,11 +172,27 @@
     return PROFILES.find((p) => p.id === id) || PROFILES[0];
   }
 
-  function defaultParticipantsFor(profile) {
+  function defaultParticipantsFor(profile, businessMode = 'PROPRIETOR') {
     if (profile.mode === 'GROOM_BRIDE') {
       return [
         { id: 'groom', role: 'Groom', name: '', useBirth: false, birthDateIso: '', birthTime: '06:30', birthPlace: E.LOCATION_PRESETS[0], nakId: 'ROHINI', rashiId: 'VRISHABHA' },
         { id: 'bride', role: 'Bride', name: '', useBirth: false, birthDateIso: '', birthTime: '07:45', birthPlace: E.LOCATION_PRESETS[0], nakId: 'HASTA', rashiId: 'KANYA' }
+      ];
+    }
+    if (profile.mode === 'BUSINESS') {
+      if (businessMode === 'PARTNERSHIP') {
+        return [
+          { id: 'partner1', role: 'Key Partner 1 (Largest Shareholder)', name: '', useBirth: false, birthDateIso: '', birthTime: '06:30', birthPlace: E.LOCATION_PRESETS[0], nakId: 'ROHINI', rashiId: 'VRISHABHA' },
+          { id: 'partner2', role: 'Key Partner 2 (Primary Executioner)', name: '', useBirth: false, birthDateIso: '', birthTime: '07:45', birthPlace: E.LOCATION_PRESETS[0], nakId: 'HASTA', rashiId: 'KANYA' }
+        ];
+      }
+      if (businessMode === 'COMPANY') {
+        return [
+          { id: 'company', role: 'Company / Brand', name: '', useBirth: false, birthDateIso: '', birthTime: '06:30', birthPlace: E.LOCATION_PRESETS[0], nakId: 'ASHWINI', rashiId: 'MESHA' }
+        ];
+      }
+      return [
+        { id: 'owner', role: 'Owner', name: '', useBirth: false, birthDateIso: '', birthTime: '06:30', birthPlace: E.LOCATION_PRESETS[0], nakId: 'PUSHYA', rashiId: 'KARKA' }
       ];
     }
     const roleMap = { CHILD: 'Child', YAJAMANA: 'Yajamana', VATU: 'Vatu (Boy)', MOTHER: 'Expectant Mother' };
@@ -350,7 +384,7 @@
     const allowedVaras = new Set(profile.allowedVaras.filter((d) => !SF.STRICTLY_EXCLUDED_VARAS.includes(d)));
     if (profile.optionalSunday && includeSunday) allowedVaras.add(0);
 
-    let excludedVara = 0, excludedCombust = 0, excludedVishti = 0, excludedPanchanga = 0, excludedShoonya = 0, excludedMahadosha = 0;
+    let excludedVara = 0, excludedCombust = 0, excludedVishti = 0, excludedPanchanga = 0, excludedShoonya = 0, excludedMahadosha = 0, excludedTaraChandra = 0;
     const passing = [];
 
     for (let off = 0; off < totalDays; off++) {
@@ -380,7 +414,7 @@
       }
 
       const checkpoints = profile.preNoonOnly ? [sunriseLocal, 7.5, 9, 10.5, 11.5] : [sunriseLocal, 8, 10, 12, 14, 16, 18];
-      let matched = null, hitVishti = false, hitShoonya = false, hitMahadosha = false;
+      let matched = null, hitVishti = false, hitShoonya = false, hitMahadosha = false, hitTaraChandra = false;
       for (let i = 0; i < checkpoints.length; i++) {
         const lh = checkpoints[i];
         const snap = i === 0 ? sunSnap : E.computePlanetarySnapshot(julianDay(date.year, date.month, date.day, lh - location.tzOffsetHours), ayanamshaId);
@@ -414,8 +448,16 @@
         const evals = readiness.map((r) => {
           const tara = V.computeTarabala(r.janmaNakshatra, nak);
           const chandra = V.computeChandrabala(r.janmaRashi, moonRashi);
-          return { displayLabel: r.displayLabel, tara, chandra, isAshtama: chandra.houseFromJanma === 8 };
+          return {
+            role: r.role, name: r.name, displayLabel: r.displayLabel,
+            janmaNakshatra: r.janmaNakshatra, janmaRashi: r.janmaRashi,
+            tara, chandra, isAshtama: chandra.houseFromJanma === 8
+          };
         });
+        if (profile.enforceFavorableTaraAndNoAshtama) {
+          const allOk = evals.every((ev) => FAVORABLE_TARABALA_INDICES.includes(ev.tara.index) && !ev.isAshtama);
+          if (!allOk) { hitTaraChandra = true; continue; }
+        }
         const badChandra = evals.some((ev) => [6, 8, 12].includes(ev.chandra.houseFromJanma));
         if (hideBadChandra && badChandra) continue;
 
@@ -441,15 +483,16 @@
       else if (hitShoonya) excludedShoonya++;
       else if (hitVishti) excludedVishti++;
       else if (hitMahadosha) excludedMahadosha++;
+      else if (hitTaraChandra) excludedTaraChandra++;
       else excludedPanchanga++;
     }
 
-    return { totalDaysScanned: totalDays, excludedVara, excludedShoonya, excludedCombust, excludedMahadosha, excludedVishti, excludedPanchanga, passingDates: passing };
+    return { totalDaysScanned: totalDays, excludedVara, excludedShoonya, excludedCombust, excludedMahadosha, excludedVishti, excludedTaraChandra, excludedPanchanga, passingDates: passing };
   }
 
   const LAGNA_SLICE_MINUTES = 15;
 
-  function scanExactMuhurthaWindows(profile, dateResult, readiness, location, ayanamshaId, masaSystem, strictPanchaka, startHour, endHour, minDuration, useDaytimeBounds = true) {
+  function scanExactMuhurthaWindows(profile, dateResult, readiness, location, ayanamshaId, masaSystem, strictPanchaka, startHour, endHour, minDuration, useDaytimeBounds = true, businessContext = null) {
     const date = dateResult.date;
     const safeStart = Math.max(0, Math.min(23, startHour));
     const safeEnd = Math.max(safeStart + 1, Math.min(24, endHour));
@@ -636,7 +679,8 @@
           shastricEval: se,
           compositeScore,
           trimmedNotes,
-          passedAllFiveGates: allFiveAny
+          passedAllFiveGates: allFiveAny,
+          businessContext
         });
       };
       for (let i = 1; i < samples.length; i++) {

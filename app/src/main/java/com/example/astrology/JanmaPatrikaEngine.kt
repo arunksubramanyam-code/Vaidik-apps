@@ -147,6 +147,7 @@ data class JanmaPatrikaData(
     val rashiChartEntries: Map<Int, List<ChartPlanetEntry>> = emptyMap(),
     val navamshaChartEntries: Map<Int, List<ChartPlanetEntry>> = emptyMap(),
     val astrologerName: String = "",
+    val astrologerTitle: String = "",
     val astrologerContact: String = "",
     val samvatsaraEn: String = "",
     val samvatsaraSa: String = ""
@@ -363,6 +364,7 @@ object JanmaPatrikaEngine {
         masaSystem: MasaSystem,
         gotra: String = "",
         astrologerName: String = "",
+        astrologerTitle: String = "",
         astrologerContact: String = ""
     ): JanmaPatrikaData {
         val localBirthHours = birthHour.coerceIn(0, 23) + birthMinute.coerceIn(0, 59) / 60.0
@@ -562,6 +564,7 @@ object JanmaPatrikaEngine {
             rashiChartEntries = rashiEntries,
             navamshaChartEntries = navEntries,
             astrologerName = astrologerName.trim(),
+            astrologerTitle = astrologerTitle.trim(),
             astrologerContact = astrologerContact.trim(),
             samvatsaraEn = fullPanchanga.samvatsaraEn,
             samvatsaraSa = fullPanchanga.samvatsaraSa

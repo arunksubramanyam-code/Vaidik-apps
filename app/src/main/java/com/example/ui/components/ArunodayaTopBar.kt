@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,7 +46,9 @@ fun ArunodayaTopBar(
     ayanamsha: AyanamshaType,
     masaSystem: MasaSystem,
     patrikaLanguage: PatrikaLanguage,
+    hasAstrologerProfile: Boolean = false,
     onOpenLocationDialog: () -> Unit,
+    onOpenAstrologerDialog: () -> Unit,
     onToggleAyanamsha: () -> Unit,
     onToggleMasaSystem: () -> Unit,
     onLanguageSelected: (PatrikaLanguage) -> Unit,
@@ -132,55 +135,83 @@ fun ArunodayaTopBar(
                         }
                     }
 
-                    Box {
-                        Surface(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable { showLangMenu = true }
-                                .testTag("language_selector_button"),
-                            color = Color(0x3BE9C06B),
-                            shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(1.dp, Color(0x88E9C06B))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Box {
+                            Surface(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { showLangMenu = true }
+                                    .testTag("language_selector_button"),
+                                color = Color(0x3BE9C06B),
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(1.dp, Color(0x88E9C06B))
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Language,
-                                    contentDescription = "Script & Language",
-                                    tint = Color(0xFFFFF4E6),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = patrikaLanguage.shortCode,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Color(0xFFFFF4E6)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Language,
+                                        contentDescription = "Script & Language",
+                                        tint = Color(0xFFFFF4E6),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = patrikaLanguage.shortCode,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Color(0xFFFFF4E6)
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = showLangMenu,
+                                onDismissRequest = { showLangMenu = false }
+                            ) {
+                                PatrikaLanguage.entries.forEach { lang ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = "${lang.nativeLabel} (${lang.label})",
+                                                fontWeight = if (lang == patrikaLanguage) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        },
+                                        trailingIcon = if (lang == patrikaLanguage) {
+                                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                        } else null,
+                                        onClick = {
+                                            onLanguageSelected(lang)
+                                            showLangMenu = false
+                                        }
+                                    )
+                                }
                             }
                         }
-                        DropdownMenu(
-                            expanded = showLangMenu,
-                            onDismissRequest = { showLangMenu = false }
+
+                        IconButton(
+                            onClick = onOpenAstrologerDialog,
+                            modifier = Modifier.testTag("astrologer_profile_button")
                         ) {
-                            PatrikaLanguage.entries.forEach { lang ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = "${lang.nativeLabel} (${lang.label})",
-                                            fontWeight = if (lang == patrikaLanguage) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                    },
-                                    trailingIcon = if (lang == patrikaLanguage) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                    } else null,
-                                    onClick = {
-                                        onLanguageSelected(lang)
-                                        showLangMenu = false
-                                    }
+                            Box {
+                                Icon(
+                                    imageVector = Icons.Outlined.ManageAccounts,
+                                    contentDescription = "Astrologer / Purohit Profile",
+                                    tint = if (hasAstrologerProfile) Color(0xFFFFDF9B) else Color(0xFFFFF4E6),
+                                    modifier = Modifier.size(22.dp)
                                 )
+                                if (hasAstrologerProfile) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .align(Alignment.TopEnd)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF66D19E))
+                                    )
+                                }
                             }
                         }
                     }

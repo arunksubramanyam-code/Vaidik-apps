@@ -196,6 +196,9 @@ fun Step2SuiteDatesScreen(
                         MiniStat("Combust", "${summary.excludedByCombustion}", statusColors.caution)
                         MiniStat("Dosha", "${summary.excludedByMahadosha}", statusColors.dosha)
                         MiniStat("Vishti", "${summary.excludedByVishti}", statusColors.dosha)
+                        if (summary.excludedByTaraOrAshtama > 0 || state.activeProfile.enforceFavorableTaraAndNoAshtama) {
+                            MiniStat("Tara/8th", "${summary.excludedByTaraOrAshtama}", statusColors.caution)
+                        }
                     }
                 }
             }

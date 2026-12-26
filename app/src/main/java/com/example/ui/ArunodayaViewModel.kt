@@ -2,6 +2,10 @@ package com.example.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.astrology.AstrologerProfile
+import com.example.astrology.AvakahadaChakra
+import com.example.astrology.BusinessOpeningContext
+import com.example.astrology.BusinessOpeningMode
 import com.example.astrology.ChildGender
 import com.example.astrology.MasaSystem
 import com.example.astrology.MuhurthaProfile
@@ -49,8 +53,7 @@ data class OnePageHoroscopeFormState(
     val birthPlace: GeoLocation = GeoLocation.BENGALURU,
     val useParchment: Boolean = true,
     val lastSavedPath: String? = null,
-    val astrologerName: String = "",
-    val astrologerContact: String = ""
+    val includeAstrologerInPdf: Boolean = false
 )
 
 data class ArunodayaUiState(
@@ -61,9 +64,16 @@ data class ArunodayaUiState(
     val ayanamsha: AyanamshaType = AyanamshaType.LAHIRI,
     val masaSystem: MasaSystem = MasaSystem.AMANTA,
     val patrikaLanguage: PatrikaLanguage = PatrikaLanguage.EN,
+    // Shared Astrologer / Purohit default profile (persisted under arunodaya_astrologer_profile)
+    val astrologerProfile: AstrologerProfile = AstrologerProfile(),
     // One Page Horoscope dedicated tab state
     val horoscopeForm: OnePageHoroscopeFormState = OnePageHoroscopeFormState(),
     // Step 1: Participants & Readiness
+    val businessMode: BusinessOpeningMode = BusinessOpeningMode.PROPRIETOR,
+    val companyName: String = "",
+    val companyDetectedSyllable: String = "",
+    val companyManualOverride: Boolean = false,
+    val companyNamaMatch: AvakahadaChakra.NamaMatch? = null,
     val participants: List<ParticipantInput> = MuhurthaSuiteEngine.defaultParticipantsFor(MuhurthaProfiles.VIVAHA),
     val readinessReports: List<YajamanaReadinessReport> = emptyList(),
     // Step 2: Personalized Date Range Scanner
@@ -156,6 +166,21 @@ class ArunodayaViewModel : ViewModel() {
         _uiState.update { it.copy(patrikaLanguage = language) }
     }
 
+    fun updateAstrologerProfile(profile: AstrologerProfile) {
+        val clean = profile.normalized()
+        val hasProfile = clean.hasAnyDetails
+        _uiState.update {
+            it.copy(
+                astrologerProfile = clean,
+                horoscopeForm = it.horoscopeForm.copy(includeAstrologerInPdf = hasProfile),
+                patrikaMetadata = it.patrikaMetadata.copy(
+                    astrologerSignature = clean.formattedSignature(),
+                    includeAstrologerInPdf = hasProfile
+                )
+            )
+        }
+    }
+
     // --- Navigation ---
 
     fun selectSection(section: AppSection) {
@@ -204,7 +229,7 @@ class ArunodayaViewModel : ViewModel() {
     fun selectProfile(profileId: MuhurthaProfileId) {
         if (profileId == _uiState.value.selectedProfileId) return
         val profile = MuhurthaProfiles.byId(profileId)
-        val defaults = MuhurthaSuiteEngine.defaultParticipantsFor(profile)
+        val defaults = MuhurthaSuiteEngine.defaultParticipantsFor(profile, _uiState.value.businessMode)
         _uiState.update {
             it.copy(
                 selectedProfileId = profileId,
@@ -213,6 +238,92 @@ class ArunodayaViewModel : ViewModel() {
                 selectedDateResult = null,
                 muhurthaReport = null,
                 expandedWindowKey = null
+            )
+        }
+        if (profileId == MuhurthaProfileId.BUSINESS_OPENING &&
+            _uiState.value.businessMode == BusinessOpeningMode.COMPANY &&
+            _uiState.value.companyName.isNotBlank()
+        ) {
+            updateCompanyName(_uiState.value.companyName)
+            return
+        }
+        recomputeReadiness()
+    }
+
+    fun selectBusinessMode(mode: BusinessOpeningMode) {
+        val state = _uiState.value
+        if (mode == state.businessMode && state.selectedProfileId == MuhurthaProfileId.BUSINESS_OPENING) return
+        val profile = MuhurthaProfiles.BUSINESS_OPENING
+        val defaults = MuhurthaSuiteEngine.defaultParticipantsFor(profile, mode)
+        _uiState.update {
+            it.copy(
+                selectedProfileId = MuhurthaProfileId.BUSINESS_OPENING,
+                businessMode = mode,
+                participants = defaults,
+                dateScanSummary = null,
+                selectedDateResult = null,
+                muhurthaReport = null,
+                expandedWindowKey = null
+            )
+        }
+        if (mode == BusinessOpeningMode.COMPANY && state.companyName.isNotBlank()) {
+            updateCompanyName(state.companyName)
+            return
+        }
+        recomputeReadiness()
+    }
+
+    fun updateCompanyName(name: String) {
+        val match = AvakahadaChakra.deriveFromName(name)
+        _uiState.update { state ->
+            val clearOverride = name.isBlank()
+            val manual = if (clearOverride) false else state.companyManualOverride
+            val updatedParticipants = state.participants.map { p ->
+                if (p.id == "company") {
+                    if (!manual && match != null) {
+                        p.copy(
+                            name = name,
+                            useBirthDetails = false,
+                            manualNakshatra = match.nakshatra,
+                            manualRashi = match.rashi
+                        )
+                    } else {
+                        p.copy(name = name)
+                    }
+                } else p
+            }
+            state.copy(
+                companyName = name,
+                companyDetectedSyllable = match?.matchedSyllable.orEmpty(),
+                companyNamaMatch = match,
+                companyManualOverride = manual,
+                participants = updatedParticipants,
+                dateScanSummary = null,
+                muhurthaReport = null
+            )
+        }
+        recomputeReadiness()
+    }
+
+    fun resetCompanyAutoNama() {
+        val match = AvakahadaChakra.deriveFromName(_uiState.value.companyName)
+        _uiState.update { state ->
+            val updatedParticipants = state.participants.map { p ->
+                if (p.id == "company" && match != null) {
+                    p.copy(
+                        useBirthDetails = false,
+                        manualNakshatra = match.nakshatra,
+                        manualRashi = match.rashi
+                    )
+                } else p
+            }
+            state.copy(
+                companyManualOverride = false,
+                companyDetectedSyllable = match?.matchedSyllable.orEmpty(),
+                companyNamaMatch = match,
+                participants = updatedParticipants,
+                dateScanSummary = null,
+                muhurthaReport = null
             )
         }
         recomputeReadiness()
@@ -231,7 +342,9 @@ class ArunodayaViewModel : ViewModel() {
 
     fun updateParticipantNakshatra(id: String, nakshatra: Nakshatra) {
         _uiState.update { state ->
+            val isCompanyOverride = id == "company" && state.selectedProfileId == MuhurthaProfileId.BUSINESS_OPENING
             state.copy(
+                companyManualOverride = if (isCompanyOverride) true else state.companyManualOverride,
                 participants = state.participants.map { p ->
                     if (p.id == id) {
                         val validRashi = if (p.manualRashi in nakshatra.validRashis) p.manualRashi else nakshatra.validRashis.first()
@@ -247,7 +360,9 @@ class ArunodayaViewModel : ViewModel() {
 
     fun updateParticipantRashi(id: String, rashi: Rashi) {
         _uiState.update { state ->
+            val isCompanyOverride = id == "company" && state.selectedProfileId == MuhurthaProfileId.BUSINESS_OPENING
             state.copy(
+                companyManualOverride = if (isCompanyOverride) true else state.companyManualOverride,
                 participants = state.participants.map { p ->
                     if (p.id == id && rashi in p.manualNakshatra.validRashis) {
                         p.copy(useBirthDetails = false, manualRashi = rashi)
@@ -400,6 +515,14 @@ class ArunodayaViewModel : ViewModel() {
         lagnaScanJob?.cancel()
         _uiState.update { it.copy(isScanningLagna = true, expandedWindowKey = null) }
         lagnaScanJob = viewModelScope.launch {
+            val bizCtx = if (state.selectedProfileId == MuhurthaProfileId.BUSINESS_OPENING) {
+                BusinessOpeningContext(
+                    mode = state.businessMode,
+                    companyName = state.companyName.trim(),
+                    detectedSyllable = state.companyDetectedSyllable,
+                    isManualOverride = state.companyManualOverride
+                )
+            } else null
             val report = withContext(Dispatchers.Default) {
                 MuhurthaSuiteEngine.scanExactMuhurthaWindows(
                     profile = state.activeProfile,
@@ -412,7 +535,8 @@ class ArunodayaViewModel : ViewModel() {
                     startHour = state.scanStartHour,
                     endHour = state.scanEndHour,
                     minDurationMinutes = state.minDurationMinutes,
-                    useDaytimeBounds = !state.useCustomScanBounds
+                    useDaytimeBounds = !state.useCustomScanBounds,
+                    businessContext = bizCtx
                 )
             }
             _uiState.update {

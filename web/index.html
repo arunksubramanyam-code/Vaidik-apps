@@ -41,6 +41,12 @@
               <option value="sa">संस्कृतम् (Sanskrit)</option>
             </select>
           </label>
+          <button type="button" id="astroProfileBtn" class="icon-pill-btn" aria-label="Astrologer / Purohit Profile" title="Astrologer / Purohit Profile">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="4"></circle>
+              <path d="M5 20a7 7 0 0 1 14 0"></path>
+            </svg>
+          </button>
         </div>
       </div>
 
@@ -106,9 +112,40 @@
     </div>
   </div>
 
+  <!-- Astrologer / Purohit Profile Modal -->
+  <div id="astroProfileModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="astroProfileTitle">
+    <div class="modal-card">
+      <div class="row between">
+        <h3 id="astroProfileTitle" style="margin:0">Astrologer / Purohit Profile</h3>
+        <button type="button" id="apCloseTop" class="btn-outline" style="min-width:44px;padding:6px 10px" aria-label="Close profile settings">✕</button>
+      </div>
+      <p class="muted">Saved on this device and auto-populated by default in both your Muhurtha Patrika and One-Page Horoscope PDFs.</p>
+      <label class="field">Astrologer / Purohit Name
+        <input type="text" id="apName" class="input" placeholder="e.g. Pt. Raghavendra Shastri" />
+      </label>
+      <label class="field">Title / Credentials (optional)
+        <input type="text" id="apTitle" class="input" placeholder="e.g. Jyotisha Vidwan" />
+      </label>
+      <label class="field">Phone / WhatsApp
+        <input type="tel" id="apPhone" class="input" placeholder="e.g. +91 98450 00000" />
+      </label>
+      <label class="field">City / Address (optional)
+        <input type="text" id="apCity" class="input" placeholder="e.g. Jayanagar, Bengaluru" />
+      </label>
+      <div class="modal-actions" style="justify-content:space-between">
+        <button type="button" id="apClear" class="btn-outline">Clear</button>
+        <div class="row">
+          <button type="button" id="apCancel" class="btn-outline">Cancel</button>
+          <button type="button" id="apSave" class="btn-primary">Save Profile</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="./ephemeris.js"></script>
   <script src="./vedic.js"></script>
   <script src="./shastric-filter.js"></script>
+  <script src="./avakahada.js"></script>
   <script src="./profiles.js"></script>
   <script src="./i18n-jyotisha.js"></script>
   <script src="./i18n.js"></script>

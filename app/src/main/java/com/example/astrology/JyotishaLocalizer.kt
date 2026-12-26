@@ -382,6 +382,7 @@ object JyotishaLocalizer {
             MuhurthaProfileId.SHOP_OPENING -> "व्यापार / दुकान आरम्भ"
             MuhurthaProfileId.NEW_JOB -> "नयी नौकरी / उद्योगारम्भ"
             MuhurthaProfileId.SEEMANTA -> "सीमन्त (सीमन्तोन्नयन)"
+            MuhurthaProfileId.BUSINESS_OPENING -> "व्यापार / संस्था प्रारंभ"
         }
         PatrikaLanguage.TE -> when (profile.id) {
             MuhurthaProfileId.VIVAHA -> "వివాహ ముహూర్తం"
@@ -393,6 +394,7 @@ object JyotishaLocalizer {
             MuhurthaProfileId.SHOP_OPENING -> "వ్యాపార / షాపు ప్రారంభం"
             MuhurthaProfileId.NEW_JOB -> "కొత్త ఉద్యోగం చేరిక"
             MuhurthaProfileId.SEEMANTA -> "సీమంతం (సీమంతోన్నయనం)"
+            MuhurthaProfileId.BUSINESS_OPENING -> "వ్యాపార / సంస్థ ప్రారంభం"
         }
         PatrikaLanguage.TA -> when (profile.id) {
             MuhurthaProfileId.VIVAHA -> "திருமண முகூர்த்தம்"
@@ -404,6 +406,7 @@ object JyotishaLocalizer {
             MuhurthaProfileId.SHOP_OPENING -> "தொழில் / கடை தொடக்கம்"
             MuhurthaProfileId.NEW_JOB -> "புதிய வேலை சேர்க்கை"
             MuhurthaProfileId.SEEMANTA -> "சீமந்தம் (வளைகாப்பு)"
+            MuhurthaProfileId.BUSINESS_OPENING -> "வணிக / நிறுவன தொடக்கம்"
         }
     }
 

@@ -13,6 +13,7 @@ import android.text.TextPaint
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
+import com.example.astrology.BusinessOpeningMode
 import com.example.astrology.MuhurthaProfiles
 import com.example.astrology.MuhurthaSuiteEngine
 import com.example.astrology.PatrikaLanguage
@@ -172,8 +173,13 @@ object ArunodayaPatrikaPdfExporter {
 
         fun drawFooter(c: Canvas, pNum: Int) {
             c.drawLine(MARGIN, PAGE_HEIGHT - 44f, PAGE_WIDTH - MARGIN, PAGE_HEIGHT - 44f, innerBorderPaint)
-            val sigText = metadata.astrologerSignature.ifBlank { "Arunodaya Darpana" }
-            c.drawText("Arunodaya Darpana — Complete Muhurtha Engine  ·  $sigText", MARGIN, PAGE_HEIGHT - 30f, footerPaint)
+            val sigText = if (metadata.includeAstrologerInPdf) metadata.astrologerSignature.trim() else ""
+            val footerLeft = if (sigText.isNotEmpty()) {
+                "Arunodaya Darpana — Complete Muhurtha Engine  ·  $sigText"
+            } else {
+                "Arunodaya Darpana — Complete Muhurtha Engine"
+            }
+            c.drawText(footerLeft, MARGIN, PAGE_HEIGHT - 30f, footerPaint)
             val pLabel = "Page $pNum"
             c.drawText(pLabel, PAGE_WIDTH - MARGIN - footerPaint.measureText(pLabel), PAGE_HEIGHT - 30f, footerPaint)
         }
@@ -263,12 +269,54 @@ object ArunodayaPatrikaPdfExporter {
             val profile = MuhurthaProfiles.byId(w.profileId)
             val sankalpaText = w.sankalpa(language)
             val sankalpaLayout = buildWrappedLayout(sankalpaText, sankalpaPaint, (CONTENT_WIDTH - 24f).toInt())
-            val evalSummary = if (w.participantEvals.isNotEmpty()) {
-                w.participantEvals.joinToString("  |  ") {
-                    "${it.displayLabel}: Tara #${it.tarabala.index} ${it.tarabala.name}, Chandra H${it.chandrabala.houseFromJanma}"
+            val evalLines: List<String> = when (val bc = w.businessContext) {
+                null -> if (w.participantEvals.isNotEmpty()) {
+                    listOf(
+                        w.participantEvals.joinToString("  |  ") {
+                            "${it.displayLabel}: Tara #${it.tarabala.index} ${it.tarabala.name}, Chandra H${it.chandrabala.houseFromJanma}"
+                        }
+                    )
+                } else emptyList()
+                else -> when (bc.mode) {
+                    BusinessOpeningMode.PROPRIETOR -> {
+                        val ev = w.participantEvals.firstOrNull()
+                        if (ev != null) {
+                            listOf(
+                                "Mode: Proprietor · Owner: ${ev.displayLabel} (${ev.janmaNakshatra.displayName} / ${ev.janmaRashi.sanskritName}) · Tara #${ev.tarabala.index} ${ev.tarabala.name} · Ch H${ev.chandrabala.houseFromJanma}"
+                            )
+                        } else listOf("Mode: Proprietor")
+                    }
+                    BusinessOpeningMode.PARTNERSHIP -> buildList {
+                        add("Mode: Partnership (2 Key Partners)")
+                        w.participantEvals.forEach { ev ->
+                            add("${ev.role}: ${ev.displayLabel} (${ev.janmaNakshatra.displayName} / ${ev.janmaRashi.sanskritName}) · Tara #${ev.tarabala.index} ${ev.tarabala.name} · Ch H${ev.chandrabala.houseFromJanma}")
+                        }
+                    }
+                    BusinessOpeningMode.COMPANY -> {
+                        val ev = w.participantEvals.firstOrNull()
+                        val label = bc.companyName.ifBlank { ev?.displayLabel ?: "Company / Brand" }
+                        val syl = if (bc.detectedSyllable.isNotBlank()) {
+                            ", syllable \"${bc.detectedSyllable}\" [${if (bc.isManualOverride) "Manual" else "Auto"}]"
+                        } else ""
+                        if (ev != null) {
+                            listOf(
+                                "Mode: Company · $label · Nama Nakshatra: ${ev.janmaNakshatra.displayName} (${ev.janmaRashi.sanskritName}$syl) · Tara #${ev.tarabala.index} ${ev.tarabala.name} · Ch H${ev.chandrabala.houseFromJanma}"
+                            )
+                        } else listOf("Mode: Company · $label")
+                    }
                 }
-            } else ""
-            val evalHeight = if (evalSummary.isNotBlank()) 16f else 0f
+            }
+            val evalLayouts = evalLines.map { line ->
+                val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = green
+                    textSize = 8.4f
+                    typeface = Typeface.create(serifEn, Typeface.BOLD)
+                }
+                buildWrappedLayout(line, tp, (CONTENT_WIDTH - 24f).toInt())
+            }
+            val evalHeight = if (evalLayouts.isNotEmpty()) {
+                evalLayouts.sumOf { it.height + 3 }.toFloat() + 4f
+            } else 0f
             val cardHeight = 40f + sankalpaLayout.height.toFloat() + 58f + evalHeight
 
             if (y + cardHeight > PAGE_HEIGHT - 60f) {
@@ -309,21 +357,29 @@ object ArunodayaPatrikaPdfExporter {
                 "D60 Chain: $chainText  |  Yoga: ${w.fullPanchanga.yoga.en}  |  Karana: ${w.fullPanchanga.karana.en}",
                 MARGIN + 12f, detailY, mutedPaint
             )
-            if (evalSummary.isNotBlank()) {
-                detailY += 14f
-                canvas.drawText(evalSummary, MARGIN + 12f, detailY, badgePaint)
+            if (evalLayouts.isNotEmpty()) {
+                detailY += 8f
+                evalLayouts.forEach { layout ->
+                    canvas.save()
+                    canvas.translate(MARGIN + 12f, detailY)
+                    layout.draw(canvas)
+                    canvas.restore()
+                    detailY += layout.height + 3f
+                }
             }
             y += cardHeight + 12f
         }
 
-        // Signature block if room remains
-        if (y + 52f > PAGE_HEIGHT - 56f) {
-            startFreshPage()
+        // Signature block only when astrologer details are enabled and provided
+        val sig = if (metadata.includeAstrologerInPdf) metadata.astrologerSignature.trim() else ""
+        if (sig.isNotEmpty()) {
+            if (y + 52f > PAGE_HEIGHT - 56f) {
+                startFreshPage()
+            }
+            y += 12f
+            canvas.drawLine(PAGE_WIDTH - MARGIN - 190f, y + 18f, PAGE_WIDTH - MARGIN, y + 18f, innerBorderPaint)
+            canvas.drawText(sig, PAGE_WIDTH - MARGIN - mutedPaint.measureText(sig), y + 32f, mutedPaint)
         }
-        y += 12f
-        canvas.drawLine(PAGE_WIDTH - MARGIN - 190f, y + 18f, PAGE_WIDTH - MARGIN, y + 18f, innerBorderPaint)
-        val sig = metadata.astrologerSignature.ifBlank { "Arunodaya Darpana" }
-        canvas.drawText(sig, PAGE_WIDTH - MARGIN - mutedPaint.measureText(sig), y + 32f, mutedPaint)
 
         drawFooter(canvas, pageNumber)
         document.finishPage(page)

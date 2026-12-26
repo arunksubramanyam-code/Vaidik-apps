@@ -67,6 +67,7 @@ object ShastricFilterEngine {
         MuhurthaProfileId.UPANAYANA to setOf(0, 1, 2, 3, 4, 10, 11),       // Ari, Tau, Gem, Can, Leo, Aqu, Pis
         MuhurthaProfileId.GRUHARAMBHA to setOf(0, 1, 3, 4, 6, 10),         // Tau, Leo, Aqu, Ari, Can, Lib
         MuhurthaProfileId.SHOP_OPENING to setOf(1, 2, 4, 5, 6, 8, 10, 11), // Sthira + benefic commercial signs
+        MuhurthaProfileId.BUSINESS_OPENING to setOf(1, 2, 4, 5, 8, 10, 11), // Fixed (Tau, Leo, Aqu) & Dual (Gem, Vir, Sag, Pis)
         MuhurthaProfileId.NEW_JOB to setOf(0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11),
         MuhurthaProfileId.SEEMANTA to setOf(0, 8, 11)                      // Ari, Sag, Pis
     )
@@ -414,17 +415,33 @@ object ShastricFilterEngine {
             clearedPenalties = emptyList()
         }
 
-        // --- BENEFIC SCORE BONUS (Venus or Mercury in 1, 4, 5, 9, 10) ---
+        // --- BENEFIC SCORE BONUS ---
         val bonusBadges = mutableListOf<String>()
         var bonusScore = 0
-        if (venusHouse in BONUS_BENEFIC_HOUSES) {
-            bonusScore += 2
-            bonusBadges += "Shukra H$venusHouse (+2)"
-        }
-        val mercuryHouse = chart.planetHouses[Planet.MERCURY] ?: 0
-        if (mercuryHouse in BONUS_BENEFIC_HOUSES) {
-            bonusScore += 2
-            bonusBadges += "Budha H$mercuryHouse (+2)"
+        val mercuryHouse = chart.planetHouses[Planet.MERCURY] ?: (((rashiIndexFromLongitude(snap.siderealLongitudes.getValue(Planet.MERCURY)) - lagnaIdx + 12) % 12) + 1)
+        if (profile.id == MuhurthaProfileId.BUSINESS_OPENING) {
+            val businessBoostHouses = setOf(1, 4, 5, 7, 9, 10, 11) // Kendra, Trikona, 11th
+            if (mercuryHouse in businessBoostHouses) {
+                bonusScore += 2
+                bonusBadges += "Budha H$mercuryHouse (+2)"
+            }
+            if (guruHouse in businessBoostHouses && guruUnafflicted) {
+                bonusScore += 2
+                bonusBadges += "Guru H$guruHouse (+2)"
+            }
+            if (venusHouse in BONUS_BENEFIC_HOUSES) {
+                bonusScore += 1
+                bonusBadges += "Shukra H$venusHouse (+1)"
+            }
+        } else {
+            if (venusHouse in BONUS_BENEFIC_HOUSES) {
+                bonusScore += 2
+                bonusBadges += "Shukra H$venusHouse (+2)"
+            }
+            if (mercuryHouse in BONUS_BENEFIC_HOUSES) {
+                bonusScore += 2
+                bonusBadges += "Budha H$mercuryHouse (+2)"
+            }
         }
 
         return ShastricEvaluation(

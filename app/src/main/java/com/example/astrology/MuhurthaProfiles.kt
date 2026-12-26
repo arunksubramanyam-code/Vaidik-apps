@@ -13,7 +13,8 @@ enum class ParticipantMode {
     CHILD,
     YAJAMANA,
     VATU,
-    MOTHER
+    MOTHER,
+    BUSINESS
 }
 
 enum class PanchakaType(
@@ -50,6 +51,7 @@ enum class MuhurthaProfileId {
     UPANAYANA,
     GRUHARAMBHA,
     SHOP_OPENING,
+    BUSINESS_OPENING,
     NEW_JOB,
     SEEMANTA
 }
@@ -80,7 +82,8 @@ data class MuhurthaProfile(
     val excludeShukraCombustion: Boolean = false,
     val blockedContextualPanchakas: Set<PanchakaType> = emptySet(),
     val ruleKey: String = "",
-    val preNoonOnly: Boolean = false
+    val preNoonOnly: Boolean = false,
+    val enforceFavorableTaraAndNoAshtama: Boolean = false
 )
 
 object MuhurthaProfiles {
@@ -101,6 +104,7 @@ object MuhurthaProfiles {
     private val SHUDDHA_TITHIS_ALL = setOf(2, 3, 5, 7, 10, 13)
     private val SHUDDHA_TITHIS_STRICT = setOf(2, 3, 5, 7, 10)
     private val SHUDDHA_TITHIS_GRUHARAMBHA = setOf(3, 5, 7, 10, 13)
+    private val SHUDDHA_TITHIS_BUSINESS = setOf(2, 3, 5, 7, 10, 11, 13)
 
     val VIVAHA = MuhurthaProfile(
         id = MuhurthaProfileId.VIVAHA,
@@ -289,6 +293,36 @@ object MuhurthaProfiles {
         ruleKey = "shop_opening"
     )
 
+    val BUSINESS_OPENING = MuhurthaProfile(
+        id = MuhurthaProfileId.BUSINESS_OPENING,
+        englishTitle = "Business Opening",
+        kannadaTitle = "ವ್ಯಾಪಾರ / ಸಂಸ್ಥೆ ಪ್ರಾರಂಭ",
+        sanskritTitle = "व्यापार / संस्था प्रारंभः",
+        shortSummary = "3 modes (Proprietor · Partnership · Company) · Fixed/Dual Lagna · Pure H8 · Tithi 2,3,5,7,10,11,13 · Favorable Tara (2,4,6,8,9)",
+        participantMode = ParticipantMode.BUSINESS,
+        participantLabelEn = "Proprietor / Partners / Company",
+        targetKpCusps = listOf(7, 10),
+        requiredKpHouses = setOf(2, 7, 10, 11),
+        pureMaleficFreeHouses = setOf(8),
+        allowedVaras = setOf(1, 3, 4, 5), // Wed/Thu/Fri (Uttama), Mon (Madhyama); Sun optional if clean
+        optionalSunday = true,
+        allowedTithiShukla = SHUDDHA_TITHIS_BUSINESS,
+        allowedTithiKrishna = SHUDDHA_TITHIS_BUSINESS,
+        allowedNakshatras = setOf(
+            Nakshatra.ASHWINI, Nakshatra.ROHINI, Nakshatra.MRIGASHIRA, Nakshatra.PUNARVASU,
+            Nakshatra.PUSHYA, Nakshatra.UTTARA_PHALGUNI, Nakshatra.HASTA, Nakshatra.CHITRA,
+            Nakshatra.SWATI, Nakshatra.ANURADHA, Nakshatra.UTTARA_ASHADHA, Nakshatra.SHRAVANA,
+            Nakshatra.DHANISHTA, Nakshatra.SHATABHISHA, Nakshatra.UTTARA_BHADRAPADA, Nakshatra.REVATI
+        ),
+        avoidRikta = true,
+        avoidAmavasya = true,
+        excludeGuruCombustion = true,
+        excludeShukraCombustion = true,
+        blockedContextualPanchakas = setOf(PanchakaType.CHORA),
+        ruleKey = "business_opening",
+        enforceFavorableTaraAndNoAshtama = true
+    )
+
     val NEW_JOB = MuhurthaProfile(
         id = MuhurthaProfileId.NEW_JOB,
         englishTitle = "Joining New Job (Udyoga)",
@@ -352,6 +386,7 @@ object MuhurthaProfiles {
         UPANAYANA,
         GRUHARAMBHA,
         SHOP_OPENING,
+        BUSINESS_OPENING,
         NEW_JOB,
         SEEMANTA
     )

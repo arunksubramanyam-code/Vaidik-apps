@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.astrology.AstrologerProfile
 import com.example.astrology.ChildGender
 import com.example.astrology.JanmaPatrikaData
 import com.example.astrology.JanmaPatrikaEngine
@@ -40,6 +41,7 @@ import com.example.ephemeris.CivilDate
 import com.example.ephemeris.GeoLocation
 import com.example.pdf.JanmaPatrikaPdfRenderer
 import com.example.ui.OnePageHoroscopeFormState
+import com.example.ui.components.AstrologerProfileSummaryCard
 import com.example.ui.components.CivilDatePickerDialog
 import com.example.ui.components.LocationConfigDialog
 import com.example.ui.theme.LocalStatusColors
@@ -50,10 +52,12 @@ import kotlinx.coroutines.withContext
 @Composable
 fun OnePageHoroscopeScreen(
     form: OnePageHoroscopeFormState,
+    astrologerProfile: AstrologerProfile,
     ayanamsha: AyanamshaType,
     masaSystem: com.example.astrology.MasaSystem,
     language: com.example.astrology.PatrikaLanguage = com.example.astrology.PatrikaLanguage.KN,
     onUpdateForm: (OnePageHoroscopeFormState) -> Unit,
+    onOpenAstrologerDialog: () -> Unit,
     onStageChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -76,12 +80,13 @@ fun OnePageHoroscopeScreen(
         form.birthHour,
         form.birthMinute,
         form.birthPlace,
-        form.astrologerName,
-        form.astrologerContact,
+        astrologerProfile,
+        form.includeAstrologerInPdf,
         ayanamsha,
         masaSystem
     ) {
         if (form.stage >= 2) {
+            val includeAstro = form.includeAstrologerInPdf && astrologerProfile.hasAnyDetails
             value = withContext(Dispatchers.Default) {
                 JanmaPatrikaEngine.generate(
                     name = form.name.ifBlank { "Native" },
@@ -95,8 +100,9 @@ fun OnePageHoroscopeScreen(
                     ayanamsha = ayanamsha,
                     masaSystem = masaSystem,
                     gotra = form.gotra,
-                    astrologerName = form.astrologerName,
-                    astrologerContact = form.astrologerContact
+                    astrologerName = if (includeAstro) astrologerProfile.name else "",
+                    astrologerTitle = if (includeAstro) astrologerProfile.title else "",
+                    astrologerContact = if (includeAstro) astrologerProfile.displayContactLine() else ""
                 )
             }
         }
@@ -165,7 +171,9 @@ fun OnePageHoroscopeScreen(
             when (stage) {
                 1 -> HoroscopeDetailsFormStage(
                     form = form,
+                    astrologerProfile = astrologerProfile,
                     onUpdateForm = onUpdateForm,
+                    onOpenAstrologerDialog = onOpenAstrologerDialog,
                     onPickDate = { showDatePicker = true },
                     onPickPlace = { showPlaceDialog = true },
                     onPreviewClick = { onStageChange(2) }
@@ -173,10 +181,14 @@ fun OnePageHoroscopeScreen(
 
                 2 -> HoroscopePreviewStage(
                     data = patrikaData,
+                    astrologerProfile = astrologerProfile,
+                    includeAstrologerInPdf = form.includeAstrologerInPdf,
                     useParchment = form.useParchment,
                     language = language,
                     isSaving = isSavingPdf,
                     onToggleParchment = { onUpdateForm(form.copy(useParchment = it)) },
+                    onToggleIncludeAstrologer = { onUpdateForm(form.copy(includeAstrologerInPdf = it)) },
+                    onEditAstrologerProfile = onOpenAstrologerDialog,
                     onEditClick = { onStageChange(1) },
                     onDownloadClick = {
                         val d = patrikaData ?: return@HoroscopePreviewStage
@@ -246,8 +258,7 @@ fun OnePageHoroscopeScreen(
                             OnePageHoroscopeFormState(
                                 birthDate = CivilDate.today(5.5),
                                 birthPlace = form.birthPlace,
-                                astrologerName = form.astrologerName,
-                                astrologerContact = form.astrologerContact
+                                includeAstrologerInPdf = astrologerProfile.hasAnyDetails
                             )
                         )
                     }
@@ -336,7 +347,9 @@ private fun HoroscopeStageChip(
 @Composable
 private fun HoroscopeDetailsFormStage(
     form: OnePageHoroscopeFormState,
+    astrologerProfile: AstrologerProfile,
     onUpdateForm: (OnePageHoroscopeFormState) -> Unit,
+    onOpenAstrologerDialog: () -> Unit,
     onPickDate: () -> Unit,
     onPickPlace: () -> Unit,
     onPreviewClick: () -> Unit
@@ -501,28 +514,13 @@ private fun HoroscopeDetailsFormStage(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            Text(
-                text = "Astrologer Details (optional · saved for future PDFs)",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
-            OutlinedTextField(
-                value = form.astrologerName,
-                onValueChange = { onUpdateForm(form.copy(astrologerName = it)) },
-                label = { Text("Astrologer's Name") },
-                placeholder = { Text("e.g. Pt. Raghavendra Shastri") },
-                leadingIcon = { Icon(Icons.Outlined.Badge, contentDescription = null) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("horoscope_astrologer_name_input")
-            )
-            OutlinedTextField(
-                value = form.astrologerContact,
-                onValueChange = { onUpdateForm(form.copy(astrologerContact = it)) },
-                label = { Text("Contact Details (phone / WhatsApp / address)") },
-                placeholder = { Text("e.g. +91 98450 00000 · Jayanagar, Bengaluru") },
-                leadingIcon = { Icon(Icons.Outlined.Call, contentDescription = null) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("horoscope_astrologer_contact_input")
+            AstrologerProfileSummaryCard(
+                profile = astrologerProfile,
+                includeInPdf = form.includeAstrologerInPdf,
+                onToggleInclude = { onUpdateForm(form.copy(includeAstrologerInPdf = it)) },
+                onEditProfile = onOpenAstrologerDialog,
+                toggleTestTag = "horoscope_include_astro_toggle",
+                editTestTag = "horoscope_edit_astro_profile_link"
             )
 
             Button(
@@ -544,10 +542,14 @@ private fun HoroscopeDetailsFormStage(
 @Composable
 private fun HoroscopePreviewStage(
     data: JanmaPatrikaData?,
+    astrologerProfile: AstrologerProfile,
+    includeAstrologerInPdf: Boolean,
     useParchment: Boolean,
     language: com.example.astrology.PatrikaLanguage,
     isSaving: Boolean,
     onToggleParchment: (Boolean) -> Unit,
+    onToggleIncludeAstrologer: (Boolean) -> Unit,
+    onEditAstrologerProfile: () -> Unit,
     onEditClick: () -> Unit,
     onDownloadClick: () -> Unit
 ) {
@@ -585,6 +587,15 @@ private fun HoroscopePreviewStage(
                 modifier = Modifier.weight(1f).testTag("horoscope_bg_white")
             )
         }
+
+        AstrologerProfileSummaryCard(
+            profile = astrologerProfile,
+            includeInPdf = includeAstrologerInPdf,
+            onToggleInclude = onToggleIncludeAstrologer,
+            onEditProfile = onEditAstrologerProfile,
+            toggleTestTag = "horoscope_preview_include_astro_toggle",
+            editTestTag = "horoscope_preview_edit_astro_profile_link"
+        )
 
         // Inline A4 Sheet Preview
         Surface(

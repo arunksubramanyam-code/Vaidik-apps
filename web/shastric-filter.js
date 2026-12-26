@@ -30,6 +30,7 @@
     UPANAYANA: [0, 1, 2, 3, 4, 10, 11],
     GRUHARAMBHA: [0, 1, 3, 4, 6, 10],
     SHOP_OPENING: [1, 2, 4, 5, 6, 8, 10, 11],
+    BUSINESS_OPENING: [1, 2, 4, 5, 8, 10, 11],
     NEW_JOB: [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11],
     SEEMANTA: [0, 8, 11]
   };
@@ -338,17 +339,33 @@
     const activePenalties = shields.length > 0 ? [] : tier2;
     const clearedPenalties = shields.length > 0 ? tier2 : [];
 
-    // Benefic Score Bonus (Venus or Mercury in 1, 4, 5, 9, 10)
+    // Benefic Score Bonus
     const bonusBadges = [];
     let bonusScore = 0;
-    if (BONUS_BENEFIC_HOUSES.includes(venusHouse)) {
-      bonusScore += 2;
-      bonusBadges.push(`Shukra H${venusHouse} (+2)`);
-    }
     const mercuryHouse = chart.planetHouses.MERCURY || 0;
-    if (BONUS_BENEFIC_HOUSES.includes(mercuryHouse)) {
-      bonusScore += 2;
-      bonusBadges.push(`Budha H${mercuryHouse} (+2)`);
+    if (profile.id === 'BUSINESS_OPENING') {
+      const businessBoostHouses = [1, 4, 5, 7, 9, 10, 11];
+      if (businessBoostHouses.includes(mercuryHouse)) {
+        bonusScore += 2;
+        bonusBadges.push(`Budha H${mercuryHouse} (+2)`);
+      }
+      if (businessBoostHouses.includes(guruHouse) && guruSep >= 11.0 && !guruAfflicted) {
+        bonusScore += 2;
+        bonusBadges.push(`Guru H${guruHouse} (+2)`);
+      }
+      if (BONUS_BENEFIC_HOUSES.includes(venusHouse)) {
+        bonusScore += 1;
+        bonusBadges.push(`Shukra H${venusHouse} (+1)`);
+      }
+    } else {
+      if (BONUS_BENEFIC_HOUSES.includes(venusHouse)) {
+        bonusScore += 2;
+        bonusBadges.push(`Shukra H${venusHouse} (+2)`);
+      }
+      if (BONUS_BENEFIC_HOUSES.includes(mercuryHouse)) {
+        bonusScore += 2;
+        bonusBadges.push(`Budha H${mercuryHouse} (+2)`);
+      }
     }
 
     return {

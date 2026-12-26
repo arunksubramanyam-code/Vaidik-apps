@@ -27,6 +27,7 @@ import com.example.astrology.MuhurthaSuiteEngine.PatrikaMetadata
 import com.example.astrology.PatrikaLanguage
 import com.example.pdf.ArunodayaPatrikaPdfExporter
 import com.example.ui.ArunodayaUiState
+import com.example.ui.components.AstrologerProfileSummaryCard
 import com.example.ui.theme.LocalStatusColors
 import com.example.ui.theme.TabularMono
 
@@ -35,6 +36,7 @@ fun Step4PatrikaScreen(
     state: ArunodayaUiState,
     onLanguageSelected: (PatrikaLanguage) -> Unit,
     onMetadataChange: (PatrikaMetadata) -> Unit,
+    onOpenAstrologerDialog: () -> Unit,
     onMoveItem: (Int, Int) -> Unit,
     onRemoveItem: (String) -> Unit,
     onGoToDates: () -> Unit,
@@ -130,12 +132,20 @@ fun Step4PatrikaScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = state.patrikaMetadata.astrologerSignature,
-                        onValueChange = { onMetadataChange(state.patrikaMetadata.copy(astrologerSignature = it)) },
-                        label = { Text("Astrologer Signature / Footer") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    AstrologerProfileSummaryCard(
+                        profile = state.astrologerProfile,
+                        includeInPdf = state.patrikaMetadata.includeAstrologerInPdf,
+                        onToggleInclude = { checked ->
+                            onMetadataChange(
+                                state.patrikaMetadata.copy(
+                                    includeAstrologerInPdf = checked,
+                                    astrologerSignature = state.astrologerProfile.formattedSignature()
+                                )
+                            )
+                        },
+                        onEditProfile = onOpenAstrologerDialog,
+                        toggleTestTag = "patrika_include_astro_toggle",
+                        editTestTag = "patrika_edit_astro_profile_link"
                     )
                 }
             }

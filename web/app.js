@@ -11,6 +11,7 @@
   const I = window.ArunodayaI18n;
   const JI = window.ArunodayaJyotishaI18n;
   const JP = window.JanmaPatrika;
+  const AC = window.AvakahadaChakra;
 
   function esc(val) {
     return String(val == null ? '' : val)
@@ -18,10 +19,70 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  const ASTRO_PROFILE_KEY = 'arunodaya_astrologer_profile';
+
+  function loadAstroProfile() {
+    try {
+      const raw = localStorage.getItem(ASTRO_PROFILE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            name: String(parsed.name || '').trim(),
+            title: String(parsed.title || '').trim(),
+            phone: String(parsed.phone || '').trim(),
+            city: String(parsed.city || '').trim()
+          };
+        }
+      }
+    } catch (e) { /* fall through to legacy migration */ }
+    const legacyName = (localStorage.getItem('arunodaya_astrologer_name') || '').trim();
+    const legacyContact = (localStorage.getItem('arunodaya_astrologer_contact') || '').trim();
+    const migrated = { name: legacyName, title: '', phone: legacyContact, city: '' };
+    if (legacyName || legacyContact) {
+      try { localStorage.setItem(ASTRO_PROFILE_KEY, JSON.stringify(migrated)); } catch (e) {}
+    }
+    return migrated;
+  }
+
+  function hasAstroProfile(p) {
+    return Boolean(p && (p.name || p.title || p.phone || p.city));
+  }
+
+  function saveAstroProfile(p) {
+    const clean = {
+      name: String((p && p.name) || '').trim(),
+      title: String((p && p.title) || '').trim(),
+      phone: String((p && p.phone) || '').trim(),
+      city: String((p && p.city) || '').trim()
+    };
+    try { localStorage.setItem(ASTRO_PROFILE_KEY, JSON.stringify(clean)); } catch (e) {}
+    return clean;
+  }
+
+  function formatAstroContactLine(p) {
+    if (!p) return '';
+    return [p.phone, p.city].filter(Boolean).join(' · ');
+  }
+
+  function formatAstroHeadline(p) {
+    if (!p) return '';
+    return [p.name, p.title].filter(Boolean).join(', ');
+  }
+
+  function formatAstroSignature(p) {
+    if (!p) return '';
+    return [formatAstroHeadline(p), formatAstroContactLine(p)].filter(Boolean).join(' · ');
+  }
+
+  const initialAstroProfile = loadAstroProfile();
+  const initialHasAstro = hasAstroProfile(initialAstroProfile);
+
   const today = E.CivilDate.today(5.5);
   const state = {
     section: 'MUHURTHA',
     step: 1,
+    astrologerProfile: initialAstroProfile,
     horoscope: {
       stage: 1,
       name: '',
@@ -32,8 +93,7 @@
       birthDateIso: today.formatIso(),
       birthTime: '06:30',
       birthPlace: E.LOCATION_PRESETS[0],
-      astrologerName: localStorage.getItem('arunodaya_astrologer_name') || '',
-      astrologerContact: localStorage.getItem('arunodaya_astrologer_contact') || '',
+      includeAstrologer: initialHasAstro,
       useParchment: true
     },
     lang: localStorage.getItem('arunodaya_lang') || 'en',
@@ -41,6 +101,10 @@
     ayanamshaId: 'LAHIRI',
     location: E.LOCATION_PRESETS[0],
     profileId: 'VIVAHA',
+    businessMode: 'PROPRIETOR',
+    companyName: '',
+    companyDetectedSyllable: '',
+    companyManualOverride: false,
     participants: S.defaultParticipantsFor(S.profileById('VIVAHA')),
     readiness: [],
     startDate: today,
@@ -57,7 +121,7 @@
     minDuration: 4,
     lagnaReport: null,
     shortlist: [],
-    meta: { yajamanaName: '', gotra: '', venueCity: E.LOCATION_PRESETS[0].name, signature: 'Arunodaya Darpana — Jyotisha Acharya' }
+    meta: { yajamanaName: '', gotra: '', venueCity: E.LOCATION_PRESETS[0].name, includeAstrologer: initialHasAstro }
   };
 
   function fontClass() {
@@ -145,10 +209,16 @@
   function runLagnaScan() {
     if (!state.selectedDate) return;
     const profile = S.profileById(state.profileId);
+    const bizCtx = state.profileId === 'BUSINESS_OPENING' ? {
+      mode: state.businessMode,
+      companyName: String(state.companyName || '').trim(),
+      detectedSyllable: state.companyDetectedSyllable || '',
+      isManualOverride: Boolean(state.companyManualOverride)
+    } : null;
     state.lagnaReport = S.scanExactMuhurthaWindows(
       profile, state.selectedDate, state.readiness, state.location, state.ayanamshaId,
       state.masaSystem, state.strictPanchaka, state.scanStartHour, state.scanEndHour, state.minDuration,
-      !state.useCustomScanBounds
+      !state.useCustomScanBounds, bizCtx
     );
   }
 
@@ -174,7 +244,85 @@
       </button>
     `).join('');
 
-    const participantCards = state.participants.map((p, idx) => {
+    const isBusiness = state.profileId === 'BUSINESS_OPENING';
+    const isCompanyMode = isBusiness && state.businessMode === 'COMPANY';
+    const bizMatch = (isCompanyMode && AC) ? AC.deriveFromName(state.companyName) : null;
+
+    const bizModeHtml = isBusiness ? `
+      <div class="card">
+        <div class="row between" style="margin-bottom:8px">
+          <h3 style="margin:0;color:var(--maroon)">Business Structure Mode</h3>
+        </div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          ${(AC ? AC.BUSINESS_MODES.map((m) => m.id) : ['PROPRIETOR', 'PARTNERSHIP', 'COMPANY']).map((modeId) => `
+            <button type="button" class="btn-chip ${state.businessMode === modeId ? 'active' : ''}" data-biz-mode="${modeId}" style="min-height:44px">
+              ${esc(AC ? AC.businessModeLabel(modeId, state.lang) : modeId)}
+            </button>
+          `).join('')}
+        </div>
+        ${state.businessMode === 'PARTNERSHIP' ? `
+          <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#FFF7EA;border:1px solid #E5C896;font-size:0.84rem;color:var(--ink)">
+            Enter the two most critical partners—typically the Largest Shareholder and the Primary Executioner / Managing Partner
+          </div>
+        ` : ''}
+      </div>
+    ` : '';
+
+    function renderCompanyBadgeInner(match, manual) {
+      if (!match) {
+        return `<p class="muted" style="margin:0">Type a company or brand name to auto-derive its Nama Nakshatra, Pada &amp; Rashi using the 108-syllable Avakahada Chakra.</p>`;
+      }
+      const tone = manual ? 'var(--warn)' : 'var(--ok)';
+      const bg = manual ? '#FFF7EA' : '#EDF8F2';
+      const bd = manual ? '#E5C896' : '#B7E1C8';
+      return `
+        <div style="padding:10px 12px;border-radius:10px;background:${bg};border:1px solid ${bd}">
+          <div class="row between" style="gap:6px">
+            <strong style="color:${tone}">Detected syllable: &ldquo;${esc(match.matchedSyllable)}&rdquo;</strong>
+            <span class="badge ${manual ? 'badge-warn' : 'badge-ok'}">${manual ? 'Manual Override' : 'Auto Nama'}</span>
+          </div>
+          <div style="margin-top:4px;font-size:0.86rem">
+            ${manual
+              ? `Auto-detected: <strong>${esc(match.nakshatra.displayName)}</strong> P${match.pada} (${esc(match.rashi.sanskritName)}) · Using override below`
+              : `Nama Nakshatra: <strong>${esc(match.nakshatra.displayName)}</strong> · Pada ${match.pada} · Rashi: <strong>${esc(match.rashi.displayLabel)}</strong>`}
+          </div>
+          ${match.isAmbiguous && match.ambiguityNote ? `<div style="margin-top:4px;font-size:0.8rem;color:var(--warn)">⚠ ${esc(match.ambiguityNote)}</div>` : ''}
+        </div>
+      `;
+    }
+
+    const companyCardHtml = isCompanyMode ? (() => {
+      const p = state.participants[0];
+      const nakObj = V.nakshatraById(p.nakId);
+      const nakOpts = V.NAKSHATRAS.map((n) => `<option value="${n.id}" ${n.id === p.nakId ? 'selected' : ''}>${n.number}. ${n.displayName}</option>`).join('');
+      const rashiOpts = nakObj.validRashis.map((ra) => `<option value="${ra.id}" ${ra.id === p.rashiId ? 'selected' : ''}>${ra.displayLabel}</option>`).join('');
+      return `
+        <div class="card">
+          <h3 style="margin-top:0;color:var(--maroon)">Company / Brand Name (Avakahada Chakra)</h3>
+          <label class="field">Company / Entity / Brand Name
+            <input class="input" id="companyNameInput" value="${esc(state.companyName)}" placeholder="e.g., Sri Lakshmi Traders, Kaveri Tech" />
+          </label>
+          <div id="companyAutoBadge" style="margin-top:10px">
+            ${renderCompanyBadgeInner(bizMatch, state.companyManualOverride)}
+          </div>
+          <div class="grid-2" style="margin-top:10px">
+            <label class="field">Nama Nakshatra (Manual Override)
+              <select class="input" id="companyNakSelect" data-pnak="0">${nakOpts}</select>
+            </label>
+            <label class="field">Valid Rashi
+              <select class="input" id="companyRashiSelect" data-prashi="0">${rashiOpts}</select>
+            </label>
+          </div>
+          ${state.companyManualOverride && bizMatch ? `
+            <div style="margin-top:10px">
+              <button type="button" class="btn-outline" id="companyResetAutoBtn" style="min-height:44px">Reset to Auto</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    })() : '';
+
+    const participantCards = isCompanyMode ? companyCardHtml : state.participants.map((p, idx) => {
       const r = state.readiness[idx];
       const nakObj = V.nakshatraById(p.nakId);
       const nakOpts = V.NAKSHATRAS.map((n) => `<option value="${n.id}" ${n.id === p.nakId ? 'selected' : ''}>${n.number}. ${n.displayName}</option>`).join('');
@@ -255,9 +403,10 @@
     el.innerHTML = `
       <div class="card">
         <h2 class="${fontClass()}">${esc(tr.step1Title)}</h2>
-        <p class="muted ${fontClass()}">${esc(tr.selectProfileHint || 'Select one of the 9 modular Shastric Muhurtha profiles.')}</p>
+        <p class="muted ${fontClass()}">${esc(tr.selectProfileHint || 'Select one of the 10 modular Shastric Muhurtha profiles.')}</p>
         <div class="profile-grid" style="margin-top:12px">${profileCards}</div>
       </div>
+      ${bizModeHtml}
       ${participantCards}
       <div class="card card-warm">
         <h3 class="${fontClass()}">${esc(tr.yajamanaReadiness || 'Yajamana Readiness Card')} · ${esc(profileTitle(active))}</h3>
@@ -268,10 +417,76 @@
 
     el.querySelectorAll('[data-profile]').forEach((b) => b.onclick = () => {
       state.profileId = b.dataset.profile;
-      state.participants = S.defaultParticipantsFor(S.profileById(state.profileId));
+      state.participants = S.defaultParticipantsFor(S.profileById(state.profileId), state.businessMode);
+      if (state.profileId === 'BUSINESS_OPENING' && state.businessMode === 'COMPANY' && state.companyName && AC) {
+        state.participants[0].name = state.companyName;
+        const m = AC.deriveFromName(state.companyName);
+        if (m && !state.companyManualOverride) {
+          state.participants[0].nakId = m.nakshatra.id;
+          state.participants[0].rashiId = m.rashi.id;
+          state.companyDetectedSyllable = m.matchedSyllable;
+        }
+      }
       state.dateSummary = null; state.selectedDate = null; state.lagnaReport = null;
       render();
     });
+    el.querySelectorAll('[data-biz-mode]').forEach((b) => b.onclick = () => {
+      state.businessMode = b.dataset.bizMode;
+      state.participants = S.defaultParticipantsFor(S.profileById('BUSINESS_OPENING'), state.businessMode);
+      if (state.businessMode === 'COMPANY' && state.companyName && AC) {
+        state.participants[0].name = state.companyName;
+        const m = AC.deriveFromName(state.companyName);
+        if (m && !state.companyManualOverride) {
+          state.participants[0].nakId = m.nakshatra.id;
+          state.participants[0].rashiId = m.rashi.id;
+          state.companyDetectedSyllable = m.matchedSyllable;
+        }
+      }
+      state.dateSummary = null; state.selectedDate = null; state.lagnaReport = null;
+      render();
+    });
+    const compInp = document.getElementById('companyNameInput');
+    if (compInp) {
+      compInp.oninput = () => {
+        state.companyName = compInp.value;
+        state.participants[0].name = compInp.value;
+        if (!compInp.value.trim()) {
+          state.companyManualOverride = false;
+          state.companyDetectedSyllable = '';
+        }
+        const m = AC ? AC.deriveFromName(compInp.value) : null;
+        state.companyDetectedSyllable = m ? m.matchedSyllable : '';
+        if (m && !state.companyManualOverride) {
+          state.participants[0].nakId = m.nakshatra.id;
+          state.participants[0].rashiId = m.rashi.id;
+          const nSel = document.getElementById('companyNakSelect');
+          const rSel = document.getElementById('companyRashiSelect');
+          if (nSel) nSel.value = m.nakshatra.id;
+          if (rSel) {
+            const nObj = V.nakshatraById(m.nakshatra.id);
+            rSel.innerHTML = nObj.validRashis.map((ra) => `<option value="${ra.id}" ${ra.id === m.rashi.id ? 'selected' : ''}>${ra.displayLabel}</option>`).join('');
+            rSel.value = m.rashi.id;
+          }
+        }
+        const badgeEl = document.getElementById('companyAutoBadge');
+        if (badgeEl) badgeEl.innerHTML = renderCompanyBadgeInner(m, state.companyManualOverride);
+        state.dateSummary = null; state.lagnaReport = null;
+      };
+    }
+    const resetAutoBtn = document.getElementById('companyResetAutoBtn');
+    if (resetAutoBtn) {
+      resetAutoBtn.onclick = () => {
+        state.companyManualOverride = false;
+        const m = AC ? AC.deriveFromName(state.companyName) : null;
+        if (m) {
+          state.participants[0].nakId = m.nakshatra.id;
+          state.participants[0].rashiId = m.rashi.id;
+          state.companyDetectedSyllable = m.matchedSyllable;
+        }
+        state.dateSummary = null; state.lagnaReport = null;
+        render();
+      };
+    }
     el.querySelectorAll('[data-pmode]').forEach((b) => b.onclick = () => {
       const [i, m] = b.dataset.pmode.split(':');
       state.participants[Number(i)].useBirth = (m === 'birth');
@@ -322,12 +537,19 @@
     el.querySelectorAll('[data-pnak]').forEach((sel) => sel.onchange = () => {
       const p = state.participants[Number(sel.dataset.pnak)];
       p.nakId = sel.value;
+      if (state.profileId === 'BUSINESS_OPENING' && state.businessMode === 'COMPANY' && p.id === 'company') {
+        state.companyManualOverride = true;
+      }
       const nObj = V.nakshatraById(p.nakId);
       if (!nObj.validRashis.some((ra) => ra.id === p.rashiId)) p.rashiId = nObj.validRashis[0].id;
       state.dateSummary = null; render();
     });
     el.querySelectorAll('[data-prashi]').forEach((sel) => sel.onchange = () => {
-      state.participants[Number(sel.dataset.prashi)].rashiId = sel.value;
+      const p = state.participants[Number(sel.dataset.prashi)];
+      p.rashiId = sel.value;
+      if (state.profileId === 'BUSINESS_OPENING' && state.businessMode === 'COMPANY' && p.id === 'company') {
+        state.companyManualOverride = true;
+      }
       state.dateSummary = null; render();
     });
     document.getElementById('toStep2Btn').onclick = () => goToStep(2);
@@ -366,6 +588,7 @@
         <div><div class="stat-val">${sum.excludedCombust}</div><div class="stat-lbl">${esc(tr.combust || 'Combust')}</div></div>
         <div><div class="stat-val" style="color:var(--bad)">${sum.excludedMahadosha || 0}</div><div class="stat-lbl">${esc(tr.dosha || 'Dosha')}</div></div>
         <div><div class="stat-val">${sum.excludedVishti}</div><div class="stat-lbl">${esc(tr.vishti || 'Vishti')}</div></div>
+        ${(sum.excludedTaraChandra > 0 || profile.enforceFavorableTaraAndNoAshtama) ? `<div><div class="stat-val" style="color:var(--warn)">${sum.excludedTaraChandra || 0}</div><div class="stat-lbl">Tara/8th</div></div>` : ''}
       </div>
       <div class="row">
         <span class="muted"><strong>Sort:</strong></span>
@@ -499,6 +722,18 @@
                 <div class="muted ${fontClass()}">
                   KP Cusp ${w.targetCusp} CSL: <strong>${esc(w.targetCsl.displayName)}</strong> → H[${w.matchedHouses.join(',')}] · Panchaka: <strong>${esc(locPanchaka)}</strong> (Rem ${w.panchaka.remDisplay})
                 </div>
+                ${(w.evals && w.evals.length) ? `
+                  <div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap">
+                    ${w.evals.map((ev) => {
+                      const shortLbl = (ev.name && ev.name.trim()) ? ev.name.trim()
+                        : String(ev.role || '').startsWith('Key Partner 1') ? 'Partner 1'
+                        : String(ev.role || '').startsWith('Key Partner 2') ? 'Partner 2'
+                        : (ev.displayLabel || ev.role || 'Participant');
+                      const isBad = ev.isAshtama || ev.tara.status === 'INAUSPICIOUS';
+                      return `<span class="badge ${isBad ? 'badge-bad' : 'badge-ok'}">${esc(shortLbl)}: ${esc(ev.tara.name)} (Ch H${ev.chandra.houseFromJanma})</span>`;
+                    }).join('')}
+                  </div>
+                ` : ''}
                 ${(se.shields.length || se.bonusBadges.length || se.clearedPenalties.length || se.activePenalties.length || trimmedNotes.length) ? `
                   <div class="row" style="margin-top:6px;gap:6px">
                     ${se.shields.map((s) => `<span class="badge badge-shield ${fontClass()}">🛡 ${esc(JI ? JI.translateShield(s, state.lang) : s)}</span>`).join('')}
@@ -533,10 +768,41 @@
     });
   }
 
+  function astroSummaryHtml(checkId, isChecked, editBtnId) {
+    const p = state.astrologerProfile;
+    const saved = hasAstroProfile(p);
+    const headline = formatAstroHeadline(p);
+    const contact = formatAstroContactLine(p);
+    return `
+      <div class="astro-summary-box">
+        <div class="row between" style="gap:6px">
+          <div style="min-width:0;flex:1">
+            <div style="font-size:0.8rem;font-weight:700;color:var(--maroon)">Astrologer / Purohit Profile</div>
+            ${saved ? `
+              <div class="muted" style="color:var(--ink);margin-top:2px">
+                <strong>${esc(headline || p.phone || p.city)}</strong>${(headline && contact) ? ` · ${esc(contact)}` : (!headline && p.phone && p.city ? ` · ${esc(p.city)}` : '')}
+              </div>
+            ` : `
+              <div class="muted" style="margin-top:2px">No default profile saved yet. Add your name, credentials, phone &amp; city once to reuse on all PDFs.</div>
+            `}
+          </div>
+          <button type="button" class="link-btn" id="${editBtnId}">Edit Default Details</button>
+        </div>
+        <label class="toggle-check-row" for="${checkId}">
+          <input type="checkbox" id="${checkId}" ${isChecked ? 'checked' : ''} />
+          <span>Include Astrologer Details in PDF</span>
+        </label>
+      </div>
+    `;
+  }
+
   function renderStep4() {
     const el = document.getElementById('step4View');
     const tr = I.t(state.lang);
     const fCls = fontClass();
+    const ap = state.astrologerProfile;
+    const showAstroFooter = Boolean(state.meta.includeAstrologer && hasAstroProfile(ap));
+    const astroSig = showAstroFooter ? formatAstroSignature(ap) : '';
 
     el.innerHTML = `
       <div class="card no-print">
@@ -551,7 +817,9 @@
           <label class="field">Yajamana Name<input class="input" id="mYajamana" value="${esc(state.meta.yajamanaName)}" placeholder="e.g. Sri Raghavendra Rao" /></label>
           <label class="field">Gotra<input class="input" id="mGotra" value="${esc(state.meta.gotra)}" placeholder="e.g. Bharadwaja" /></label>
           <label class="field">Venue / City<input class="input" id="mVenue" value="${esc(state.meta.venueCity)}" /></label>
-          <label class="field">Astrologer Signature / Footer<input class="input" id="mSig" value="${esc(state.meta.signature)}" /></label>
+        </div>
+        <div style="margin-top:12px">
+          ${astroSummaryHtml('mIncludeAstro', state.meta.includeAstrologer, 'mEditAstroBtn')}
         </div>
       </div>
 
@@ -581,12 +849,33 @@
               </div>
               <div class="sankalpa-box ${fCls}">${esc(S.formatSwastishreeSankalpa(state.lang, w))}</div>
               <div class="muted">Lagna: ${esc(w.lagnaSpanText)} · Pushkara D9 #${w.lagnaD9.navamshaInSign} · D60: ${esc(w.representativeLagnaD60.name)} #${w.representativeLagnaD60.number} · KP Cusp ${w.targetCusp} CSL: ${esc(w.targetCsl.displayName)} (H${w.matchedHouses.join(',')}) · Panchaka: ${esc(w.panchaka.en)}</div>
-              ${w.evals && w.evals.length ? `<div style="font-size:0.78rem;color:var(--ok);font-weight:600">${w.evals.map((ev) => `${esc(ev.displayLabel)}: Tara #${ev.tara.index} ${esc(ev.tara.name)}, Chandra H${ev.chandra.houseFromJanma}`).join('  |  ')}</div>` : ''}
+              ${w.businessContext ? (() => {
+                const bc = w.businessContext;
+                if (bc.mode === 'PARTNERSHIP') {
+                  return `<div style="font-size:0.8rem;color:var(--maroon);margin-top:4px;line-height:1.45">
+                    <div><strong>Mode:</strong> Partnership (2 Key Partners)</div>
+                    ${(w.evals || []).map((ev) => `<div><strong>${esc(ev.role || 'Partner')}:</strong> ${esc(ev.displayLabel)} (${esc(ev.janmaNakshatra ? ev.janmaNakshatra.displayName : '')}${ev.janmaRashi ? ' / ' + esc(ev.janmaRashi.sanskritName) : ''}) · Tara #${ev.tara.index} ${esc(ev.tara.name)} · Chandra H${ev.chandra.houseFromJanma}</div>`).join('')}
+                  </div>`;
+                }
+                if (bc.mode === 'COMPANY') {
+                  const ev = (w.evals || [])[0];
+                  const nakName = ev && ev.janmaNakshatra ? ev.janmaNakshatra.displayName : '';
+                  const rashiName = ev && ev.janmaRashi ? ev.janmaRashi.sanskritName : '';
+                  const sylPart = bc.detectedSyllable ? `, syllable &ldquo;${esc(bc.detectedSyllable)}&rdquo; [${bc.isManualOverride ? 'Manual' : 'Auto'}]` : '';
+                  return `<div style="font-size:0.8rem;color:var(--maroon);margin-top:4px;line-height:1.45">
+                    <strong>Mode:</strong> Company · <strong>${esc(bc.companyName || (ev && ev.displayLabel) || 'Entity')}</strong> · Nama Nakshatra: <strong>${esc(nakName)}</strong> (${esc(rashiName)}${sylPart})${ev ? ` · Tara #${ev.tara.index} ${esc(ev.tara.name)} · Chandra H${ev.chandra.houseFromJanma}` : ''}
+                  </div>`;
+                }
+                const ev = (w.evals || [])[0];
+                return `<div style="font-size:0.8rem;color:var(--maroon);margin-top:4px;line-height:1.45">
+                  <strong>Mode:</strong> Proprietor · Owner: <strong>${esc(ev ? ev.displayLabel : '')}</strong>${ev && ev.janmaNakshatra ? ` (${esc(ev.janmaNakshatra.displayName)} / ${esc(ev.janmaRashi ? ev.janmaRashi.sanskritName : '')})` : ''}${ev ? ` · Tara #${ev.tara.index} ${esc(ev.tara.name)} · Chandra H${ev.chandra.houseFromJanma}` : ''}
+                </div>`;
+              })() : (w.evals && w.evals.length ? `<div style="font-size:0.78rem;color:var(--ok);font-weight:600">${w.evals.map((ev) => `${esc(ev.displayLabel)}: Tara #${ev.tara.index} ${esc(ev.tara.name)}, Chandra H${ev.chandra.houseFromJanma}`).join('  |  ')}</div>` : '')}
             </div>
           `).join('')}
-          <div style="display:flex;justify-content:space-between;border-top:1px solid var(--gold);padding-top:10px;font-size:0.78rem;color:var(--muted);margin-top:8px">
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;border-top:1px solid var(--gold);padding-top:10px;font-size:0.78rem;color:var(--muted);margin-top:8px">
             <span>Arunodaya Darpana — Complete Muhurtha Engine</span>
-            <span>${esc(state.meta.signature)}</span>
+            ${astroSig ? `<span style="color:var(--ink);font-weight:600">${esc(astroSig)}</span>` : ''}
           </div>
         </div>
       `}
@@ -596,7 +885,11 @@
       const inp = document.getElementById(id);
       if (inp) inp.oninput = () => { state.meta[key] = inp.value; };
     };
-    bind('mYajamana', 'yajamanaName'); bind('mGotra', 'gotra'); bind('mVenue', 'venueCity'); bind('mSig', 'signature');
+    bind('mYajamana', 'yajamanaName'); bind('mGotra', 'gotra'); bind('mVenue', 'venueCity');
+    const mInc = document.getElementById('mIncludeAstro');
+    if (mInc) mInc.onchange = () => { state.meta.includeAstrologer = mInc.checked; render(); };
+    const mEdit = document.getElementById('mEditAstroBtn');
+    if (mEdit) mEdit.onclick = () => openAstroProfileModal();
     const pBtn = document.getElementById('printPatrikaBtn');
     if (pBtn) pBtn.onclick = () => { renderStep4(); window.print(); };
     el.querySelectorAll('[data-move]').forEach((b) => b.onclick = () => {
@@ -708,6 +1001,8 @@
 
   function buildHoroscopeData() {
     const h = state.horoscope;
+    const ap = state.astrologerProfile;
+    const includeAstro = Boolean(h.includeAstrologer && hasAstroProfile(ap));
     return JP.generate({
       name: h.name,
       fatherName: h.fatherName,
@@ -717,8 +1012,9 @@
       birthDateIso: h.birthDateIso,
       birthTime: h.birthTime,
       birthPlace: h.birthPlace || state.location,
-      astrologerName: h.astrologerName,
-      astrologerContact: h.astrologerContact,
+      astrologerName: includeAstro ? ap.name : '',
+      astrologerTitle: includeAstro ? ap.title : '',
+      astrologerContact: includeAstro ? formatAstroContactLine(ap) : '',
       ayanamshaId: state.ayanamshaId,
       masaSystem: state.masaSystem,
       lang: state.lang
@@ -810,15 +1106,9 @@
               </div>
             </details>
           </div>
-          <div class="grid-2" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
-            <label class="field ${fCls}">${esc(tr.hpAstroName || "Astrologer's Name (optional · saved)")}
-              <input type="text" class="input" id="hpAstroName" value="${esc(h.astrologerName)}" placeholder="e.g. Pt. Raghavendra Shastri" />
-            </label>
-            <label class="field ${fCls}">${esc(tr.hpAstroContact || 'Contact Details (phone / WhatsApp / address · optional)')}
-              <input type="text" class="input" id="hpAstroContact" value="${esc(h.astrologerContact)}" placeholder="e.g. +91 98450 00000 · Jayanagar, Bengaluru" />
-            </label>
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+            ${astroSummaryHtml('hpIncludeAstro', h.includeAstrologer, 'hpEditAstroBtn')}
           </div>
-          <p class="muted" style="margin-top:10px">Tip: Astrologer details are saved on this device and shown neatly in the PDF footer when provided.</p>
           <div style="margin-top:14px">
             <button type="button" class="btn-primary ${fCls}" style="width:100%" id="hpToPreviewBtn">${esc(tr.hpPreviewBtn || 'Preview Horoscope →')}</button>
           </div>
@@ -837,6 +1127,9 @@
               <button type="button" class="btn-chip ${fCls} ${h.useParchment ? 'active' : ''}" id="hpBgParchment">${esc(tr.hpParchment || 'Parchment (#FAF6EE)')}</button>
               <button type="button" class="btn-chip ${fCls} ${!h.useParchment ? 'active' : ''}" id="hpBgWhite">${esc(tr.hpWhite || 'Plain White (Print)')}</button>
             </div>
+          </div>
+          <div style="margin-top:10px">
+            ${astroSummaryHtml('hpPreviewIncludeAstro', h.includeAstrologer, 'hpPreviewEditAstroBtn')}
           </div>
           <div class="hp-actions-row" style="margin-top:12px">
             <button type="button" class="btn-outline ${fCls}" id="hpEditBtn">${esc(tr.hpEditBtn || '← Edit Details')}</button>
@@ -891,16 +1184,10 @@
       bindVal('hpGotra', 'gotra');
       bindVal('hpFather', 'fatherName');
       bindVal('hpMother', 'motherName');
-      const astroNameInp = document.getElementById('hpAstroName');
-      if (astroNameInp) astroNameInp.oninput = () => {
-        h.astrologerName = astroNameInp.value;
-        localStorage.setItem('arunodaya_astrologer_name', h.astrologerName);
-      };
-      const astroContactInp = document.getElementById('hpAstroContact');
-      if (astroContactInp) astroContactInp.oninput = () => {
-        h.astrologerContact = astroContactInp.value;
-        localStorage.setItem('arunodaya_astrologer_contact', h.astrologerContact);
-      };
+      const hpInc = document.getElementById('hpIncludeAstro');
+      if (hpInc) hpInc.onchange = () => { h.includeAstrologer = hpInc.checked; };
+      const hpEditAstro = document.getElementById('hpEditAstroBtn');
+      if (hpEditAstro) hpEditAstro.onclick = () => openAstroProfileModal();
       const bDate = document.getElementById('hpBirthDate');
       if (bDate) bDate.onchange = () => { if (bDate.value) h.birthDateIso = bDate.value; };
       const bTime = document.getElementById('hpBirthTime');
@@ -998,6 +1285,10 @@
     } else if (stage === 2) {
       document.getElementById('hpBgParchment').onclick = () => { h.useParchment = true; render(); };
       document.getElementById('hpBgWhite').onclick = () => { h.useParchment = false; render(); };
+      const hpPrevInc = document.getElementById('hpPreviewIncludeAstro');
+      if (hpPrevInc) hpPrevInc.onchange = () => { h.includeAstrologer = hpPrevInc.checked; render(); };
+      const hpPrevEdit = document.getElementById('hpPreviewEditAstroBtn');
+      if (hpPrevEdit) hpPrevEdit.onclick = () => openAstroProfileModal();
       document.getElementById('hpEditBtn').onclick = () => { h.stage = 1; render(); };
       document.getElementById('hpDownloadBtn').onclick = () => {
         const data = buildHoroscopeData();
@@ -1020,8 +1311,7 @@
           birthDateIso: today.formatIso(),
           birthTime: '06:30',
           birthPlace: state.location,
-          astrologerName: localStorage.getItem('arunodaya_astrologer_name') || '',
-          astrologerContact: localStorage.getItem('arunodaya_astrologer_contact') || '',
+          includeAstrologer: hasAstroProfile(state.astrologerProfile),
           useParchment: true
         };
         render();
@@ -1080,6 +1370,48 @@
     state.dateSummary = null; state.lagnaReport = null; render();
   };
   document.getElementById('trayGoPatrika').onclick = () => goToStep(4);
+
+  // Reusable Astrologer / Purohit Profile Modal
+  const astroModal = document.getElementById('astroProfileModal');
+  function openAstroProfileModal() {
+    if (!astroModal) return;
+    const p = state.astrologerProfile;
+    document.getElementById('apName').value = p.name || '';
+    document.getElementById('apTitle').value = p.title || '';
+    document.getElementById('apPhone').value = p.phone || '';
+    document.getElementById('apCity').value = p.city || '';
+    astroModal.classList.remove('hidden');
+  }
+  const closeAstroModal = () => { if (astroModal) astroModal.classList.add('hidden'); };
+  const astroProfileBtn = document.getElementById('astroProfileBtn');
+  if (astroProfileBtn) astroProfileBtn.onclick = openAstroProfileModal;
+  const apCloseTop = document.getElementById('apCloseTop');
+  if (apCloseTop) apCloseTop.onclick = closeAstroModal;
+  const apCancel = document.getElementById('apCancel');
+  if (apCancel) apCancel.onclick = closeAstroModal;
+  const apClear = document.getElementById('apClear');
+  if (apClear) apClear.onclick = () => {
+    state.astrologerProfile = saveAstroProfile({ name: '', title: '', phone: '', city: '' });
+    state.horoscope.includeAstrologer = false;
+    state.meta.includeAstrologer = false;
+    closeAstroModal();
+    render();
+  };
+  const apSave = document.getElementById('apSave');
+  if (apSave) apSave.onclick = () => {
+    const saved = saveAstroProfile({
+      name: document.getElementById('apName').value,
+      title: document.getElementById('apTitle').value,
+      phone: document.getElementById('apPhone').value,
+      city: document.getElementById('apCity').value
+    });
+    state.astrologerProfile = saved;
+    const hasDetails = hasAstroProfile(saved);
+    state.horoscope.includeAstrologer = hasDetails;
+    state.meta.includeAstrologer = hasDetails;
+    closeAstroModal();
+    render();
+  };
 
   // Location Modal
   const locModal = document.getElementById('locationModal');

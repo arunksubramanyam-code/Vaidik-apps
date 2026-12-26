@@ -37,6 +37,9 @@ import com.example.ui.theme.LocalStatusColors
 fun Step1ProfileScreen(
     state: ArunodayaUiState,
     onSelectProfile: (MuhurthaProfileId) -> Unit,
+    onSelectBusinessMode: (BusinessOpeningMode) -> Unit,
+    onUpdateCompanyName: (String) -> Unit,
+    onResetCompanyAutoNama: () -> Unit,
     onUpdateParticipant: (ParticipantInput) -> Unit,
     onUpdateNakshatra: (String, Nakshatra) -> Unit,
     onUpdateRashi: (String, Rashi) -> Unit,
@@ -59,7 +62,7 @@ fun Step1ProfileScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Choose one of the 9 Shastric Muhurtha modes, each with dedicated KP CSL, house-purity, Panchaka & Panchanga rules.",
+                    text = "Choose one of the 10 Shastric Muhurtha modes, each with dedicated KP CSL, house-purity, Panchaka & Panchanga rules.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -116,18 +119,77 @@ fun Step1ProfileScreen(
             }
         }
 
+        // Business Opening 3-Mode Selector (Proprietor / Partnership / Company)
+        if (state.selectedProfileId == MuhurthaProfileId.BUSINESS_OPENING) {
+            item(key = "business_mode_selector") {
+                BusinessOpeningModeSelector(
+                    selectedMode = state.businessMode,
+                    language = state.patrikaLanguage,
+                    onSelectMode = onSelectBusinessMode
+                )
+            }
+            if (state.businessMode == BusinessOpeningMode.PARTNERSHIP) {
+                item(key = "partnership_helper_note") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = "Partnership guidance",
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Enter the two most critical partners—typically the Largest Shareholder and the Primary Executioner / Managing Partner",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Dynamic Participant Input Cards
-        items(state.participants, key = { it.id }) { participant ->
-            ParticipantInputCard(
-                participant = participant,
-                readiness = state.readinessReports.firstOrNull { it.id == participant.id },
-                ayanamsha = state.ayanamsha,
-                masaSystem = state.masaSystem,
-                language = state.patrikaLanguage,
-                onUpdate = onUpdateParticipant,
-                onSelectNakshatra = { onUpdateNakshatra(participant.id, it) },
-                onSelectRashi = { onUpdateRashi(participant.id, it) }
-            )
+        if (state.selectedProfileId == MuhurthaProfileId.BUSINESS_OPENING &&
+            state.businessMode == BusinessOpeningMode.COMPANY
+        ) {
+            val companyParticipant = state.participants.firstOrNull { it.id == "company" }
+            if (companyParticipant != null) {
+                item(key = "company_nama_card") {
+                    CompanyNamaCard(
+                        companyName = state.companyName,
+                        namaMatch = state.companyNamaMatch,
+                        isManualOverride = state.companyManualOverride,
+                        participant = companyParticipant,
+                        onCompanyNameChange = onUpdateCompanyName,
+                        onOverrideNakshatra = { onUpdateNakshatra("company", it) },
+                        onOverrideRashi = { onUpdateRashi("company", it) },
+                        onResetToAuto = onResetCompanyAutoNama
+                    )
+                }
+            }
+        } else {
+            items(state.participants, key = { it.id }) { participant ->
+                ParticipantInputCard(
+                    participant = participant,
+                    readiness = state.readinessReports.firstOrNull { it.id == participant.id },
+                    ayanamsha = state.ayanamsha,
+                    masaSystem = state.masaSystem,
+                    language = state.patrikaLanguage,
+                    onUpdate = onUpdateParticipant,
+                    onSelectNakshatra = { onUpdateNakshatra(participant.id, it) },
+                    onSelectRashi = { onUpdateRashi(participant.id, it) }
+                )
+            }
         }
 
         // Yajamana Readiness Card
@@ -606,3 +668,219 @@ private fun YajamanaReadinessCard(
         }
     }
 }
+
+@Composable
+private fun BusinessOpeningModeSelector(
+    selectedMode: BusinessOpeningMode,
+    language: PatrikaLanguage,
+    onSelectMode: (BusinessOpeningMode) -> Unit
+) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth().testTag("business_mode_selector_card"),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Business Structure Mode",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                BusinessOpeningMode.entries.forEach { mode ->
+                    val isSelected = mode == selectedMode
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onSelectMode(mode) },
+                        label = {
+                            Text(
+                                text = mode.localizedLabel(language),
+                                maxLines = 1,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("business_mode_${mode.id.lowercase()}")
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompanyNamaCard(
+    companyName: String,
+    namaMatch: AvakahadaChakra.NamaMatch?,
+    isManualOverride: Boolean,
+    participant: ParticipantInput,
+    onCompanyNameChange: (String) -> Unit,
+    onOverrideNakshatra: (Nakshatra) -> Unit,
+    onOverrideRashi: (Rashi) -> Unit,
+    onResetToAuto: () -> Unit
+) {
+    var showNakMenu by remember { mutableStateOf(false) }
+    val statusColors = LocalStatusColors.current
+
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth().testTag("company_nama_card"),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Company / Brand Name (Avakahada Chakra)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            OutlinedTextField(
+                value = companyName,
+                onValueChange = onCompanyNameChange,
+                label = { Text("Company / Entity / Brand Name") },
+                placeholder = { Text("e.g., Sri Lakshmi Traders, Kaveri Tech") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("company_name_input")
+            )
+
+            if (namaMatch != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = if (isManualOverride) statusColors.cautionBg else statusColors.auspiciousBg,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(
+                        1.dp,
+                        (if (isManualOverride) statusColors.caution else statusColors.auspicious).copy(alpha = 0.45f)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Detected syllable: \"${namaMatch.matchedSyllable}\"",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = if (isManualOverride) statusColors.caution else statusColors.auspicious
+                            )
+                            Text(
+                                text = if (isManualOverride) "Manual Override" else "Auto Nama",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (isManualOverride) statusColors.caution else statusColors.auspicious
+                            )
+                        }
+                        Text(
+                            text = if (isManualOverride) {
+                                "Auto-detected: ${namaMatch.nakshatra.displayName} P${namaMatch.pada} (${namaMatch.rashi.sanskritName}) · Using override below"
+                            } else {
+                                "Nama Nakshatra: ${namaMatch.nakshatra.displayName} · Pada ${namaMatch.pada} · Rashi: ${namaMatch.rashi.displayLabel()}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (namaMatch.isAmbiguous && namaMatch.ambiguityNote.isNotBlank()) {
+                            Text(
+                                text = "⚠ ${namaMatch.ambiguityNote}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = statusColors.caution
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = "Type a company or brand name to auto-derive its Nama Nakshatra, Pada & Rashi using the 108-syllable Avakahada Chakra.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Manual override dropdown & valid Rashi chips
+            Box {
+                OutlinedButton(
+                    onClick = { showNakMenu = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("company_nakshatra_override_btn")
+                ) {
+                    Text("Nama Nakshatra: ${participant.manualNakshatra.displayName}")
+                    Spacer(Modifier.weight(1f))
+                    Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Select Nama Nakshatra")
+                }
+                DropdownMenu(
+                    expanded = showNakMenu,
+                    onDismissRequest = { showNakMenu = false },
+                    modifier = Modifier.heightIn(max = 320.dp)
+                ) {
+                    Nakshatra.entries.forEach { nak ->
+                        DropdownMenuItem(
+                            text = { Text("${nak.number}. ${nak.displayName} (${nak.validRashis.joinToString("/") { it.sanskritName }})") },
+                            onClick = {
+                                onOverrideNakshatra(nak)
+                                showNakMenu = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Rashi:", style = MaterialTheme.typography.labelLarge)
+                participant.manualNakshatra.validRashis.forEach { rashi ->
+                    FilterChip(
+                        selected = participant.manualRashi == rashi,
+                        onClick = { onOverrideRashi(rashi) },
+                        label = { Text(rashi.displayLabel()) },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    )
+                }
+                if (isManualOverride && namaMatch != null) {
+                    OutlinedButton(
+                        onClick = onResetToAuto,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("company_reset_auto_btn")
+                    ) {
+                        Text("Reset to Auto")
+                    }
+                }
+            }
+        }
+    }
+}
+

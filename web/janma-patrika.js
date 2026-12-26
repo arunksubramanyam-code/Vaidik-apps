@@ -257,6 +257,7 @@
     const motherName = String(params.motherName || '').trim();
     const gotra = String(params.gotra || '').trim();
     const astrologerName = String(params.astrologerName || '').trim();
+    const astrologerTitle = String(params.astrologerTitle || '').trim();
     const astrologerContact = String(params.astrologerContact || '').trim();
     const gender = CHILD_GENDERS[params.genderId] || CHILD_GENDERS.UNSPECIFIED;
     const birthDate = params.birthDateIso ? CivilDate.fromIso(params.birthDateIso) : CivilDate.today(5.5);
@@ -505,6 +506,7 @@
       rashiChartEntriesLoc: rashiEntriesLoc,
       navamshaChartEntriesLoc: navEntriesLoc,
       astrologerName,
+      astrologerTitle,
       astrologerContact,
       safeBaseName,
       safePdfFileName: `${safeBaseName}.pdf`
@@ -524,7 +526,7 @@
       rays.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2B3452" stroke-width="1.35" />`);
     }
     return `
-      <svg class="jp-om-svg" viewBox="0 0 84 84" width="66" height="66" aria-label="Om Emblem">
+      <svg class="jp-om-svg" viewBox="0 0 84 84" width="56" height="56" aria-label="Om Emblem">
         ${rays.join('')}
         <circle cx="42" cy="42" r="23" fill="#2B3452" />
         <circle cx="42" cy="42" r="19.5" fill="none" stroke="${bgColor}" stroke-width="1.15" />
@@ -537,31 +539,31 @@
     const motifs = [];
     const W = 794;
     const H = 1123;
-    const outer = 26;
-    const inner = 48;
+    const outer = 6;
+    const inner = 22;
     const mid = (outer + inner) / 2;
     const lotus = (mx, my) =>
-      `<path d="M${mx} ${my - 4.8} Q${mx + 2.2} ${my - 2.2} ${mx + 4.8} ${my} Q${mx + 2.2} ${my + 2.2} ${mx} ${my + 4.8} Q${mx - 2.2} ${my + 2.2} ${mx - 4.8} ${my} Q${mx - 2.2} ${my - 2.2} ${mx} ${my - 4.8} Z" fill="#2B3452" /><circle cx="${mx}" cy="${my}" r="1.4" fill="#546082" />`;
+      `<path d="M${mx} ${my - 4.0} Q${mx + 1.9} ${my - 1.9} ${mx + 4.0} ${my} Q${mx + 1.9} ${my + 1.9} ${mx} ${my + 4.0} Q${mx - 1.9} ${my + 1.9} ${mx - 4.0} ${my} Q${mx - 1.9} ${my - 1.9} ${mx} ${my - 4.0} Z" fill="#2B3452" /><circle cx="${mx}" cy="${my}" r="1.2" fill="#546082" />`;
 
     const step = 22;
     for (let x = inner + 11; x <= W - inner - 11; x += step) {
       motifs.push(lotus(x, mid));
       motifs.push(lotus(x, H - mid));
       if (x + step / 2 <= W - inner - 11) {
-        motifs.push(`<circle cx="${x + step / 2}" cy="${mid}" r="1.6" fill="#546082" />`);
-        motifs.push(`<circle cx="${x + step / 2}" cy="${H - mid}" r="1.6" fill="#546082" />`);
+        motifs.push(`<circle cx="${x + step / 2}" cy="${mid}" r="1.4" fill="#546082" />`);
+        motifs.push(`<circle cx="${x + step / 2}" cy="${H - mid}" r="1.4" fill="#546082" />`);
       }
     }
     for (let y = inner + 11; y <= H - inner - 11; y += step) {
       motifs.push(lotus(mid, y));
       motifs.push(lotus(W - mid, y));
       if (y + step / 2 <= H - inner - 11) {
-        motifs.push(`<circle cx="${mid}" cy="${y + step / 2}" r="1.6" fill="#546082" />`);
-        motifs.push(`<circle cx="${W - mid}" cy="${y + step / 2}" r="1.6" fill="#546082" />`);
+        motifs.push(`<circle cx="${mid}" cy="${y + step / 2}" r="1.4" fill="#546082" />`);
+        motifs.push(`<circle cx="${W - mid}" cy="${y + step / 2}" r="1.4" fill="#546082" />`);
       }
     }
     [[mid, mid], [W - mid, mid], [mid, H - mid], [W - mid, H - mid]].forEach(([cx, cy]) => {
-      motifs.push(`<circle cx="${cx}" cy="${cy}" r="7.5" fill="#2B3452" /><circle cx="${cx}" cy="${cy}" r="3.2" fill="#546082" />`);
+      motifs.push(`<circle cx="${cx}" cy="${cy}" r="6.2" fill="#2B3452" /><circle cx="${cx}" cy="${cy}" r="2.6" fill="#546082" />`);
     });
 
     return `
@@ -623,7 +625,7 @@
       `<td class="jp-bold jp-head-cell">${esc(r.locHeader || r.kannadaHeader)}${formatMarkerHtml(r.isRetrograde, r.isCombust, lang)}</td>`
     ).join('');
     const hasAnyStatus = data.planetRows.some((r) => r.isRetrograde || r.isCombust);
-    const hasAstrologer = Boolean((data.astrologerName || '').trim() || (data.astrologerContact || '').trim());
+    const hasAstrologer = Boolean((data.astrologerName || '').trim() || (data.astrologerTitle || '').trim() || (data.astrologerContact || '').trim());
     const paragraphHtml = JI
       ? JI.buildParagraphHtml(data, v, lang)
       : `ಸ್ವಸ್ತಿಶ್ರೀ ವಿಜಯಾಭ್ಯುದಯ ಶಾಲಿವಾಹನ ಶಕಾಬ್ದಾಃ ${v(data.shakaYear)} ಶ್ರೀ ${v(data.samvatsaraKn)} ನಾಮ ಸಂವತ್ಸರದ ${v(data.ayanaDisplayKn)} ಯನೇ ${v(data.rituKn)} ಋತೌ ${v(data.masaKn)} ಮಾಸೇ ${v(data.pakshaKn)} ಪಕ್ಷೇ ${v(data.tithiKn)} ತಿಥೌ ${v(data.vasaraKn)} ವಾಸರೇ ಘಟಿಕಾಃ ${v(data.tithiEndGv.ghatiStr)} ವಿಘಟಿಕಾಃ ${v(data.tithiEndGv.vighatiStr)} ನಕ್ಷತ್ರ ಘಟಿಕಾಃ ${v(data.nakEndGv.ghatiStr)} ವಿಘಟಿಕಾಃ ${v(data.nakEndGv.vighatiStr)} ಯೋಗ ಘಟಿಕಾಃ ${v(data.yogaEndGv.ghatiStr)} ವಿಘಟಿಕಾಃ ${v(data.yogaEndGv.vighatiStr)} ಕರಣ ಘಟಿಕಾಃ ${v(data.karanaEndGv.ghatiStr)} ವಿಘಟಿಕಾಃ ${v(data.karanaEndGv.vighatiStr)} ಅಹಃ ಪ್ರಮಾಣ ಘಟಿಕಾಃ ${v(data.ahahPramanaGv.formatted)} ಭುಕ್ತ ಘಟಿಕಾಃ ${v(data.bhuktaGv.formatted)} ಈ ಶುಭ ದಿವಸ ಸೂರ್ಯೋದಯಾದಿ ಜನನ ಕಾಲ ಘಟಿಕಾಃ ${v(data.birthFromSunriseGv.ghatiStr)} ವಿಘಟಿಕಾಃ ${v(data.birthFromSunriseGv.vighatiStr)} ಲಗ್ನೇ ${v(data.lagnaKn)} ${v(data.horaKn)} ಹೋರಾಯಾಂ ${v(data.drekkanaKn)} ದ್ರೇಕ್ಕಾಣೇ ${v(data.navamshaKn)} ನವಾಂಶೇ ${v(data.dwadashamshaKn)} ದ್ವಾದಶಾಂಶೇ ${v(data.trimshamshaKn)} ತ್ರಿಂಶಾಂಶೇ ${v(data.janmaNakshatraKn)} ನಕ್ಷತ್ರೇ ${v(data.janmaPada)} ಚರಣೇ ${v(data.janmaRashiKn)} ರಾಶೌ ಮ॥ ರಾ॥ ಶ್ರೀ ${v(data.fatherName)}${data.gotra ? ` ${v(data.gotra)} ಗೋತ್ರ` : ''} ಧರ್ಮಪತ್ನಿ ಚಿ॥ ಸೌ॥ ${v(data.motherName)} ಗರ್ಭಸುಧಾಂಬುಧಿಯಲ್ಲಿ ${v(data.childGenderAndNameKn)} ಜನನ.`;
@@ -678,7 +680,8 @@
             ${hasAstrologer ? `
               <div class="jp-footer-astro">
                 ${data.astrologerName ? `<strong>${esc(data.astrologerName)}</strong>` : ''}
-                ${(data.astrologerName && data.astrologerContact) ? ' &nbsp;·&nbsp; ' : ''}
+                ${(data.astrologerName && data.astrologerTitle) ? `, <span>${esc(data.astrologerTitle)}</span>` : (data.astrologerTitle ? `<strong>${esc(data.astrologerTitle)}</strong>` : '')}
+                ${((data.astrologerName || data.astrologerTitle) && data.astrologerContact) ? ' &nbsp;·&nbsp; ' : ''}
                 ${data.astrologerContact ? `<span>${esc(data.astrologerContact)}</span>` : ''}
               </div>
             ` : ''}

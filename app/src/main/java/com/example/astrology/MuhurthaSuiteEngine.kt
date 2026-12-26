@@ -138,7 +138,8 @@ object MuhurthaSuiteEngine {
         val chandrabalaWarningCount: Int,
         val passingDates: List<SuiteDateResult>,
         val excludedByShoonyaMasa: Int = 0,
-        val excludedByMahadosha: Int = 0
+        val excludedByMahadosha: Int = 0,
+        val excludedByTaraOrAshtama: Int = 0
     )
 
     data class SuiteMuhurthaWindow(
@@ -174,7 +175,8 @@ object MuhurthaSuiteEngine {
         val ashtamaWarnings: List<String> = emptyList(),
         val shastricEval: ShastricFilterEngine.ShastricEvaluation? = null,
         val trimmedNotes: List<String> = emptyList(),
-        val passedAllFiveGates: Boolean = false
+        val passedAllFiveGates: Boolean = false,
+        val businessContext: BusinessOpeningContext? = null
     ) {
         val shortlistKey: String
             get() = "${profileId.name}_${date.formatIso()}_${startMinuteOfDay}_${endMinuteOfDay}"
@@ -242,10 +244,16 @@ object MuhurthaSuiteEngine {
         val yajamanaName: String = "",
         val gotra: String = "",
         val venueCity: String = "Bengaluru",
-        val astrologerSignature: String = "Arunodaya Darpana — Jyotisha Acharya"
+        val astrologerSignature: String = "",
+        val includeAstrologerInPdf: Boolean = false
     )
 
-    fun defaultParticipantsFor(profile: MuhurthaProfile): List<ParticipantInput> =
+    val FAVORABLE_TARABALA_INDICES = setOf(2, 4, 6, 8, 9)
+
+    fun defaultParticipantsFor(
+        profile: MuhurthaProfile,
+        businessMode: BusinessOpeningMode = BusinessOpeningMode.PROPRIETOR
+    ): List<ParticipantInput> =
         when (profile.participantMode) {
             ParticipantMode.GROOM_BRIDE -> listOf(
                 ParticipantInput(
@@ -293,6 +301,38 @@ object MuhurthaSuiteEngine {
                     manualRashi = Rashi.MAKARA
                 )
             )
+            ParticipantMode.BUSINESS -> when (businessMode) {
+                BusinessOpeningMode.PROPRIETOR -> listOf(
+                    ParticipantInput(
+                        id = "owner",
+                        role = "Owner",
+                        manualNakshatra = Nakshatra.PUSHYA,
+                        manualRashi = Rashi.KARKA
+                    )
+                )
+                BusinessOpeningMode.PARTNERSHIP -> listOf(
+                    ParticipantInput(
+                        id = "partner1",
+                        role = "Key Partner 1 (Largest Shareholder)",
+                        manualNakshatra = Nakshatra.ROHINI,
+                        manualRashi = Rashi.VRISHABHA
+                    ),
+                    ParticipantInput(
+                        id = "partner2",
+                        role = "Key Partner 2 (Primary Executioner)",
+                        manualNakshatra = Nakshatra.HASTA,
+                        manualRashi = Rashi.KANYA
+                    )
+                )
+                BusinessOpeningMode.COMPANY -> listOf(
+                    ParticipantInput(
+                        id = "company",
+                        role = "Company / Brand",
+                        manualNakshatra = Nakshatra.ASHWINI,
+                        manualRashi = Rashi.MESHA
+                    )
+                )
+            }
         }
 
     fun evaluateYajamanaReadiness(
@@ -375,6 +415,7 @@ object MuhurthaSuiteEngine {
         var excludedPanchanga = 0
         var excludedShoonya = 0
         var excludedMahadosha = 0
+        var excludedTaraAshtama = 0
         var chandraWarnCount = 0
 
         val allowedVaras = buildSet {
@@ -437,6 +478,7 @@ object MuhurthaSuiteEngine {
             var hitVishti = false
             var hitMahadosha = false
             var hitShoonya = false
+            var hitTaraAshtama = false
 
             for ((idx, localHour) in checkpoints.withIndex()) {
                 val snap = if (idx == 0) sunriseSnap else {
@@ -509,6 +551,16 @@ object MuhurthaSuiteEngine {
                     )
                 }
 
+                if (profile.enforceFavorableTaraAndNoAshtama) {
+                    val allFavorable = evals.all {
+                        it.tarabala.index in FAVORABLE_TARABALA_INDICES && !it.isAshtamaChandra
+                    }
+                    if (!allFavorable) {
+                        hitTaraAshtama = true
+                        continue
+                    }
+                }
+
                 val hasBadChandra = evals.any { it.chandrabala.houseFromJanma in setOf(6, 8, 12) }
                 if (hasBadChandra) chandraWarnCount++
                 if (excludeBadChandrabala && hasBadChandra) {
@@ -545,6 +597,7 @@ object MuhurthaSuiteEngine {
                 hitShoonya -> excludedShoonya++
                 hitVishti -> excludedVishti++
                 hitMahadosha -> excludedMahadosha++
+                hitTaraAshtama -> excludedTaraAshtama++
                 else -> excludedPanchanga++
             }
         }
@@ -559,7 +612,8 @@ object MuhurthaSuiteEngine {
             chandrabalaWarningCount = chandraWarnCount,
             passingDates = passingDates,
             excludedByShoonyaMasa = excludedShoonya,
-            excludedByMahadosha = excludedMahadosha
+            excludedByMahadosha = excludedMahadosha,
+            excludedByTaraOrAshtama = excludedTaraAshtama
         )
     }
 
@@ -611,7 +665,8 @@ object MuhurthaSuiteEngine {
         endHour: Int = 21,
         minDurationMinutes: Int = 4,
         rulesConfig: MuhurthaRulesConfig? = null,
-        useDaytimeBounds: Boolean = true
+        useDaytimeBounds: Boolean = true,
+        businessContext: BusinessOpeningContext? = null
     ): SuiteMuhurthaScanReport {
         val date = dateResult.date
         val safeStart = startHour.coerceIn(0, 23)
@@ -922,7 +977,8 @@ object MuhurthaSuiteEngine {
                         ashtamaWarnings = ashtamaWarnings,
                         shastricEval = mid.shastricEval,
                         trimmedNotes = trimmedByLagnaIdx[lagnaIdx].orEmpty().distinct(),
-                        passedAllFiveGates = items.any { it.passedAllFive }
+                        passedAllFiveGates = items.any { it.passedAllFive },
+                        businessContext = businessContext
                     )
                 }
             }

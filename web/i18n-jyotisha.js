@@ -198,7 +198,8 @@
     GRUHARAMBHA: { en: 'Gruharambha (Bhoomi)', kn: 'ಗೃಹಾರಂಭ / ಭೂಮಿ ಪೂಜೆ', hi: 'गृहारम्भ / भूमि पूजन', te: 'గృహారంభం / భూమి పూజ', ta: 'பூமி பூஜை', sa: 'गृहारम्भः (भूमिपूजा)' },
     SHOP_OPENING: { en: 'Shop Opening (Vyapara)', kn: 'ವ್ಯಾಪಾರ ಆರಂಭ', hi: 'व्यापार / दुकान आरम्भ', te: 'వ్యాపార / షాపు ప్రారంభం', ta: 'தொழில் / கடை தொடக்கம்', sa: 'व्यापारारम्भः' },
     NEW_JOB: { en: 'Joining New Job (Udyoga)', kn: 'ಉದ್ಯೋಗ ಆರಂಭ', hi: 'नयी नौकरी / उद्योगारम्भ', te: 'కొత్త ఉద్యోగం చేరిక', ta: 'புதிய வேலை சேர்க்கை', sa: 'उद्योगारम्भः' },
-    SEEMANTA: { en: 'Seemanta (Simantonnayana)', kn: 'ಸೀಮಂತ', hi: 'सीमन्त (सीमन्तोन्नयन)', te: 'సీమంతం (సీమంతోన్నయనం)', ta: 'சீமந்தம் (வளைகாப்பு)', sa: 'सीमन्तोन्नयनम्' }
+    SEEMANTA: { en: 'Seemanta (Simantonnayana)', kn: 'ಸೀಮಂತ', hi: 'सीमन्त (सीमन्तोन्नयन)', te: 'సీమంతం (సీమంతోన్నయనం)', ta: 'சீமந்தம் (வளைகாப்பு)', sa: 'सीमन्तोन्नयनम्' },
+    BUSINESS_OPENING: { en: 'Business Opening', kn: 'ವ್ಯಾಪಾರ / ಸಂಸ್ಥೆ ಪ್ರಾರಂಭ', hi: 'व्यापार / संस्था प्रारंभ', te: 'వ్యాపార / సంస్థ ప్రారంభం', ta: 'வணிக / நிறுவன தொடக்கம்', sa: 'व्यापार / संस्था प्रारंभः' }
   };
 
   const PANCHAKA = {
@@ -233,7 +234,7 @@
       step3Title: 'Step 3 · Exact Lagna & Panchaka Rahita Scanner',
       step4Title: 'Step 4 · Multi-Select Dates & Swastishree Patrika',
       ayanLabel: 'Ayan', masaLabel: 'Masa', amanta: 'Amanta', purnimanta: 'Purnimanta',
-      selectProfileHint: 'Select one of the 9 modular Shastric Muhurtha profiles.',
+      selectProfileHint: 'Select one of the 10 modular Shastric Muhurtha profiles.',
       yajamanaReadiness: 'Yajamana Readiness Card',
       continueDates: 'Continue to Personalized Date Scanner →',
       scanDates: 'Scan Dates', startDate: 'Start Date', endDate: 'End Date',
@@ -271,7 +272,7 @@
       step3Title: 'ಹಂತ 3 · ನಿಖರ ಲಗ್ನ ಮತ್ತು ಪಂಚಕ ರಹಿತ ಶೋಧಕ',
       step4Title: 'ಹಂತ 4 · ಸ್ವಸ್ತಿಶ್ರೀ ಮುಹೂರ್ತ ಪತ್ರಿಕಾ',
       ayanLabel: 'ಅಯನಾಂಶ', masaLabel: 'ಮಾಸ', amanta: 'ಅಮಾಂತ', purnimanta: 'ಪೂರ್ಣಿಮಾಂತ',
-      selectProfileHint: '9 ಶಾಸ್ತ್ರೀಯ ಮುಹೂರ್ತ ವಿಧಾನಗಳಲ್ಲಿ ಒಂದನ್ನು ಆಯ್ಕೆಮಾಡಿ.',
+      selectProfileHint: '10 ಶಾಸ್ತ್ರೀಯ ಮುಹೂರ್ತ ವಿಧಾನಗಳಲ್ಲಿ ಒಂದನ್ನು ಆಯ್ಕೆಮಾಡಿ.',
       yajamanaReadiness: 'ಯಜಮಾನ ಸಿದ್ಧತೆ ವಿವರ',
       continueDates: 'ಶುಭ ದಿನಾಂಕ ಶೋಧಕಕ್ಕೆ ಮುಂದುವರಿಯಿರಿ →',
       scanDates: 'ದಿನಾಂಕ ಶೋಧಿಸಿ', startDate: 'ಆರಂಭ ದಿನಾಂಕ', endDate: 'ಅಂತಿಮ ದಿನಾಂಕ',
@@ -309,7 +310,7 @@
       step3Title: 'चरण 3 · सटीक लग्न एवं पञ्चक रहित अन्वेषक',
       step4Title: 'चरण 4 · स्वस्तिश्री मुहूर्त पत्रिका',
       ayanLabel: 'अयनांश', masaLabel: 'मास', amanta: 'अमान्त', purnimanta: 'पूर्णिमान्त',
-      selectProfileHint: '9 शास्त्रीय मुहूर्त विकल्पों में से किसी एक का चयन करें।',
+      selectProfileHint: '10 शास्त्रीय मुहूर्त विकल्पों में से किसी एक का चयन करें।',
       yajamanaReadiness: 'यजमान पात्रता विवरण',
       continueDates: 'तिथि अन्वेषक पर आगे बढ़ें →',
       scanDates: 'तिथियाँ खोजें', startDate: 'आरम्भ तिथि', endDate: 'अन्तिम तिथि',
@@ -347,7 +348,7 @@
       step3Title: 'దశ 3 · ఖచ్చితమైన లగ్న మరియు పంచక రహిత శోధన',
       step4Title: 'దశ 4 · స్వస్తిశ్రీ ముహూర్త పత్రిక',
       ayanLabel: 'అయనాంశ', masaLabel: 'మాసం', amanta: 'అమాంతం', purnimanta: 'పూర్ణిమాంతం',
-      selectProfileHint: '9 శాస్త్రీయ ముహూర్త విభాగాలలో ఒకదానిని ఎంచుకోండి.',
+      selectProfileHint: '10 శాస్త్రీయ ముహూర్త విభాగాలలో ఒకదానిని ఎంచుకోండి.',
       yajamanaReadiness: 'యజమాని అర్హత వివరాలు',
       continueDates: 'తేదీల శోధనకు కొనసాగండి →',
       scanDates: 'తేదీలను శోధించండి', startDate: 'ప్రారంభ తేదీ', endDate: 'ముగింపు తేదీ',
@@ -385,7 +386,7 @@
       step3Title: 'நிலை 3 · துல்லிய லக்னம் மற்றும் பஞ்சக ரஹித தேடல்',
       step4Title: 'நிலை 4 · ஸ்வஸ்திஸ்ரீ முகூர்த்த பத்திரிகை',
       ayanLabel: 'அயனாம்சம்', masaLabel: 'மாதம்', amanta: 'அமாந்தம்', purnimanta: 'பூர்ணிமாந்தம்',
-      selectProfileHint: '9 சாஸ்திரீய முகூர்த்த வகைகளில் ஒன்றைத் தேர்ந்தெடுக்கவும்.',
+      selectProfileHint: '10 சாஸ்திரீய முகூர்த்த வகைகளில் ஒன்றைத் தேர்ந்தெடுக்கவும்.',
       yajamanaReadiness: 'யஜமானர் தகுதி விவரம்',
       continueDates: 'தேதி தேடுபொறிக்குச் செல்லவும் →',
       scanDates: 'தேதிகளைத் தேடு', startDate: 'தொடக்க தேதி', endDate: 'முடிவு தேதி',
@@ -423,7 +424,7 @@
       step3Title: 'चरणम् 3 · सूक्ष्म लग्न पञ्चक-रहित अन्वेषकः',
       step4Title: 'चरणम् 4 · स्वस्तिश्री मुहूर्त पत्रिका',
       ayanLabel: 'अयनांशः', masaLabel: 'मासः', amanta: 'अमान्तः', purnimanta: 'पूर्णिमान्तः',
-      selectProfileHint: '9 शास्त्रीय मुहूर्त विकल्पेषु एकं चिनुत।',
+      selectProfileHint: '10 शास्त्रीय मुहूर्त विकल्पेषु एकं चिनुत।',
       yajamanaReadiness: 'यजमान पात्रता विवरणम्',
       continueDates: 'तिथि अन्वेषकं प्रति गच्छतु →',
       scanDates: 'तिथीः अन्वेषयतु', startDate: 'आरम्भ तिथिः', endDate: 'अन्तिम तिथिः',

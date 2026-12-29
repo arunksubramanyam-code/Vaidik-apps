@@ -12,6 +12,7 @@
   const JI = window.ArunodayaJyotishaI18n;
   const JP = window.JanmaPatrika;
   const AC = window.AvakahadaChakra;
+  const DP = window.ArunodayaDailyPanchanga;
 
   function esc(val) {
     return String(val == null ? '' : val)
@@ -96,6 +97,11 @@
       includeAstrologer: initialHasAstro,
       useParchment: true
     },
+    dailyPanchanga: {
+      dateIso: today.formatIso(),
+      customText: null,
+      lastKey: null
+    },
     lang: localStorage.getItem('arunodaya_lang') || 'en',
     masaSystem: localStorage.getItem('arunodaya_masa') || 'AMANTA',
     ayanamshaId: 'LAHIRI',
@@ -159,24 +165,31 @@
       state.section = 'MUHURTHA';
     }
     const isHoroscope = state.section === 'HOROSCOPE';
+    const isDailyPanchanga = state.section === 'DAILY_PANCHANGA';
     const isParihara = state.section === 'PARIHARA';
-    const isMuhurtha = !isHoroscope && !isParihara;
+    const isMuhurtha = !isHoroscope && !isDailyPanchanga && !isParihara;
 
     const modeTabsNav = document.getElementById('modeTabsNav');
-    if (modeTabsNav) modeTabsNav.classList.toggle('three-tabs', pariharaAuthorized);
+    if (modeTabsNav) modeTabsNav.classList.toggle('four-tabs', pariharaAuthorized);
 
     const mBtn = document.getElementById('modeMuhurthaBtn');
     const hBtn = document.getElementById('modeHoroscopeBtn');
+    const dpBtn = document.getElementById('modeDailyPanchangaBtn');
     const pBtn = document.getElementById('modePariharaBtn');
     if (mBtn) {
-      mBtn.textContent = tr.modeMuhurtha || 'Muhurtha Suite';
+      mBtn.textContent = pariharaAuthorized ? 'Muhurtha' : (tr.modeMuhurtha || 'Muhurtha Suite');
       mBtn.classList.toggle('active', isMuhurtha);
       mBtn.setAttribute('aria-selected', String(isMuhurtha));
     }
     if (hBtn) {
-      hBtn.textContent = tr.modeHoroscope || 'One Page Horoscope';
+      hBtn.textContent = pariharaAuthorized ? 'Horoscope' : (tr.modeHoroscope || 'One Page Horoscope');
       hBtn.classList.toggle('active', isHoroscope);
       hBtn.setAttribute('aria-selected', String(isHoroscope));
+    }
+    if (dpBtn) {
+      dpBtn.textContent = pariharaAuthorized ? 'Panchanga' : (tr.modeDailyPanchanga || 'Daily Panchanga');
+      dpBtn.classList.toggle('active', isDailyPanchanga);
+      dpBtn.setAttribute('aria-selected', String(isDailyPanchanga));
     }
     if (pBtn) {
       pBtn.classList.toggle('hidden', !pariharaAuthorized);
@@ -200,6 +213,8 @@
 
     const hpView = document.getElementById('horoscopeView');
     if (hpView) hpView.classList.toggle('active', isHoroscope);
+    const dpView = document.getElementById('dailyPanchangaView');
+    if (dpView) dpView.classList.toggle('active', isDailyPanchanga);
     const prView = document.getElementById('pariharaView');
     if (prView) prView.classList.toggle('active', isParihara && pariharaAuthorized);
 
@@ -1369,10 +1384,176 @@
     }
   }
 
+  function showToast(message) {
+    let el = document.getElementById('dpToastEl');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'dpToastEl';
+      el.className = 'dp-toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    el.textContent = message;
+    el.classList.add('show');
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  function renderDailyPanchanga() {
+    const view = document.getElementById('dailyPanchangaView');
+    if (!view || !DP) return;
+    const dpState = state.dailyPanchanga;
+    const dateObj = E.CivilDate.fromIso(dpState.dateIso);
+    const loc = state.location || E.LOCATION_PRESETS[0];
+    const cacheKey = `${dateObj.formatIso()}|${loc.name}|${loc.latitude}|${loc.longitude}|${loc.tzOffsetHours}|${state.ayanamshaId}`;
+    const res = DP.generate(dateObj, loc, state.ayanamshaId);
+    if (dpState.lastKey !== cacheKey) {
+      dpState.lastKey = cacheKey;
+      dpState.customText = null;
+    }
+    const activeText = dpState.customText !== null ? dpState.customText : res.text;
+    const isEdited = dpState.customText !== null && dpState.customText !== res.text;
+    const waHref = `https://wa.me/?text=${encodeURIComponent(activeText)}`;
+
+    view.innerHTML = `
+      <div class="card">
+        <div class="dp-controls">
+          <div>
+            <h2 class="font-kn" style="margin:0;font-size:1.3rem">ದೈನಂದಿನ ಪಂಚಾಂಗ <span class="muted" style="font-size:0.86rem;font-weight:600">· Daily Panchanga</span></h2>
+            <p class="muted" style="margin:4px 0 0">WhatsApp-ready traditional Kannada Panchanga with Sooryodaya-based Dinamana/8 timings.</p>
+          </div>
+          <div class="dp-date-group">
+            <button type="button" id="dpPrevDayBtn" class="btn-outline" aria-label="Previous Day">‹ Prev</button>
+            <label class="field" style="margin:0">Date
+              <input type="date" id="dpDateInput" class="input" value="${esc(dateObj.formatIso())}" />
+            </label>
+            <button type="button" id="dpTodayBtn" class="btn-chip">Today</button>
+            <button type="button" id="dpNextDayBtn" class="btn-outline" aria-label="Next Day">Next ›</button>
+          </div>
+        </div>
+
+        <div class="dp-meta-grid">
+          <div class="dp-meta-tile">
+            <div class="dp-meta-label">Location</div>
+            <div class="dp-meta-val">${esc(res.locationName)}</div>
+          </div>
+          <div class="dp-meta-tile">
+            <div class="dp-meta-label">ಸೂ-ಉ / ಸೂ-ಅ</div>
+            <div class="dp-meta-val">${esc(res.sunriseLabel)} / ${esc(res.sunsetLabel)}</div>
+          </div>
+          <div class="dp-meta-tile dp-kala">
+            <div class="dp-meta-label">ರಾಹುಕಾಲ (Seg ${res.rahu.segmentNumber}/8)</div>
+            <div class="dp-meta-val">${esc(res.rahu.startLabel)} - ${esc(res.rahu.endLabel)}</div>
+          </div>
+          <div class="dp-meta-tile dp-kala">
+            <div class="dp-meta-label">ಯಮಗಂಡಕಾಲ (Seg ${res.yamaganda.segmentNumber}/8)</div>
+            <div class="dp-meta-val">${esc(res.yamaganda.startLabel)} - ${esc(res.yamaganda.endLabel)}</div>
+          </div>
+          <div class="dp-meta-tile dp-kala">
+            <div class="dp-meta-label">ಗುಳಿಕಕಾಲ (Seg ${res.gulika.segmentNumber}/8)</div>
+            <div class="dp-meta-val">${esc(res.gulika.startLabel)} - ${esc(res.gulika.endLabel)}</div>
+          </div>
+          <div class="dp-meta-tile">
+            <div class="dp-meta-label">Shaka / Kali</div>
+            <div class="dp-meta-val">${res.gataShali}-${res.vartamanaShali} / ${res.gataKali}-${res.vartamanaKali}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row between" style="flex-wrap:wrap;gap:8px">
+          <div>
+            <h3 style="margin:0">WhatsApp-Ready Panchanga Preview</h3>
+            <span class="muted" style="font-size:0.8rem">All <code>_italic_</code> underscores and symbols are preserved. You may edit freely before copying.</span>
+          </div>
+          ${isEdited ? '<button type="button" id="dpResetBtn" class="btn-outline">Reset Text</button>' : ''}
+        </div>
+
+        <textarea id="dpOutputTextarea" class="dp-textarea" spellcheck="false" aria-label="Daily Panchanga WhatsApp message">${esc(activeText)}</textarea>
+
+        <div class="dp-actions">
+          <button type="button" id="dpCopyBtn" class="btn-primary" style="min-height:48px">Copy for WhatsApp</button>
+          <a id="dpShareLink" class="btn-whatsapp" href="${esc(waHref)}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
+          <button type="button" id="dpChangeLocBtn" class="btn-outline" style="min-height:48px">Change Location (${esc(res.locationName)})</button>
+        </div>
+      </div>
+    `;
+
+    const textarea = document.getElementById('dpOutputTextarea');
+    const shareLink = document.getElementById('dpShareLink');
+    if (textarea) {
+      textarea.oninput = () => {
+        dpState.customText = textarea.value;
+        if (shareLink) shareLink.href = `https://wa.me/?text=${encodeURIComponent(textarea.value)}`;
+      };
+    }
+    const dateInput = document.getElementById('dpDateInput');
+    if (dateInput) {
+      dateInput.onchange = () => {
+        if (dateInput.value) {
+          dpState.dateIso = dateInput.value;
+          dpState.customText = null;
+          renderDailyPanchanga();
+        }
+      };
+    }
+    const shiftDate = (days) => {
+      dpState.dateIso = E.CivilDate.fromIso(dpState.dateIso).plusDays(days).formatIso();
+      dpState.customText = null;
+      renderDailyPanchanga();
+    };
+    const prevBtn = document.getElementById('dpPrevDayBtn');
+    if (prevBtn) prevBtn.onclick = () => shiftDate(-1);
+    const nextBtn = document.getElementById('dpNextDayBtn');
+    if (nextBtn) nextBtn.onclick = () => shiftDate(1);
+    const todayBtn = document.getElementById('dpTodayBtn');
+    if (todayBtn) todayBtn.onclick = () => {
+      dpState.dateIso = E.CivilDate.today(loc.tzOffsetHours || 5.5).formatIso();
+      dpState.customText = null;
+      renderDailyPanchanga();
+    };
+    const resetBtn = document.getElementById('dpResetBtn');
+    if (resetBtn) resetBtn.onclick = () => {
+      dpState.customText = null;
+      renderDailyPanchanga();
+    };
+    const copyBtn = document.getElementById('dpCopyBtn');
+    if (copyBtn) copyBtn.onclick = async () => {
+      const txt = textarea ? textarea.value : activeText;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(txt);
+        } else {
+          const tmp = document.createElement('textarea');
+          tmp.value = txt;
+          tmp.style.position = 'fixed';
+          tmp.style.opacity = '0';
+          document.body.appendChild(tmp);
+          tmp.select();
+          document.execCommand('copy');
+          document.body.removeChild(tmp);
+        }
+        showToast('Copied!');
+      } catch (err) {
+        showToast('Copy failed — please select and copy manually.');
+      }
+    };
+    const changeLocBtn = document.getElementById('dpChangeLocBtn');
+    if (changeLocBtn) changeLocBtn.onclick = () => {
+      const locBtn = document.getElementById('locationBtn');
+      if (locBtn) locBtn.click();
+    };
+  }
+
   function render() {
     refreshHeader();
     if (state.section === 'HOROSCOPE') {
       renderHoroscope();
+      return;
+    }
+    if (state.section === 'DAILY_PANCHANGA') {
+      renderDailyPanchanga();
       return;
     }
     if (state.section === 'PARIHARA') {
@@ -1396,6 +1577,11 @@
   const modeHoroscopeBtn = document.getElementById('modeHoroscopeBtn');
   if (modeHoroscopeBtn) modeHoroscopeBtn.onclick = () => {
     state.section = 'HOROSCOPE';
+    render();
+  };
+  const modeDailyPanchangaBtn = document.getElementById('modeDailyPanchangaBtn');
+  if (modeDailyPanchangaBtn) modeDailyPanchangaBtn.onclick = () => {
+    state.section = 'DAILY_PANCHANGA';
     render();
   };
   const modePariharaBtn = document.getElementById('modePariharaBtn');

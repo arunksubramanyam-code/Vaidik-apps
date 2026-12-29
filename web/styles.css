@@ -289,8 +289,8 @@ html, body {
 }
 .setting-chip:hover { background: rgba(255,255,255,0.22); }
 
-.mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 10px; background: rgba(0,0,0,0.22); border: 1px solid rgba(233,192,107,0.35); }
-.mode-tabs.three-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mode-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 4px; border-radius: 10px; background: rgba(0,0,0,0.22); border: 1px solid rgba(233,192,107,0.35); }
+.mode-tabs.four-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .mode-pill {
   border: none;
   background: transparent;
@@ -1229,8 +1229,11 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   padding: 6px 4px;
 }
 
-@media (max-width: 480px) {
-  .mode-tabs.three-tabs .mode-pill { font-size: 0.72rem; padding: 8px 4px; }
+@media (max-width: 520px) {
+  .mode-tabs .mode-pill { font-size: 0.74rem; padding: 8px 4px; }
+  .mode-tabs.four-tabs { display: flex; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .mode-tabs.four-tabs::-webkit-scrollbar { display: none; }
+  .mode-tabs.four-tabs .mode-pill { flex: 0 0 auto; padding: 8px 12px; white-space: nowrap; }
 }
 
 .rx-birth-box {
@@ -1297,6 +1300,114 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   border: 1px solid var(--border);
   color: var(--maroon);
   font-weight: 600;
+}
+
+/* Daily Panchanga (ದೈನಂದಿನ ಪಂಚಾಂಗ) */
+.dp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dp-date-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.dp-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.dp-meta-tile {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-ivory);
+  border: 1px solid var(--border);
+}
+.dp-meta-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.dp-meta-val {
+  margin-top: 2px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--maroon);
+}
+.dp-meta-tile.dp-kala {
+  background: #FDF4EE;
+  border-color: rgba(139, 30, 27, 0.25);
+}
+.dp-textarea {
+  width: 100%;
+  min-height: 410px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #FFFCF6;
+  color: var(--ink);
+  font-family: 'Noto Serif Kannada', 'Noto Sans Kannada', var(--font-ui);
+  font-size: 0.93rem;
+  line-height: 1.72;
+  resize: vertical;
+  margin-top: 10px;
+}
+.dp-textarea:focus {
+  outline: 2px solid rgba(139, 30, 27, 0.25);
+  border-color: var(--maroon);
+}
+.dp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  align-items: center;
+}
+.btn-whatsapp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: none;
+  background: #1B7A43;
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 0.92rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn-whatsapp:hover {
+  background: #156336;
+}
+.dp-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 200;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: #1F120E;
+  color: #FFF6EA;
+  font-weight: 700;
+  font-size: 0.88rem;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.dp-toast.show {
+  opacity: 1;
 }
 
 

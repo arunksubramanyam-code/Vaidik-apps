@@ -289,35 +289,52 @@ fun ArunodayaTopBar(
                     }
                 }
 
-                // Primary Section Switcher: Muhurtha Suite | One Page Horoscope | (hidden) Parihara & Prescription
+                // Primary Section Switcher: Muhurtha | Horoscope | Panchanga | (hidden) Parihara & Prescription
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = if (isPractitionerAuthorized) {
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    } else {
+                        Modifier.fillMaxWidth()
+                    },
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     FourStepPill(
-                        label = if (isPractitionerAuthorized) "Muhurtha" else "Muhurtha Suite",
+                        label = "Muhurtha",
                         isActive = activeSection == AppSection.MUHURTHA_SUITE,
                         isCompleted = false,
                         isEnabled = true,
                         onClick = { onSectionSelected(AppSection.MUHURTHA_SUITE) },
-                        modifier = Modifier.weight(1f).testTag("section_tab_muhurtha")
+                        modifier = (if (isPractitionerAuthorized) Modifier.widthIn(min = 96.dp) else Modifier.weight(1f))
+                            .testTag("section_tab_muhurtha")
                     )
                     FourStepPill(
-                        label = if (isPractitionerAuthorized) "Horoscope" else "One Page Horoscope",
+                        label = "Horoscope",
                         isActive = activeSection == AppSection.ONE_PAGE_HOROSCOPE,
                         isCompleted = false,
                         isEnabled = true,
                         onClick = { onSectionSelected(AppSection.ONE_PAGE_HOROSCOPE) },
-                        modifier = Modifier.weight(1.05f).testTag("section_tab_horoscope")
+                        modifier = (if (isPractitionerAuthorized) Modifier.widthIn(min = 100.dp) else Modifier.weight(1f))
+                            .testTag("section_tab_horoscope")
+                    )
+                    FourStepPill(
+                        label = "Panchanga",
+                        isActive = activeSection == AppSection.DAILY_PANCHANGA,
+                        isCompleted = false,
+                        isEnabled = true,
+                        onClick = { onSectionSelected(AppSection.DAILY_PANCHANGA) },
+                        modifier = (if (isPractitionerAuthorized) Modifier.widthIn(min = 100.dp) else Modifier.weight(1f))
+                            .testTag("section_tab_daily_panchanga")
                     )
                     if (isPractitionerAuthorized) {
                         FourStepPill(
-                            label = "Parihara & Prescription",
+                            label = "Parihara & Rx",
                             isActive = activeSection == AppSection.PARIHARA,
                             isCompleted = false,
                             isEnabled = true,
                             onClick = { onSectionSelected(AppSection.PARIHARA) },
-                            modifier = Modifier.weight(1.2f).testTag("section_tab_parihara")
+                            modifier = Modifier.widthIn(min = 112.dp).testTag("section_tab_parihara")
                         )
                     }
                 }

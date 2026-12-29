@@ -38,6 +38,7 @@ import com.example.ui.components.ArunodayaTopBar
 import com.example.ui.components.AstrologerProfileDialog
 import com.example.ui.components.LocationConfigDialog
 import com.example.parihara.PariharaViewModel
+import com.example.ui.screens.DailyPanchangaScreen
 import com.example.ui.screens.OnePageHoroscopeScreen
 import com.example.ui.screens.PariharaScreen
 import com.example.ui.screens.Step1ProfileScreen
@@ -136,6 +137,7 @@ fun ArunodayaStudioApp(
 
     BackHandler(
         enabled = state.activeSection == AppSection.ONE_PAGE_HOROSCOPE ||
+            state.activeSection == AppSection.DAILY_PANCHANGA ||
             state.activeSection == AppSection.PARIHARA ||
             state.currentStep > 1
     ) {
@@ -207,6 +209,14 @@ fun ArunodayaStudioApp(
                         defaultLocation = state.location,
                         viewModel = pariharaViewModel,
                         onOpenAstrologerDialog = { showAstrologerDialog = true }
+                    )
+                } else if (section == AppSection.DAILY_PANCHANGA) {
+                    DailyPanchangaScreen(
+                        selectedDate = state.dailyPanchangaDate,
+                        location = state.location,
+                        ayanamsha = state.ayanamsha,
+                        onDateChange = viewModel::updateDailyPanchangaDate,
+                        onOpenLocationDialog = { showLocationDialog = true }
                     )
                 } else if (section == AppSection.ONE_PAGE_HOROSCOPE) {
                     OnePageHoroscopeScreen(

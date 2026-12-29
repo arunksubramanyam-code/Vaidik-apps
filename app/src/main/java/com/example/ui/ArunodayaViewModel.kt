@@ -38,6 +38,7 @@ import kotlinx.coroutines.withContext
 enum class AppSection {
     MUHURTHA_SUITE,
     ONE_PAGE_HOROSCOPE,
+    DAILY_PANCHANGA,
     PARIHARA
 }
 
@@ -69,6 +70,8 @@ data class ArunodayaUiState(
     val astrologerProfile: AstrologerProfile = AstrologerProfile(),
     // One Page Horoscope dedicated tab state
     val horoscopeForm: OnePageHoroscopeFormState = OnePageHoroscopeFormState(),
+    // Daily Panchanga dedicated tab state
+    val dailyPanchangaDate: CivilDate = CivilDate.today(5.5),
     // Step 1: Participants & Readiness
     val businessMode: BusinessOpeningMode = BusinessOpeningMode.PROPRIETOR,
     val companyName: String = "",
@@ -192,6 +195,10 @@ class ArunodayaViewModel : ViewModel() {
         _uiState.update { it.copy(horoscopeForm = form) }
     }
 
+    fun updateDailyPanchangaDate(date: CivilDate) {
+        _uiState.update { it.copy(dailyPanchangaDate = date) }
+    }
+
     fun setHoroscopeStage(stage: Int) {
         val clamped = stage.coerceIn(1, 3)
         _uiState.update { it.copy(horoscopeForm = it.horoscopeForm.copy(stage = clamped)) }
@@ -211,7 +218,7 @@ class ArunodayaViewModel : ViewModel() {
 
     fun goBackStep() {
         val s = _uiState.value
-        if (s.activeSection == AppSection.PARIHARA) {
+        if (s.activeSection == AppSection.PARIHARA || s.activeSection == AppSection.DAILY_PANCHANGA) {
             selectSection(AppSection.MUHURTHA_SUITE)
             return
         }

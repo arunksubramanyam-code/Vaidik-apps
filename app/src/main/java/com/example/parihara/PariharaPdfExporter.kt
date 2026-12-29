@@ -71,7 +71,12 @@ object PariharaPdfExporter {
         includeAstrologer: Boolean,
         textItems: List<PrescribedTextItem>,
         generalNotes: String,
-        pdfItems: List<AttachedPdfItem>
+        pdfItems: List<AttachedPdfItem>,
+        patrikaData: com.example.astrology.JanmaPatrikaData? = null,
+        includeHoroscope: Boolean = false,
+        includeAshtakavarga: Boolean = false,
+        useParchment: Boolean = true,
+        language: com.example.astrology.PatrikaLanguage = com.example.astrology.PatrikaLanguage.EN
     ): PariharaPdfResult = withContext(Dispatchers.IO) {
         val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
         val filename = PariharaHelpers.sanitizeFilename(prichakaName)
@@ -83,6 +88,53 @@ object PariharaPdfExporter {
         var pageNum = 0
 
         try {
+            // 1. One-Page Horoscope (if checked)
+            if (includeHoroscope && patrikaData != null) {
+                val bmp = com.example.pdf.JanmaPatrikaPdfRenderer.renderBitmap(
+                    context = context,
+                    data = patrikaData,
+                    useParchment = useParchment,
+                    targetWidthPx = 1785,
+                    language = language
+                )
+                try {
+                    val info = PdfDocument.PageInfo.Builder(A4_WIDTH, A4_HEIGHT, ++pageNum).create()
+                    val hpPage = pdfDoc.startPage(info)
+                    val hpCanvas = hpPage.canvas
+                    hpCanvas.drawColor(if (useParchment) Color.rgb(250, 246, 238) else Color.WHITE)
+                    val marginPt = 10f / 25.4f * 72f
+                    val printableW = A4_WIDTH - 2f * marginPt
+                    val printableH = A4_HEIGHT - 2f * marginPt
+                    val sc = minOf(printableW / bmp.width.toFloat(), printableH / bmp.height.toFloat())
+                    val dw = bmp.width * sc
+                    val dh = bmp.height * sc
+                    val left = (A4_WIDTH - dw) / 2f
+                    val top = (A4_HEIGHT - dh) / 2f
+                    hpCanvas.drawBitmap(bmp, null, RectF(left, top, left + dw, top + dh), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                    pdfDoc.finishPage(hpPage)
+                } finally {
+                    bmp.recycle()
+                }
+            }
+
+            // 2. Ashtakavarga Page (SAV & BAV) (if checked)
+            if (includeAshtakavarga && patrikaData != null) {
+                val avData = com.example.astrology.AshtakavargaEngine.calculate(patrikaData)
+                val info = PdfDocument.PageInfo.Builder(A4_WIDTH, A4_HEIGHT, ++pageNum).create()
+                val avPage = pdfDoc.startPage(info)
+                AshtakavargaPdfRenderer.drawPage(
+                    context = context,
+                    canvas = avPage.canvas,
+                    data = patrikaData,
+                    av = avData,
+                    useParchment = useParchment,
+                    language = language,
+                    pageLabel = "Ashtakavarga · SAV ${avData.savTotal}"
+                )
+                pdfDoc.finishPage(avPage)
+            }
+
+            // 3. Parihara Prescription & Text Remedies
             val contentWidth = (A4_WIDTH - MARGIN_X * 2).toInt()
             var page = startPage(pdfDoc, ++pageNum)
             var canvas = page.canvas

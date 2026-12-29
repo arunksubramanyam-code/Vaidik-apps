@@ -66,7 +66,18 @@ const state = {
     includeAstrologer: true,
     generalNotes: '',
     textItems: [], // { uid, sourceId, title, category, language, text_content, repetitions, durationDays, notes }
-    pdfItems: []   // { uid, sourceId, title, category, language, pdf_url }
+    pdfItems: [],  // { uid, sourceId, title, category, language, pdf_url }
+    // Optional birth details link for One-Page Horoscope & Ashtakavarga
+    birthDateIso: '',
+    birthTime: '06:30',
+    birthPlace: null, // { name, latitude, longitude, tzOffsetHours, tzLabel }
+    fatherName: '',
+    motherName: '',
+    gotra: '',
+    genderId: 'UNSPECIFIED',
+    useParchment: true,
+    includeHoroscope: false,
+    includeAshtakavarga: false
   },
   drawerOpen: false,
   editingId: null,
@@ -993,37 +1004,160 @@ async function renderCoverPagesAsPngBytes() {
   return pngBytesList;
 }
 
+function hasRxBirthDetails(rx) {
+  return Boolean(rx && String(rx.birthDateIso || '').trim() && String(rx.birthTime || '').trim() && rx.birthPlace && Number.isFinite(Number(rx.birthPlace.latitude)) && Number.isFinite(Number(rx.birthPlace.longitude)));
+}
+
+function getEffectiveRxLocation(rx) {
+  if (rx && rx.birthPlace && Number.isFinite(Number(rx.birthPlace.latitude))) {
+    return rx.birthPlace;
+  }
+  if (window.ArunodayaAppBridge && typeof window.ArunodayaAppBridge.getDefaultLocation === 'function') {
+    return window.ArunodayaAppBridge.getDefaultLocation();
+  }
+  return { name: 'Bengaluru', latitude: 12.9716, longitude: 77.5946, tzOffsetHours: 5.5, tzLabel: 'IST' };
+}
+
+function loadFromActiveHoroscope() {
+  const bridge = window.ArunodayaAppBridge;
+  if (!bridge || typeof bridge.getActiveHoroscope !== 'function') {
+    state.pdfStatus = 'Could not read the active horoscope right now.';
+    state.pdfStatusTone = 'error';
+    rerenderIfActive();
+    return;
+  }
+  const h = bridge.getActiveHoroscope();
+  const rx = state.prescription;
+  if (h.name && h.name.trim()) rx.prichakaName = h.name.trim();
+  if (h.nakshatraRashiSummary) rx.nakshatraRashi = h.nakshatraRashiSummary;
+  rx.fatherName = h.fatherName || '';
+  rx.motherName = h.motherName || '';
+  rx.gotra = h.gotra || '';
+  rx.genderId = h.genderId || 'UNSPECIFIED';
+  rx.birthDateIso = h.birthDateIso || new Date().toISOString().slice(0, 10);
+  rx.birthTime = h.birthTime || '06:30';
+  rx.birthPlace = h.birthPlace ? { ...h.birthPlace } : getEffectiveRxLocation(rx);
+  rx.useParchment = h.useParchment !== false;
+  // Auto-enable One-Page Horoscope when birth details are loaded
+  rx.includeHoroscope = true;
+  state.pdfStatus = `Loaded birth chart for ${rx.prichakaName || 'Prichaka'} (${rx.birthDateIso} · ${rx.birthTime} · ${rx.birthPlace.name}). One-Page Horoscope enabled.`;
+  state.pdfStatusTone = 'ok';
+  rerenderIfActive();
+}
+
+async function canvasToPngBytes(canvas) {
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  const buf = await blob.arrayBuffer();
+  return new Uint8Array(buf);
+}
+
+function buildRxPatrikaData() {
+  const rx = state.prescription;
+  const bridge = window.ArunodayaAppBridge;
+  if (!bridge || typeof bridge.generatePatrika !== 'function') {
+    throw new Error('Horoscope engine is not ready.');
+  }
+  const loc = getEffectiveRxLocation(rx);
+  return bridge.generatePatrika({
+    name: rx.prichakaName || 'Prichaka',
+    fatherName: rx.fatherName || '',
+    motherName: rx.motherName || '',
+    gotra: rx.gotra || '',
+    genderId: rx.genderId || 'UNSPECIFIED',
+    birthDateIso: rx.birthDateIso,
+    birthTime: rx.birthTime || '06:30',
+    birthPlace: loc,
+    includeAstrologer: Boolean(rx.includeAstrologer)
+  });
+}
+
 async function generatePrescriptionPdf() {
   if (!state.authorized || state.generatingPdf) return;
   const rx = state.prescription;
-  if (!rx.textItems.length && !rx.pdfItems.length) {
-    state.pdfStatus = 'Insert at least one Text remedy or attach a Parihara PDF first.';
+  const hasBirth = hasRxBirthDetails(rx);
+  const wantHoroscope = Boolean(rx.includeHoroscope);
+  const wantAshtakavarga = Boolean(rx.includeAshtakavarga);
+
+  if ((wantHoroscope || wantAshtakavarga) && !hasBirth) {
+    state.pdfStatus = 'Load from Active Horoscope or enter Birth Date, Time, and Location to include Horoscope / Ashtakavarga.';
+    state.pdfStatusTone = 'error';
+    rerenderIfActive();
+    return;
+  }
+
+  const hasPrescriptionContent = rx.textItems.length > 0 || rx.pdfItems.length > 0 || (rx.generalNotes && rx.generalNotes.trim().length > 0);
+  if (!wantHoroscope && !wantAshtakavarga && !hasPrescriptionContent) {
+    state.pdfStatus = 'Insert at least one Text remedy, attach a Parihara PDF, or enable Horoscope / Ashtakavarga first.';
     state.pdfStatusTone = 'error';
     rerenderIfActive();
     return;
   }
 
   state.generatingPdf = true;
-  state.pdfStatus = 'Preparing A4 prescription cover page...';
+  state.pdfStatus = 'Preparing unified A4 PDF...';
   state.pdfStatusTone = 'muted';
   rerenderIfActive();
 
   try {
-    const [{ PDFDocument }, coverPngs] = await Promise.all([
-      import(PDF_LIB_CDN),
-      renderCoverPagesAsPngBytes()
-    ]);
-
+    const [{ PDFDocument }] = await Promise.all([import(PDF_LIB_CDN)]);
     const merged = await PDFDocument.create();
     const A4_W = 595.28;
     const A4_H = 841.89;
+    const activeLang = (window.ArunodayaAppBridge && window.ArunodayaAppBridge.getLang()) || 'en';
+    const avMod = window.ArunodayaAshtakavarga;
 
+    let patrikaData = null;
+    if (wantHoroscope || wantAshtakavarga) {
+      patrikaData = buildRxPatrikaData();
+    }
+
+    // 1. One-Page Horoscope (if checked)
+    if (wantHoroscope && patrikaData) {
+      if (!avMod || typeof avMod.renderHoroscopeCanvas !== 'function') {
+        throw new Error('Horoscope canvas renderer is not loaded.');
+      }
+      state.pdfStatus = 'Rendering 1/4: One-Page Horoscope...';
+      rerenderIfActive();
+      const hpCanvas = await avMod.renderHoroscopeCanvas(patrikaData, {
+        lang: activeLang,
+        useParchment: rx.useParchment !== false
+      });
+      const hpPng = await canvasToPngBytes(hpCanvas);
+      const img = await merged.embedPng(hpPng);
+      const page = merged.addPage([A4_W, A4_H]);
+      page.drawImage(img, { x: 0, y: 0, width: A4_W, height: A4_H });
+    }
+
+    // 2. Ashtakavarga Page (SAV & BAV) (if checked)
+    if (wantAshtakavarga && patrikaData) {
+      if (!avMod || typeof avMod.calculateFromPatrika !== 'function' || typeof avMod.renderAshtakavargaCanvas !== 'function') {
+        throw new Error('Ashtakavarga module is not loaded.');
+      }
+      state.pdfStatus = 'Rendering 2/4: Ashtakavarga (SAV & BAV)...';
+      rerenderIfActive();
+      const avData = avMod.calculateFromPatrika(patrikaData);
+      const avCanvas = await avMod.renderAshtakavargaCanvas(patrikaData, avData, {
+        lang: activeLang,
+        useParchment: rx.useParchment !== false,
+        pageLabel: `Ashtakavarga · SAV ${avData.savTotal}`
+      });
+      const avPng = await canvasToPngBytes(avCanvas);
+      const img = await merged.embedPng(avPng);
+      const page = merged.addPage([A4_W, A4_H]);
+      page.drawImage(img, { x: 0, y: 0, width: A4_W, height: A4_H });
+    }
+
+    // 3. Parihara Prescription & Text Remedies
+    state.pdfStatus = 'Rendering 3/4: Parihara Prescription pages...';
+    rerenderIfActive();
+    const coverPngs = await renderCoverPagesAsPngBytes();
     for (const pngBytes of coverPngs) {
       const img = await merged.embedPng(pngBytes);
       const page = merged.addPage([A4_W, A4_H]);
       page.drawImage(img, { x: 0, y: 0, width: A4_W, height: A4_H });
     }
 
+    // 4. Attached R2-hosted Parihara PDFs
     const failedAttachments = [];
     for (let i = 0; i < rx.pdfItems.length; i += 1) {
       const att = rx.pdfItems[i];
@@ -1063,7 +1197,7 @@ async function generatePrescriptionPdf() {
     setTimeout(() => URL.revokeObjectURL(url), 10000);
 
     if (failedAttachments.length) {
-      state.pdfStatus = `Downloaded ${filename}, but could not merge: ${failedAttachments.join('; ')}. (Verify Cloudflare R2 CORS allows GET.)`;
+      state.pdfStatus = `Downloaded ${filename} (${merged.getPageCount()} pages), but could not merge: ${failedAttachments.join('; ')}. (Verify Cloudflare R2 CORS allows GET.)`;
       state.pdfStatusTone = 'error';
     } else {
       state.pdfStatus = `Generated and downloaded ${filename} (${merged.getPageCount()} pages).`;
@@ -1289,6 +1423,31 @@ function renderView(container) {
           </div>
         </div>
       </div>
+
+      <div class="rx-birth-box">
+        <div class="rx-birth-header">
+          <div>
+            <strong style="color:var(--maroon);font-size:0.88rem">Optional Birth Chart Link (for Horoscope &amp; Ashtakavarga)</strong>
+            <div class="muted" style="font-size:0.77rem">${hasRxBirthDetails(rx) ? `Linked: ${esc(rx.birthDateIso)} · ${esc(rx.birthTime)} · ${esc(rx.birthPlace.name)}` : 'Load your active horoscope or enter birth details below.'}</div>
+          </div>
+          <button type="button" id="rxLoadHoroscopeBtn" class="btn-outline parihara-sm-btn">Load from Active Horoscope</button>
+        </div>
+        <div class="grid-2">
+          <label class="field">Birth Date (optional)
+            <input type="date" id="rxBirthDate" class="input" value="${esc(rx.birthDateIso)}" />
+          </label>
+          <label class="field">Birth Time (1-min precision)
+            <input type="time" id="rxBirthTime" class="input" step="60" value="${esc(rx.birthTime || '06:30')}" />
+          </label>
+        </div>
+        <div class="loc-combobox" style="margin-top:8px">
+          <label class="field">Birth Location (search city/town worldwide)
+            <input type="text" id="rxPlaceSearch" class="input" autocomplete="off" value="${esc(rx.birthPlace ? rx.birthPlace.name : '')}" placeholder="Search e.g. Bengaluru, Udupi, Tirupati, London..." />
+          </label>
+          ${rx.birthPlace ? `<div class="muted" style="font-size:0.76rem;margin-top:4px">📍 ${esc(rx.birthPlace.name)} (${esc(Number(rx.birthPlace.latitude).toFixed(4))}, ${esc(Number(rx.birthPlace.longitude).toFixed(4))}, UTC${Number(rx.birthPlace.tzOffsetHours) >= 0 ? '+' : ''}${esc(rx.birthPlace.tzOffsetHours)})</div>` : ''}
+          <div id="rxPlaceResults" class="loc-suggestions"></div>
+        </div>
+      </div>
     </div>
 
     <div class="card">
@@ -1318,9 +1477,30 @@ function renderView(container) {
     </div>
 
     <div class="card">
+      <div class="rx-include-box">
+        <label class="rx-include-row">
+          <input type="checkbox" id="rxIncludeHoroscope" ${rx.includeHoroscope ? 'checked' : ''} />
+          <span>Include One-Page Horoscope
+            <span class="rx-include-sub">${hasRxBirthDetails(rx) ? `Ready: ${esc(rx.birthDateIso)} · ${esc(rx.birthTime)} · ${esc(rx.birthPlace.name)}` : 'Auto-enabled when you load or enter birth details above.'}</span>
+          </span>
+        </label>
+        <label class="rx-include-row">
+          <input type="checkbox" id="rxIncludeAshtakavarga" ${rx.includeAshtakavarga ? 'checked' : ''} />
+          <span>Include Ashtakavarga (SAV &amp; BAV)
+            <span class="rx-include-sub">Dedicated A4 page highlighting high-bindu houses (≥ 30) and low-bindu houses (&lt; 25) plus 7-planet BAV table.</span>
+          </span>
+        </label>
+        <div class="rx-order-pills">
+          <span>PDF Order:</span>
+          ${rx.includeHoroscope ? '<span class="rx-order-pill">1. Horoscope</span>' : ''}
+          ${rx.includeAshtakavarga ? '<span class="rx-order-pill">2. Ashtakavarga</span>' : ''}
+          <span class="rx-order-pill">Prescription</span>
+          ${rx.pdfItems.length ? `<span class="rx-order-pill">${rx.pdfItems.length} Attached PDF${rx.pdfItems.length > 1 ? 's' : ''}</span>` : ''}
+        </div>
+      </div>
       ${state.pdfStatus ? `<div class="parihara-alert ${state.pdfStatusTone === 'error' ? 'is-error' : state.pdfStatusTone === 'ok' ? 'is-ok' : ''}" style="margin-bottom:10px">${esc(state.pdfStatus)}</div>` : ''}
       <div class="row between" style="gap:10px">
-        <div class="muted">Exports as <strong>${esc(sanitizeFilename(rx.prichakaName))}</strong> (A4 cover + attached PDFs)</div>
+        <div class="muted">Exports as <strong>${esc(sanitizeFilename(rx.prichakaName))}</strong></div>
         <button type="button" id="rxGeneratePdfBtn" class="btn-gold" ${state.generatingPdf ? 'disabled' : ''}>${state.generatingPdf ? 'Generating PDF…' : 'Generate Prescription PDF'}</button>
       </div>
     </div>
@@ -1358,6 +1538,87 @@ function bindViewEvents(container) {
 
   const incAstro = container.querySelector('#rxIncludeAstro');
   if (incAstro) incAstro.onchange = () => { state.prescription.includeAstrologer = incAstro.checked; };
+
+  const loadHpBtn = container.querySelector('#rxLoadHoroscopeBtn');
+  if (loadHpBtn) loadHpBtn.onclick = loadFromActiveHoroscope;
+
+  const birthDateEl = container.querySelector('#rxBirthDate');
+  if (birthDateEl) birthDateEl.onchange = () => {
+    state.prescription.birthDateIso = birthDateEl.value;
+    if (birthDateEl.value && !state.prescription.birthPlace) {
+      state.prescription.birthPlace = getEffectiveRxLocation(state.prescription);
+    }
+    if (hasRxBirthDetails(state.prescription)) {
+      state.prescription.includeHoroscope = true;
+    }
+    renderView(container);
+  };
+
+  const birthTimeEl = container.querySelector('#rxBirthTime');
+  if (birthTimeEl) birthTimeEl.oninput = () => {
+    state.prescription.birthTime = birthTimeEl.value || '06:30';
+  };
+
+  const incHp = container.querySelector('#rxIncludeHoroscope');
+  if (incHp) incHp.onchange = () => {
+    state.prescription.includeHoroscope = incHp.checked;
+    renderView(container);
+  };
+
+  const incAv = container.querySelector('#rxIncludeAshtakavarga');
+  if (incAv) incAv.onchange = () => {
+    state.prescription.includeAshtakavarga = incAv.checked;
+    renderView(container);
+  };
+
+  const rxPlaceSearch = container.querySelector('#rxPlaceSearch');
+  const rxPlaceResults = container.querySelector('#rxPlaceResults');
+  if (rxPlaceSearch && rxPlaceResults) {
+    let placeTimer = null;
+    let placeSeq = 0;
+    const renderPlaceSuggestions = (items) => {
+      if (!items || !items.length) { rxPlaceResults.innerHTML = ''; return; }
+      rxPlaceResults.innerHTML = items.map((it, idx) => `
+        <button type="button" class="loc-option" data-rx-place-idx="${idx}">
+          <strong>${esc(it.name)}</strong>
+          <span class="muted">${esc(Number(it.latitude).toFixed(3))}, ${esc(Number(it.longitude).toFixed(3))} · ${esc(it.tzLabel || '')}</span>
+        </button>
+      `).join('');
+      rxPlaceResults.querySelectorAll('[data-rx-place-idx]').forEach((btn) => {
+        btn.onclick = () => {
+          const picked = items[Number(btn.dataset.rxPlaceIdx)];
+          if (!picked) return;
+          state.prescription.birthPlace = { ...picked };
+          if (hasRxBirthDetails(state.prescription)) {
+            state.prescription.includeHoroscope = true;
+          }
+          renderView(container);
+        };
+      });
+    };
+    rxPlaceSearch.onfocus = () => {
+      const bridge = window.ArunodayaAppBridge;
+      if (bridge && typeof bridge.filterLocalCities === 'function') {
+        renderPlaceSuggestions(bridge.filterLocalCities(rxPlaceSearch.value.trim(), 6));
+      }
+    };
+    rxPlaceSearch.oninput = () => {
+      clearTimeout(placeTimer);
+      const q = rxPlaceSearch.value.trim();
+      const bridge = window.ArunodayaAppBridge;
+      if (!bridge) return;
+      renderPlaceSuggestions(bridge.filterLocalCities ? bridge.filterLocalCities(q, 6) : []);
+      if (q.length < 2 || typeof bridge.searchNominatimPlaces !== 'function') return;
+      const mySeq = ++placeSeq;
+      placeTimer = setTimeout(async () => {
+        try {
+          const remote = await bridge.searchNominatimPlaces(q);
+          if (mySeq !== placeSeq) return;
+          if (remote && remote.length) renderPlaceSuggestions(remote);
+        } catch { /* keep offline presets */ }
+      }, 400);
+    };
+  }
 
   const searchInput = container.querySelector('#rxSearchInput');
   if (searchInput) {

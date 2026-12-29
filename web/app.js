@@ -1550,6 +1550,58 @@
   window.ArunodayaAppBridge = {
     getAstroProfile: () => state.astrologerProfile,
     getLang: () => state.lang,
+    getAyanamshaId: () => state.ayanamshaId,
+    getMasaSystem: () => state.masaSystem,
+    getDefaultLocation: () => ({ ...(state.location || E.LOCATION_PRESETS[0]) }),
+    getLocationPresets: () => E.LOCATION_PRESETS.slice(),
+    filterLocalCities: (q, limit = 6) => filterLocalCities(q, limit),
+    searchNominatimPlaces: (q) => searchNominatimPlaces(q),
+    formatCoordinates: (loc) => E.formatCoordinates(loc),
+    getActiveHoroscope: () => {
+      const h = state.horoscope;
+      const bp = h.birthPlace || state.location || E.LOCATION_PRESETS[0];
+      let janmaNakshatraLabel = '';
+      let janmaRashiLabel = '';
+      try {
+        const d = buildHoroscopeData();
+        const L = d.localized || {};
+        janmaNakshatraLabel = `${L.janmaNakshatra || d.janmaNakshatraKn} (P${d.janmaPada})`;
+        janmaRashiLabel = L.janmaRashi || d.janmaRashiKn;
+      } catch { /* ignore */ }
+      return {
+        name: h.name || '',
+        fatherName: h.fatherName || '',
+        motherName: h.motherName || '',
+        gotra: h.gotra || '',
+        genderId: h.genderId || 'UNSPECIFIED',
+        birthDateIso: h.birthDateIso || today.formatIso(),
+        birthTime: h.birthTime || '06:30',
+        birthPlace: { ...bp },
+        useParchment: h.useParchment !== false,
+        includeAstrologer: Boolean(h.includeAstrologer),
+        nakshatraRashiSummary: [janmaNakshatraLabel, janmaRashiLabel].filter(Boolean).join(' / ')
+      };
+    },
+    generatePatrika: (opts) => {
+      const ap = state.astrologerProfile;
+      const includeAstro = opts.includeAstrologer !== false && hasAstroProfile(ap);
+      return JP.generate({
+        name: opts.name || '',
+        fatherName: opts.fatherName || '',
+        motherName: opts.motherName || '',
+        gotra: opts.gotra || '',
+        genderId: opts.genderId || 'UNSPECIFIED',
+        birthDateIso: opts.birthDateIso || today.formatIso(),
+        birthTime: opts.birthTime || '06:30',
+        birthPlace: opts.birthPlace || state.location || E.LOCATION_PRESETS[0],
+        astrologerName: includeAstro ? ap.name : '',
+        astrologerTitle: includeAstro ? ap.title : '',
+        astrologerContact: includeAstro ? formatAstroContactLine(ap) : '',
+        ayanamshaId: state.ayanamshaId,
+        masaSystem: state.masaSystem,
+        lang: state.lang
+      });
+    },
     openAstroProfileModal,
     onPariharaAuthChanged: (authorized) => {
       if (!authorized && state.section === 'PARIHARA') {

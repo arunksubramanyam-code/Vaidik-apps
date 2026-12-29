@@ -22,8 +22,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.astrology.AstrologerProfile
+import com.example.astrology.MasaSystem
+import com.example.astrology.PatrikaLanguage
+import com.example.ephemeris.AyanamshaType
+import com.example.ephemeris.GeoLocation
 import com.example.parihara.*
+import com.example.ui.OnePageHoroscopeFormState
 import com.example.ui.components.AstrologerProfileSummaryCard
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -31,12 +37,20 @@ fun PariharaScreen(
     state: PariharaUiState,
     astrologerProfile: AstrologerProfile,
     defaultLanguageCode: String,
+    activeHoroscopeForm: OnePageHoroscopeFormState,
+    ayanamsha: AyanamshaType,
+    masaSystem: MasaSystem,
+    language: PatrikaLanguage,
+    defaultLocation: GeoLocation,
     viewModel: PariharaViewModel,
     onOpenAstrologerDialog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var showManageDialog by remember { mutableStateOf(false) }
+    var showLocationPicker by remember { mutableStateOf(false) }
+    var showHourMenu by remember { mutableStateOf(false) }
+    var showMinMenu by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -145,6 +159,134 @@ fun PariharaScreen(
                         toggleTestTag = "parihara_include_astrologer_toggle",
                         editTestTag = "parihara_edit_astrologer_button"
                     )
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+                    // Optional Birth Chart Link (for One-Page Horoscope & Ashtakavarga)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Optional Birth Chart Link (Horoscope & Ashtakavarga)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.loadFromActiveHoroscope(
+                                        form = activeHoroscopeForm,
+                                        ayanamsha = ayanamsha,
+                                        masaSystem = masaSystem,
+                                        language = language
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("parihara_load_horoscope_button")
+                            ) {
+                                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Load from Active Horoscope")
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = state.birthDateIso,
+                                    onValueChange = { viewModel.updateBirthDateIso(it, defaultLocation) },
+                                    label = { Text("Birth Date") },
+                                    placeholder = { Text("YYYY-MM-DD") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1.25f).testTag("parihara_birth_date_input")
+                                )
+                                Box(modifier = Modifier.weight(0.75f)) {
+                                    OutlinedButton(
+                                        onClick = { showHourMenu = true },
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("parihara_birth_hour_button")
+                                    ) {
+                                        Text("%02d hr".format(Locale.US, state.birthHour), maxLines = 1)
+                                    }
+                                    DropdownMenu(
+                                        expanded = showHourMenu,
+                                        onDismissRequest = { showHourMenu = false },
+                                        modifier = Modifier.heightIn(max = 260.dp)
+                                    ) {
+                                        (0..23).forEach { h ->
+                                            DropdownMenuItem(
+                                                text = { Text("%02d".format(Locale.US, h)) },
+                                                onClick = {
+                                                    viewModel.updateBirthTime(h, state.birthMinute)
+                                                    showHourMenu = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                                Box(modifier = Modifier.weight(0.75f)) {
+                                    OutlinedButton(
+                                        onClick = { showMinMenu = true },
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("parihara_birth_minute_button")
+                                    ) {
+                                        Text("%02d min".format(Locale.US, state.birthMinute), maxLines = 1)
+                                    }
+                                    DropdownMenu(
+                                        expanded = showMinMenu,
+                                        onDismissRequest = { showMinMenu = false },
+                                        modifier = Modifier.heightIn(max = 260.dp)
+                                    ) {
+                                        (0..59).forEach { m ->
+                                            DropdownMenuItem(
+                                                text = { Text("%02d".format(Locale.US, m)) },
+                                                onClick = {
+                                                    viewModel.updateBirthTime(state.birthHour, m)
+                                                    showMinMenu = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    onClick = { showLocationPicker = true },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("parihara_birth_location_button")
+                                ) {
+                                    Icon(Icons.Outlined.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = state.birthPlace?.name ?: "Select Birth Location (default: ${defaultLocation.name})",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showLocationPicker,
+                                    onDismissRequest = { showLocationPicker = false },
+                                    modifier = Modifier.heightIn(max = 280.dp)
+                                ) {
+                                    GeoLocation.PRESETS.forEach { loc ->
+                                        DropdownMenuItem(
+                                            text = { Text("${loc.name} (${"%.2f".format(Locale.US, loc.latitude)}, ${"%.2f".format(Locale.US, loc.longitude)})") },
+                                            onClick = {
+                                                viewModel.updateBirthPlace(loc)
+                                                showLocationPicker = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -492,6 +634,72 @@ fun PariharaScreen(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // Inclusion toggles right above Generate Prescription PDF
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = state.includeHoroscope,
+                                    onCheckedChange = viewModel::updateIncludeHoroscope,
+                                    modifier = Modifier.testTag("parihara_include_horoscope_checkbox")
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Include One-Page Horoscope", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = if (state.hasBirthDetails) {
+                                            "Ready: ${state.birthDateIso} · %02d:%02d · ${state.birthPlace?.name.orEmpty()}".format(Locale.US, state.birthHour, state.birthMinute)
+                                        } else {
+                                            "Auto-enabled when birth details are loaded or entered."
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = state.includeAshtakavarga,
+                                    onCheckedChange = viewModel::updateIncludeAshtakavarga,
+                                    modifier = Modifier.testTag("parihara_include_ashtakavarga_checkbox")
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Include Ashtakavarga (SAV & BAV)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = "A4 page highlighting high (≥ 30) & low (< 25) houses + 7-planet BAV table.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            val orderParts = buildList {
+                                if (state.includeHoroscope) add("1. Horoscope")
+                                if (state.includeAshtakavarga) add("Ashtakavarga")
+                                add("Prescription")
+                                if (state.attachedPdfItems.isNotEmpty()) add("${state.attachedPdfItems.size} PDF(s)")
+                            }
+                            Text(
+                                text = "Merge order: ${orderParts.joinToString(" → ")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
+                            )
+                        }
+                    }
+
                     if (state.statusMessage.isNotBlank()) {
                         Text(
                             text = state.statusMessage,
@@ -505,7 +713,15 @@ fun PariharaScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
-                        onClick = { viewModel.generateAndSharePdf(context, astrologerProfile) },
+                        onClick = {
+                            viewModel.generateAndSharePdf(
+                                context = context,
+                                astrologerProfile = astrologerProfile,
+                                ayanamsha = ayanamsha,
+                                masaSystem = masaSystem,
+                                language = language
+                            )
+                        },
                         enabled = !state.isGeneratingPdf,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("parihara_generate_pdf_button")
                     ) {

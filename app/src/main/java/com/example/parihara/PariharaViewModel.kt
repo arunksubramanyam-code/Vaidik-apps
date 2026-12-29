@@ -5,6 +5,14 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.astrology.AstrologerProfile
+import com.example.astrology.ChildGender
+import com.example.astrology.JanmaPatrikaEngine
+import com.example.astrology.MasaSystem
+import com.example.astrology.PatrikaLanguage
+import com.example.ephemeris.AyanamshaType
+import com.example.ephemeris.CivilDate
+import com.example.ephemeris.GeoLocation
+import com.example.ui.OnePageHoroscopeFormState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +41,18 @@ data class PariharaUiState(
     val generalNotes: String = "",
     val prescribedTextItems: List<PrescribedTextItem> = emptyList(),
     val attachedPdfItems: List<AttachedPdfItem> = emptyList(),
+    // Optional Birth Chart Link for One-Page Horoscope & Ashtakavarga
+    val birthDateIso: String = "",
+    val birthHour: Int = 6,
+    val birthMinute: Int = 30,
+    val birthPlace: GeoLocation? = null,
+    val fatherName: String = "",
+    val motherName: String = "",
+    val gotra: String = "",
+    val gender: ChildGender = ChildGender.UNSPECIFIED,
+    val useParchment: Boolean = true,
+    val includeHoroscope: Boolean = false,
+    val includeAshtakavarga: Boolean = false,
     // Manage Drawer / Dialog
     val isSavingEntry: Boolean = false,
     val manageError: String = "",
@@ -42,6 +62,9 @@ data class PariharaUiState(
     val statusMessage: String = "",
     val statusIsError: Boolean = false
 ) {
+    val hasBirthDetails: Boolean
+        get() = birthDateIso.isNotBlank() && birthPlace != null
+
     val filteredRepository: List<PariharaItem>
         get() = PariharaHelpers.filterRepository(repository, searchQuery, categoryFilter)
 
@@ -232,6 +255,88 @@ class PariharaViewModel : ViewModel() {
     fun updateConsultationDate(v: String) { _uiState.update { it.copy(consultationDate = v) } }
     fun updateIncludeAstrologer(v: Boolean) { _uiState.update { it.copy(includeAstrologer = v) } }
     fun updateGeneralNotes(v: String) { _uiState.update { it.copy(generalNotes = v) } }
+    fun updateIncludeHoroscope(v: Boolean) { _uiState.update { it.copy(includeHoroscope = v) } }
+    fun updateIncludeAshtakavarga(v: Boolean) { _uiState.update { it.copy(includeAshtakavarga = v) } }
+
+    fun updateBirthDateIso(iso: String, defaultLocation: GeoLocation) {
+        _uiState.update { s ->
+            val loc = s.birthPlace ?: defaultLocation
+            val autoHp = iso.isNotBlank()
+            s.copy(
+                birthDateIso = iso,
+                birthPlace = if (iso.isNotBlank()) loc else s.birthPlace,
+                includeHoroscope = if (autoHp) true else s.includeHoroscope
+            )
+        }
+    }
+
+    fun updateBirthTime(hour: Int, minute: Int) {
+        _uiState.update { it.copy(birthHour = hour.coerceIn(0, 23), birthMinute = minute.coerceIn(0, 59)) }
+    }
+
+    fun updateBirthPlace(location: GeoLocation) {
+        _uiState.update { s ->
+            s.copy(
+                birthPlace = location,
+                includeHoroscope = if (s.birthDateIso.isNotBlank()) true else s.includeHoroscope
+            )
+        }
+    }
+
+    fun loadFromActiveHoroscope(
+        form: OnePageHoroscopeFormState,
+        ayanamsha: AyanamshaType,
+        masaSystem: MasaSystem,
+        language: PatrikaLanguage
+    ) {
+        val dateIso = String.format(Locale.US, "%04d-%02d-%02d", form.birthDate.year, form.birthDate.month, form.birthDate.day)
+        val nakSummary = runCatching {
+            val d = JanmaPatrikaEngine.generate(
+                name = form.name,
+                fatherName = form.fatherName,
+                motherName = form.motherName,
+                gender = form.gender,
+                birthDate = form.birthDate,
+                birthHour = form.birthHour,
+                birthMinute = form.birthMinute,
+                birthPlace = form.birthPlace,
+                ayanamsha = ayanamsha,
+                masaSystem = masaSystem,
+                gotra = form.gotra
+            )
+            "${d.janmaNakshatraKn} (P${d.janmaPada}) / ${d.janmaRashiKn}"
+        }.getOrDefault("")
+
+        _uiState.update { s ->
+            s.copy(
+                prichakaName = if (form.name.isNotBlank()) form.name.trim() else s.prichakaName,
+                nakshatraRashi = if (nakSummary.isNotBlank()) nakSummary else s.nakshatraRashi,
+                birthDateIso = dateIso,
+                birthHour = form.birthHour.coerceIn(0, 23),
+                birthMinute = form.birthMinute.coerceIn(0, 59),
+                birthPlace = form.birthPlace,
+                fatherName = form.fatherName,
+                motherName = form.motherName,
+                gotra = form.gotra,
+                gender = form.gender,
+                useParchment = form.useParchment,
+                includeHoroscope = true,
+                statusMessage = "Loaded birth chart (${dateIso} · %02d:%02d · ${form.birthPlace.name}). One-Page Horoscope enabled."
+                    .format(Locale.US, form.birthHour, form.birthMinute),
+                statusIsError = false
+            )
+        }
+    }
+
+    private fun parseCivilDate(iso: String): CivilDate? {
+        val parts = iso.trim().split("-")
+        if (parts.size != 3) return null
+        val y = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        val d = parts[2].toIntOrNull() ?: return null
+        if (y !in 1900..2150 || m !in 1..12 || d !in 1..31) return null
+        return runCatching { CivilDate(y, m, d) }.getOrNull()
+    }
 
     fun insertItem(item: PariharaItem) {
         if (item.type == PariharaType.PDF) {
@@ -329,18 +434,42 @@ class PariharaViewModel : ViewModel() {
         }
     }
 
-    fun generateAndSharePdf(context: Context, astrologerProfile: AstrologerProfile) {
+    fun generateAndSharePdf(
+        context: Context,
+        astrologerProfile: AstrologerProfile,
+        ayanamsha: AyanamshaType = AyanamshaType.LAHIRI,
+        masaSystem: MasaSystem = MasaSystem.AMANTA,
+        language: PatrikaLanguage = PatrikaLanguage.EN
+    ) {
         val s = _uiState.value
         if (!s.isAuthorized || s.isGeneratingPdf) return
-        if (s.prescribedTextItems.isEmpty() && s.attachedPdfItems.isEmpty()) {
+
+        val wantHoroscope = s.includeHoroscope
+        val wantAshtakavarga = s.includeAshtakavarga
+        val parsedBirthDate = if (s.birthDateIso.isNotBlank()) parseCivilDate(s.birthDateIso) else null
+        val hasValidBirth = parsedBirthDate != null && s.birthPlace != null
+
+        if ((wantHoroscope || wantAshtakavarga) && !hasValidBirth) {
             _uiState.update {
                 it.copy(
-                    statusMessage = "Insert at least one Text remedy or attach a Parihara PDF first.",
+                    statusMessage = "Load from Active Horoscope or enter a valid Birth Date (YYYY-MM-DD) and Location first.",
                     statusIsError = true
                 )
             }
             return
         }
+
+        val hasRxContent = s.prescribedTextItems.isNotEmpty() || s.attachedPdfItems.isNotEmpty() || s.generalNotes.isNotBlank()
+        if (!wantHoroscope && !wantAshtakavarga && !hasRxContent) {
+            _uiState.update {
+                it.copy(
+                    statusMessage = "Insert at least one Text remedy, attach a Parihara PDF, or enable Horoscope / Ashtakavarga first.",
+                    statusIsError = true
+                )
+            }
+            return
+        }
+
         _uiState.update {
             it.copy(
                 isGeneratingPdf = true,
@@ -350,6 +479,26 @@ class PariharaViewModel : ViewModel() {
         }
         viewModelScope.launch {
             runCatching {
+                val patrikaData = if ((wantHoroscope || wantAshtakavarga) && parsedBirthDate != null && s.birthPlace != null) {
+                    val includeAstro = s.includeAstrologer && astrologerProfile.hasAnyDetails
+                    JanmaPatrikaEngine.generate(
+                        name = s.prichakaName.ifBlank { "Prichaka" },
+                        fatherName = s.fatherName,
+                        motherName = s.motherName,
+                        gender = s.gender,
+                        birthDate = parsedBirthDate,
+                        birthHour = s.birthHour,
+                        birthMinute = s.birthMinute,
+                        birthPlace = s.birthPlace,
+                        ayanamsha = ayanamsha,
+                        masaSystem = masaSystem,
+                        gotra = s.gotra,
+                        astrologerName = if (includeAstro) astrologerProfile.name else "",
+                        astrologerTitle = if (includeAstro) astrologerProfile.title else "",
+                        astrologerContact = if (includeAstro) astrologerProfile.displayContactLine() else ""
+                    )
+                } else null
+
                 PariharaPdfExporter.generateUnifiedPdf(
                     context = context,
                     prichakaName = s.prichakaName,
@@ -359,7 +508,12 @@ class PariharaViewModel : ViewModel() {
                     includeAstrologer = s.includeAstrologer,
                     textItems = s.prescribedTextItems,
                     generalNotes = s.generalNotes,
-                    pdfItems = s.attachedPdfItems
+                    pdfItems = s.attachedPdfItems,
+                    patrikaData = patrikaData,
+                    includeHoroscope = wantHoroscope,
+                    includeAshtakavarga = wantAshtakavarga,
+                    useParchment = s.useParchment,
+                    language = language
                 )
             }.onSuccess { result ->
                 val warning = if (result.failedAttachments.isNotEmpty()) {

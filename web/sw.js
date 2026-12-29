@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arunodaya-studio-pwa-v19';
+const CACHE_NAME = 'arunodaya-studio-pwa-v20';
 const ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const ASSETS = [
   './i18n-jyotisha.js',
   './i18n.js',
   './janma-patrika.js',
+  './ashtakavarga.js',
   './app.js',
   './parihara.js',
   './manifest.webmanifest',

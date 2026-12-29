@@ -1233,3 +1233,70 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   .mode-tabs.three-tabs .mode-pill { font-size: 0.72rem; padding: 8px 4px; }
 }
 
+.rx-birth-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg-ivory);
+  border: 1px dashed var(--border);
+}
+.rx-birth-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.rx-include-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--surface-warm);
+  border: 1px solid var(--border);
+}
+.rx-include-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  min-height: 36px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.rx-include-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--maroon);
+  flex-shrink: 0;
+}
+.rx-include-sub {
+  display: block;
+  font-size: 0.77rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.rx-order-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.rx-order-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  color: var(--maroon);
+  font-weight: 600;
+}
+
+

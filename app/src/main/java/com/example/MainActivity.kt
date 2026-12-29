@@ -200,6 +200,11 @@ fun ArunodayaStudioApp(
                         state = pariharaState,
                         astrologerProfile = state.astrologerProfile,
                         defaultLanguageCode = state.patrikaLanguage.code,
+                        activeHoroscopeForm = state.horoscopeForm,
+                        ayanamsha = state.ayanamsha,
+                        masaSystem = state.masaSystem,
+                        language = state.patrikaLanguage,
+                        defaultLocation = state.location,
                         viewModel = pariharaViewModel,
                         onOpenAstrologerDialog = { showAstrologerDialog = true }
                     )

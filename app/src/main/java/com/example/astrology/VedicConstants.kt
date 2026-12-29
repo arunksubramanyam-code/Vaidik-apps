@@ -92,8 +92,23 @@ enum class Nakshatra(
     UTTARA_BHADRAPADA(26, "Uttara Bhadrapada", Planet.SATURN, true, listOf(Rashi.MEENA)),
     REVATI(27, "Revati", Planet.MERCURY, true, listOf(Rashi.MEENA));
 
+    fun rashiForPada(pada: Int): Rashi = rashiForNakshatraPada(this, pada)
+
     companion object {
         const val NAKSHATRA_SPAN_DEG = 360.0 / 27.0 // 13°20'
+
+        /**
+         * Classical 108-Pada mapping: each Nakshatra spans 4 Padas (0..107 global index)
+         * and each Rashi spans exactly 9 Padas (30° / 3°20').
+         * Automatically handles all 9 split-Rashi Nakshatras (Krittika, Mrigashira,
+         * Punarvasu, Uttara Phalguni, Chitra, Vishakha, Uttara Ashadha, Dhanishta,
+         * Purva Bhadrapada).
+         */
+        fun rashiForNakshatraPada(nakshatra: Nakshatra, pada: Int): Rashi {
+            val safePada = pada.coerceIn(1, 4)
+            val globalPadaIdx = (nakshatra.number - 1) * 4 + (safePada - 1)
+            return Rashi.entries[(globalPadaIdx / 9).coerceIn(0, 11)]
+        }
 
         fun fromLongitude(siderealLon: Double): Nakshatra {
             val idx = floor(normalize360(siderealLon) / NAKSHATRA_SPAN_DEG).toInt().coerceIn(0, 26)

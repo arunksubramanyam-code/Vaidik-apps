@@ -42,6 +42,7 @@ fun Step1ProfileScreen(
     onResetCompanyAutoNama: () -> Unit,
     onUpdateParticipant: (ParticipantInput) -> Unit,
     onUpdateNakshatra: (String, Nakshatra) -> Unit,
+    onUpdatePada: (String, Int) -> Unit,
     onUpdateRashi: (String, Rashi) -> Unit,
     onProceedToStep2: () -> Unit,
     modifier: Modifier = Modifier
@@ -172,6 +173,7 @@ fun Step1ProfileScreen(
                         participant = companyParticipant,
                         onCompanyNameChange = onUpdateCompanyName,
                         onOverrideNakshatra = { onUpdateNakshatra("company", it) },
+                        onOverridePada = { onUpdatePada("company", it) },
                         onOverrideRashi = { onUpdateRashi("company", it) },
                         onResetToAuto = onResetCompanyAutoNama
                     )
@@ -187,6 +189,7 @@ fun Step1ProfileScreen(
                     language = state.patrikaLanguage,
                     onUpdate = onUpdateParticipant,
                     onSelectNakshatra = { onUpdateNakshatra(participant.id, it) },
+                    onSelectPada = { onUpdatePada(participant.id, it) },
                     onSelectRashi = { onUpdateRashi(participant.id, it) }
                 )
             }
@@ -296,9 +299,13 @@ private fun ParticipantInputCard(
     language: PatrikaLanguage,
     onUpdate: (ParticipantInput) -> Unit,
     onSelectNakshatra: (Nakshatra) -> Unit,
+    onSelectPada: (Int) -> Unit,
     onSelectRashi: (Rashi) -> Unit
 ) {
     var showNakMenu by remember { mutableStateOf(false) }
+    var showPadaMenu by remember { mutableStateOf(false) }
+    var showHourMenu by remember { mutableStateOf(false) }
+    var showMinMenu by remember { mutableStateOf(false) }
     var showBirthDatePicker by remember { mutableStateOf(false) }
     var showBirthPlaceDialog by remember { mutableStateOf(false) }
     var patrikaPreviewData by remember { mutableStateOf<JanmaPatrikaData?>(null) }
@@ -372,7 +379,7 @@ private fun ParticipantInputCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text("Birth Time:", style = MaterialTheme.typography.labelLarge)
+                    Text("Birth Time (1-minute precision):", style = MaterialTheme.typography.labelLarge)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -382,29 +389,71 @@ private fun ParticipantInputCard(
                             OutlinedIconButton(
                                 onClick = { onUpdate(participant.copy(birthHour = (participant.birthHour + 23) % 24)) }
                             ) { Icon(Icons.Outlined.Remove, contentDescription = "Hour -") }
-                            Text(
-                                text = "${participant.birthHour.toString().padStart(2, '0')}h",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
+                            Box {
+                                TextButton(
+                                    onClick = { showHourMenu = true },
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("birth_hour_dropdown_${participant.id}")
+                                ) {
+                                    Text(
+                                        text = "${participant.birthHour.toString().padStart(2, '0')}h ▾",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showHourMenu,
+                                    onDismissRequest = { showHourMenu = false },
+                                    modifier = Modifier.heightIn(max = 280.dp)
+                                ) {
+                                    (0..23).forEach { hr ->
+                                        DropdownMenuItem(
+                                            text = { Text(hr.toString().padStart(2, '0')) },
+                                            onClick = {
+                                                onUpdate(participant.copy(birthHour = hr))
+                                                showHourMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                             OutlinedIconButton(
                                 onClick = { onUpdate(participant.copy(birthHour = (participant.birthHour + 1) % 24)) }
                             ) { Icon(Icons.Outlined.Add, contentDescription = "Hour +") }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             OutlinedIconButton(
-                                onClick = { onUpdate(participant.copy(birthMinute = (participant.birthMinute + 55) % 60)) }
-                            ) { Icon(Icons.Outlined.Remove, contentDescription = "Minute -") }
-                            Text(
-                                text = "${participant.birthMinute.toString().padStart(2, '0')}m",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
+                                onClick = { onUpdate(participant.copy(birthMinute = (participant.birthMinute + 59) % 60)) }
+                            ) { Icon(Icons.Outlined.Remove, contentDescription = "Minute -1") }
+                            Box {
+                                TextButton(
+                                    onClick = { showMinMenu = true },
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("birth_minute_dropdown_${participant.id}")
+                                ) {
+                                    Text(
+                                        text = "${participant.birthMinute.toString().padStart(2, '0')}m ▾",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showMinMenu,
+                                    onDismissRequest = { showMinMenu = false },
+                                    modifier = Modifier.heightIn(max = 300.dp)
+                                ) {
+                                    (0..59).forEach { mn ->
+                                        DropdownMenuItem(
+                                            text = { Text(mn.toString().padStart(2, '0')) },
+                                            onClick = {
+                                                onUpdate(participant.copy(birthMinute = mn))
+                                                showMinMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                             OutlinedIconButton(
-                                onClick = { onUpdate(participant.copy(birthMinute = (participant.birthMinute + 5) % 60)) }
-                            ) { Icon(Icons.Outlined.Add, contentDescription = "Minute +") }
+                                onClick = { onUpdate(participant.copy(birthMinute = (participant.birthMinute + 1) % 60)) }
+                            ) { Icon(Icons.Outlined.Add, contentDescription = "Minute +1") }
                         }
                     }
                 }
@@ -493,43 +542,88 @@ private fun ParticipantInputCard(
                     )
                 }
             } else {
-                // Direct Janma Nakshatra & valid Janma Rashi
-                Box {
-                    OutlinedButton(
-                        onClick = { showNakMenu = true },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    ) {
-                        Text("Janma Nakshatra: ${participant.manualNakshatra.displayName}")
-                        Spacer(Modifier.weight(1f))
-                        Icon(Icons.Outlined.ArrowDropDown, contentDescription = null)
-                    }
-                    DropdownMenu(
-                        expanded = showNakMenu,
-                        onDismissRequest = { showNakMenu = false },
-                        modifier = Modifier.heightIn(max = 320.dp)
-                    ) {
-                        Nakshatra.entries.forEach { nak ->
-                            DropdownMenuItem(
-                                text = { Text("${nak.number}. ${nak.displayName} (${nak.validRashis.joinToString("/") { it.sanskritName }})") },
-                                onClick = {
-                                    onSelectNakshatra(nak)
-                                    showNakMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
+                // Direct Janma Nakshatra + Pada (1-4) -> Auto-derived Janma Rashi (108-Pada table)
+                val derivedRashi = participant.manualNakshatra.rashiForPada(participant.manualPada)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Janma Rashi:", style = MaterialTheme.typography.labelLarge)
-                    participant.manualNakshatra.validRashis.forEach { rashi ->
-                        FilterChip(
-                            selected = participant.manualRashi == rashi,
-                            onClick = { onSelectRashi(rashi) },
-                            label = { Text(rashi.displayLabel()) }
+                    Box(modifier = Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { showNakMenu = true },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("nakshatra_dropdown_${participant.id}")
+                        ) {
+                            Text(
+                                text = participant.manualNakshatra.displayName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Select Nakshatra")
+                        }
+                        DropdownMenu(
+                            expanded = showNakMenu,
+                            onDismissRequest = { showNakMenu = false },
+                            modifier = Modifier.heightIn(max = 320.dp)
+                        ) {
+                            Nakshatra.entries.forEach { nak ->
+                                DropdownMenuItem(
+                                    text = { Text("${nak.number}. ${nak.displayName} (${nak.validRashis.joinToString("/") { it.sanskritName }})") },
+                                    onClick = {
+                                        onSelectNakshatra(nak)
+                                        showNakMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Box {
+                        OutlinedButton(
+                            onClick = { showPadaMenu = true },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("pada_dropdown_${participant.id}")
+                        ) {
+                            Text("Pada ${participant.manualPada}", maxLines = 1)
+                            Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Select Pada")
+                        }
+                        DropdownMenu(
+                            expanded = showPadaMenu,
+                            onDismissRequest = { showPadaMenu = false }
+                        ) {
+                            (1..4).forEach { pNum ->
+                                val r = participant.manualNakshatra.rashiForPada(pNum)
+                                DropdownMenuItem(
+                                    text = { Text("Pada $pNum → ${r.sanskritName}") },
+                                    onClick = {
+                                        onSelectPada(pNum)
+                                        showPadaMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Derived Janma Rashi:",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Text(
+                            text = derivedRashi.displayLabel(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -727,10 +821,12 @@ private fun CompanyNamaCard(
     participant: ParticipantInput,
     onCompanyNameChange: (String) -> Unit,
     onOverrideNakshatra: (Nakshatra) -> Unit,
+    onOverridePada: (Int) -> Unit,
     onOverrideRashi: (Rashi) -> Unit,
     onResetToAuto: () -> Unit
 ) {
     var showNakMenu by remember { mutableStateOf(false) }
+    var showPadaMenu by remember { mutableStateOf(false) }
     val statusColors = LocalStatusColors.current
 
     ElevatedCard(
@@ -823,52 +919,82 @@ private fun CompanyNamaCard(
                 )
             }
 
-            // Manual override dropdown & valid Rashi chips
-            Box {
-                OutlinedButton(
-                    onClick = { showNakMenu = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("company_nakshatra_override_btn")
-                ) {
-                    Text("Nama Nakshatra: ${participant.manualNakshatra.displayName}")
-                    Spacer(Modifier.weight(1f))
-                    Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Select Nama Nakshatra")
-                }
-                DropdownMenu(
-                    expanded = showNakMenu,
-                    onDismissRequest = { showNakMenu = false },
-                    modifier = Modifier.heightIn(max = 320.dp)
-                ) {
-                    Nakshatra.entries.forEach { nak ->
-                        DropdownMenuItem(
-                            text = { Text("${nak.number}. ${nak.displayName} (${nak.validRashis.joinToString("/") { it.sanskritName }})") },
-                            onClick = {
-                                onOverrideNakshatra(nak)
-                                showNakMenu = false
-                            }
+            // Manual override Nakshatra + Pada (1-4) -> Auto-derived Rashi
+            val derivedCompanyRashi = participant.manualNakshatra.rashiForPada(participant.manualPada)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = { showNakMenu = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("company_nakshatra_override_btn")
+                    ) {
+                        Text(
+                            text = participant.manualNakshatra.displayName,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
+                        Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Select Nama Nakshatra")
+                    }
+                    DropdownMenu(
+                        expanded = showNakMenu,
+                        onDismissRequest = { showNakMenu = false },
+                        modifier = Modifier.heightIn(max = 320.dp)
+                    ) {
+                        Nakshatra.entries.forEach { nak ->
+                            DropdownMenuItem(
+                                text = { Text("${nak.number}. ${nak.displayName} (${nak.validRashis.joinToString("/") { it.sanskritName }})") },
+                                onClick = {
+                                    onOverrideNakshatra(nak)
+                                    showNakMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Box {
+                    OutlinedButton(
+                        onClick = { showPadaMenu = true },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("company_pada_override_btn")
+                    ) {
+                        Text("Pada ${participant.manualPada}", maxLines = 1)
+                        Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Select Pada")
+                    }
+                    DropdownMenu(
+                        expanded = showPadaMenu,
+                        onDismissRequest = { showPadaMenu = false }
+                    ) {
+                        (1..4).forEach { pNum ->
+                            val r = participant.manualNakshatra.rashiForPada(pNum)
+                            DropdownMenuItem(
+                                text = { Text("Pada $pNum → ${r.sanskritName}") },
+                                onClick = {
+                                    onOverridePada(pNum)
+                                    showPadaMenu = false
+                                }
+                            )
+                        }
                     }
                 }
             }
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Rashi:", style = MaterialTheme.typography.labelLarge)
-                participant.manualNakshatra.validRashis.forEach { rashi ->
-                    FilterChip(
-                        selected = participant.manualRashi == rashi,
-                        onClick = { onOverrideRashi(rashi) },
-                        label = { Text(rashi.displayLabel()) },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    )
-                }
+                Text(
+                    text = "Derived Rashi: ${derivedCompanyRashi.displayLabel()}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 if (isManualOverride && namaMatch != null) {
                     OutlinedButton(
                         onClick = onResetToAuto,

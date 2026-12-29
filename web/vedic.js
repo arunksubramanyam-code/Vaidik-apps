@@ -90,6 +90,13 @@
     return NAKSHATRAS.find((n) => n.id === id) || NAKSHATRAS[0];
   }
 
+  function rashiForNakshatraPada(nakOrId, pada) {
+    const nak = typeof nakOrId === 'string' ? nakshatraById(nakOrId) : (nakOrId || NAKSHATRAS[0]);
+    const safePada = Math.max(1, Math.min(4, Math.floor(Number(pada) || 1)));
+    const globalPadaIdx = (nak.number - 1) * 4 + (safePada - 1);
+    return RASHIS[Math.max(0, Math.min(11, Math.floor(globalPadaIdx / 9)))];
+  }
+
   function nakshatraFromLongitude(siderealLon) {
     const idx = Math.max(0, Math.min(26, Math.floor(normalize360(siderealLon) / NAKSHATRA_SPAN_DEG)));
     return NAKSHATRAS[idx];
@@ -737,6 +744,7 @@
     rashiById,
     rashiFromLongitude,
     nakshatraById,
+    rashiForNakshatraPada,
     nakshatraFromLongitude,
     padaFromLongitude,
     tithiFromLongitudes,

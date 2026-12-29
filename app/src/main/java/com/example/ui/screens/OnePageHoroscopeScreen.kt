@@ -465,7 +465,9 @@ private fun HoroscopeDetailsFormStage(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            // Birth Time Steppers (48dp touch targets)
+            // Birth Time Pickers (1-minute precision, 48dp touch targets)
+            var showHrMenu by remember { mutableStateOf(false) }
+            var showMinMenu by remember { mutableStateOf(false) }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -476,7 +478,7 @@ private fun HoroscopeDetailsFormStage(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text("Birth Time", style = MaterialTheme.typography.labelLarge)
+                    Text("Birth Time (1-minute precision)", style = MaterialTheme.typography.labelLarge)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -486,11 +488,33 @@ private fun HoroscopeDetailsFormStage(
                             IconButton(
                                 onClick = { onUpdateForm(form.copy(birthHour = (form.birthHour + 23) % 24)) }
                             ) { Icon(Icons.Outlined.Remove, contentDescription = "Hour -") }
-                            Text(
-                                text = "${form.birthHour.toString().padStart(2, '0')}h",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Box {
+                                TextButton(
+                                    onClick = { showHrMenu = true },
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("horoscope_hour_dropdown")
+                                ) {
+                                    Text(
+                                        text = "${form.birthHour.toString().padStart(2, '0')}h ▾",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showHrMenu,
+                                    onDismissRequest = { showHrMenu = false },
+                                    modifier = Modifier.heightIn(max = 280.dp)
+                                ) {
+                                    (0..23).forEach { hr ->
+                                        DropdownMenuItem(
+                                            text = { Text(hr.toString().padStart(2, '0')) },
+                                            onClick = {
+                                                onUpdateForm(form.copy(birthHour = hr))
+                                                showHrMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                             IconButton(
                                 onClick = { onUpdateForm(form.copy(birthHour = (form.birthHour + 1) % 24)) }
                             ) { Icon(Icons.Outlined.Add, contentDescription = "Hour +") }
@@ -498,15 +522,37 @@ private fun HoroscopeDetailsFormStage(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = { onUpdateForm(form.copy(birthMinute = (form.birthMinute + 59) % 60)) }
-                            ) { Icon(Icons.Outlined.Remove, contentDescription = "Minute -") }
-                            Text(
-                                text = "${form.birthMinute.toString().padStart(2, '0')}m",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
+                            ) { Icon(Icons.Outlined.Remove, contentDescription = "Minute -1") }
+                            Box {
+                                TextButton(
+                                    onClick = { showMinMenu = true },
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("horoscope_minute_dropdown")
+                                ) {
+                                    Text(
+                                        text = "${form.birthMinute.toString().padStart(2, '0')}m ▾",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showMinMenu,
+                                    onDismissRequest = { showMinMenu = false },
+                                    modifier = Modifier.heightIn(max = 300.dp)
+                                ) {
+                                    (0..59).forEach { mn ->
+                                        DropdownMenuItem(
+                                            text = { Text(mn.toString().padStart(2, '0')) },
+                                            onClick = {
+                                                onUpdateForm(form.copy(birthMinute = mn))
+                                                showMinMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                             IconButton(
                                 onClick = { onUpdateForm(form.copy(birthMinute = (form.birthMinute + 1) % 60)) }
-                            ) { Icon(Icons.Outlined.Add, contentDescription = "Minute +") }
+                            ) { Icon(Icons.Outlined.Add, contentDescription = "Minute +1") }
                         }
                     }
                 }

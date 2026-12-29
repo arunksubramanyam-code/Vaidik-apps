@@ -175,30 +175,30 @@
   function defaultParticipantsFor(profile, businessMode = 'PROPRIETOR') {
     if (profile.mode === 'GROOM_BRIDE') {
       return [
-        { id: 'groom', role: 'Groom', name: '', useBirth: false, birthDateIso: '', birthTime: '06:30', birthPlace: E.LOCATION_PRESETS[0], nakId: 'ROHINI', rashiId: 'VRISHABHA' },
-        { id: 'bride', role: 'Bride', name: '', useBirth: false, birthDateIso: '', birthTime: '07:45', birthPlace: E.LOCATION_PRESETS[0], nakId: 'HASTA', rashiId: 'KANYA' }
+        { id: 'groom', role: 'Groom', name: '', useBirth: false, birthDateIso: '', birthTime: '06:30', birthPlace: E.LOCATION_PRESETS[0], nakId: 'ROHINI', pada: 1, rashiId: 'VRISHABHA' },
+        { id: 'bride', role: 'Bride', name: '', useBirth: false, birthDateIso: '', birthTime: '07:45', birthPlace: E.LOCATION_PRESETS[0], nakId: 'HASTA', pada: 1, rashiId: 'KANYA' }
       ];
     }
     if (profile.mode === 'BUSINESS') {
       if (businessMode === 'PARTNERSHIP') {
         return [
-          { id: 'partner1', role: 'Key Partner 1 (Largest Shareholder)', name: '', useBirth: false, birthDateIso: '', birthTime: '06:30', birthPlace: E.LOCATION_PRESETS[0], nakId: 'ROHINI', rashiId: 'VRISHABHA' },
-          { id: 'partner2', role: 'Key Partner 2 (Primary Executioner)', name: '', useBirth: false, birthDateIso: '', birthTime: '07:45', birthPlace: E.LOCATION_PRESETS[0], nakId: 'HASTA', rashiId: 'KANYA' }
+          { id: 'partner1', role: 'Key Partner 1 (Largest Shareholder)', name: '', useBirth: false, birthDateIso: '', birthTime: '06:30', birthPlace: E.LOCATION_PRESETS[0], nakId: 'ROHINI', pada: 1, rashiId: 'VRISHABHA' },
+          { id: 'partner2', role: 'Key Partner 2 (Primary Executioner)', name: '', useBirth: false, birthDateIso: '', birthTime: '07:45', birthPlace: E.LOCATION_PRESETS[0], nakId: 'HASTA', pada: 1, rashiId: 'KANYA' }
         ];
       }
       if (businessMode === 'COMPANY') {
         return [
-          { id: 'company', role: 'Company / Brand', name: '', useBirth: false, birthDateIso: '', birthTime: '06:30', birthPlace: E.LOCATION_PRESETS[0], nakId: 'ASHWINI', rashiId: 'MESHA' }
+          { id: 'company', role: 'Company / Brand', name: '', useBirth: false, birthDateIso: '', birthTime: '06:30', birthPlace: E.LOCATION_PRESETS[0], nakId: 'ASHWINI', pada: 1, rashiId: 'MESHA' }
         ];
       }
       return [
-        { id: 'owner', role: 'Owner', name: '', useBirth: false, birthDateIso: '', birthTime: '06:30', birthPlace: E.LOCATION_PRESETS[0], nakId: 'PUSHYA', rashiId: 'KARKA' }
+        { id: 'owner', role: 'Owner', name: '', useBirth: false, birthDateIso: '', birthTime: '06:30', birthPlace: E.LOCATION_PRESETS[0], nakId: 'PUSHYA', pada: 1, rashiId: 'KARKA' }
       ];
     }
     const roleMap = { CHILD: 'Child', YAJAMANA: 'Yajamana', VATU: 'Vatu (Boy)', MOTHER: 'Expectant Mother' };
     const defNak = { CHILD: ['ASHWINI', 'MESHA'], YAJAMANA: ['PUSHYA', 'KARKA'], VATU: ['PUNARVASU', 'MITHUNA'], MOTHER: ['SHRAVANA', 'MAKARA'] }[profile.mode];
     return [
-      { id: profile.mode.toLowerCase(), role: roleMap[profile.mode] || 'Yajamana', name: '', useBirth: false, birthDateIso: '', birthTime: '06:30', birthPlace: E.LOCATION_PRESETS[0], nakId: defNak[0], rashiId: defNak[1] }
+      { id: profile.mode.toLowerCase(), role: roleMap[profile.mode] || 'Yajamana', name: '', useBirth: false, birthDateIso: '', birthTime: '06:30', birthPlace: E.LOCATION_PRESETS[0], nakId: defNak[0], pada: 1, rashiId: defNak[1] }
     ];
   }
 
@@ -360,7 +360,7 @@
         ? V.computeNatalChart({ name: p.name, birthDateIso: p.birthDateIso, birthTime: p.birthTime, birthPlace: p.birthPlace }, ayanamshaId)
         : null;
       const effNak = natal ? natal.janmaNakshatra : V.nakshatraById(p.nakId);
-      const effRashi = natal ? natal.janmaRashi : V.rashiById(p.rashiId);
+      const effRashi = natal ? natal.janmaRashi : V.rashiForNakshatraPada(p.nakId, p.pada || 1);
       const dasha = (natal && p.birthDateIso) ? computeVimshottariDasha(p.birthDateIso, natal.moonLongitude, refDate) : null;
       const eighthRashi = V.RASHIS[(effRashi.number - 1 + 7) % 12];
       const warnDates = [];

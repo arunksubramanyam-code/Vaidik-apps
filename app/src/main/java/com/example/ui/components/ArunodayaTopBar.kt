@@ -1,5 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -48,6 +56,7 @@ fun ArunodayaTopBar(
     patrikaLanguage: PatrikaLanguage,
     hasAstrologerProfile: Boolean = false,
     isPractitionerAuthorized: Boolean = false,
+    isCompact: Boolean = false,
     onOpenLocationDialog: () -> Unit,
     onOpenAstrologerDialog: () -> Unit,
     onToggleAyanamsha: () -> Unit,
@@ -58,6 +67,26 @@ fun ArunodayaTopBar(
     modifier: Modifier = Modifier
 ) {
     var showLangMenu by remember { mutableStateOf(false) }
+    val logoSize by animateDpAsState(
+        targetValue = if (isCompact) 28.dp else 40.dp,
+        animationSpec = tween(durationMillis = 200),
+        label = "topbar_logo_size"
+    )
+    val verticalPad by animateDpAsState(
+        targetValue = if (isCompact) 6.dp else 10.dp,
+        animationSpec = tween(durationMillis = 200),
+        label = "topbar_vertical_pad"
+    )
+    val rowGap by animateDpAsState(
+        targetValue = if (isCompact) 4.dp else 8.dp,
+        animationSpec = tween(durationMillis = 200),
+        label = "topbar_row_gap"
+    )
+    val titleFontSizeSp by animateFloatAsState(
+        targetValue = if (isCompact) 16.5f else 21f,
+        animationSpec = tween(durationMillis = 200),
+        label = "topbar_title_size"
+    )
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -91,8 +120,8 @@ fun ArunodayaTopBar(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 14.dp, vertical = verticalPad),
+                verticalArrangement = Arrangement.spacedBy(rowGap)
             ) {
                 // Brand + Language row
                 Row(
@@ -103,13 +132,13 @@ fun ArunodayaTopBar(
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)
                     ) {
                         Surface(
                             shape = CircleShape,
                             border = BorderStroke(1.5.dp, Color(0xFFE9C06B)),
                             color = Color(0xFF085F35),
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(logoSize)
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.ic_kalasha_logo),
@@ -121,18 +150,28 @@ fun ArunodayaTopBar(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = titleFontSizeSp.sp,
+                                    lineHeight = (titleFontSizeSp + 3f).sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
                                 color = Color(0xFFFFF6EA),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
-                                text = "Complete Muhurtha Engine · Vedic · KP · D60",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFE9C788),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            AnimatedVisibility(
+                                visible = !isCompact,
+                                enter = fadeIn(tween(200)) + expandVertically(tween(200)),
+                                exit = fadeOut(tween(150)) + shrinkVertically(tween(200))
+                            ) {
+                                Text(
+                                    text = "Complete Muhurtha Engine · Vedic · KP · D60",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFE9C788),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
 
@@ -218,30 +257,36 @@ fun ArunodayaTopBar(
                     }
                 }
 
-                // Global Settings Bar: Location, Ayanamsha, Masa System
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                // Global Settings Bar: Location, Ayanamsha, Masa System (collapses smoothly on scroll)
+                AnimatedVisibility(
+                    visible = !isCompact,
+                    enter = fadeIn(tween(200)) + expandVertically(tween(200)),
+                    exit = fadeOut(tween(150)) + shrinkVertically(tween(200))
                 ) {
-                    TopSettingPill(
-                        label = location.name,
-                        icon = Icons.Outlined.LocationOn,
-                        onClick = onOpenLocationDialog,
-                        testTag = "global_location_pill"
-                    )
-                    TopSettingPill(
-                        label = "Ayan: ${if (ayanamsha == AyanamshaType.LAHIRI) "Lahiri" else "KP"}",
-                        onClick = onToggleAyanamsha,
-                        testTag = "global_ayanamsha_pill"
-                    )
-                    TopSettingPill(
-                        label = "Masa: ${masaSystem.shortLabel}",
-                        onClick = onToggleMasaSystem,
-                        testTag = "global_masa_pill"
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TopSettingPill(
+                            label = location.name,
+                            icon = Icons.Outlined.LocationOn,
+                            onClick = onOpenLocationDialog,
+                            testTag = "global_location_pill"
+                        )
+                        TopSettingPill(
+                            label = "Ayan: ${if (ayanamsha == AyanamshaType.LAHIRI) "Lahiri" else "KP"}",
+                            onClick = onToggleAyanamsha,
+                            testTag = "global_ayanamsha_pill"
+                        )
+                        TopSettingPill(
+                            label = "Masa: ${masaSystem.shortLabel}",
+                            onClick = onToggleMasaSystem,
+                            testTag = "global_masa_pill"
+                        )
+                    }
                 }
 
                 // Primary Section Switcher: Muhurtha Suite | One Page Horoscope | (hidden) Parihara & Prescription

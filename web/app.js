@@ -311,9 +311,14 @@
 
     const companyCardHtml = isCompanyMode ? (() => {
       const p = state.participants[0];
-      const nakObj = V.nakshatraById(p.nakId);
+      const curPada = p.pada || 1;
+      const derivedRashi = V.rashiForNakshatraPada(p.nakId, curPada);
+      p.rashiId = derivedRashi.id;
       const nakOpts = V.NAKSHATRAS.map((n) => `<option value="${n.id}" ${n.id === p.nakId ? 'selected' : ''}>${n.number}. ${n.displayName}</option>`).join('');
-      const rashiOpts = nakObj.validRashis.map((ra) => `<option value="${ra.id}" ${ra.id === p.rashiId ? 'selected' : ''}>${ra.displayLabel}</option>`).join('');
+      const padaOpts = [1, 2, 3, 4].map((num) => {
+        const r = V.rashiForNakshatraPada(p.nakId, num);
+        return `<option value="${num}" ${num === curPada ? 'selected' : ''}>Pada ${num} → ${r.sanskritName}</option>`;
+      }).join('');
       return `
         <div class="card">
           <h3 style="margin-top:0;color:var(--maroon)">Company / Brand Name (Avakahada Chakra)</h3>
@@ -323,13 +328,17 @@
           <div id="companyAutoBadge" style="margin-top:10px">
             ${renderCompanyBadgeInner(bizMatch, state.companyManualOverride)}
           </div>
-          <div class="grid-2" style="margin-top:10px">
+          <div class="nak-pada-row" style="margin-top:10px">
             <label class="field">Nama Nakshatra (Manual Override)
               <select class="input" id="companyNakSelect" data-pnak="0">${nakOpts}</select>
             </label>
-            <label class="field">Valid Rashi
-              <select class="input" id="companyRashiSelect" data-prashi="0">${rashiOpts}</select>
+            <label class="field">Pada
+              <select class="input" id="companyPadaSelect" data-ppada="0">${padaOpts}</select>
             </label>
+          </div>
+          <div class="derived-rashi-pill" id="companyDerivedRashi">
+            <span class="muted">Derived Rashi</span>
+            <strong>${esc(derivedRashi.displayLabel)}</strong>
           </div>
           ${state.companyManualOverride && bizMatch ? `
             <div style="margin-top:10px">
@@ -342,9 +351,14 @@
 
     const participantCards = isCompanyMode ? companyCardHtml : state.participants.map((p, idx) => {
       const r = state.readiness[idx];
-      const nakObj = V.nakshatraById(p.nakId);
+      const curPada = p.pada || 1;
+      const derivedRashi = V.rashiForNakshatraPada(p.nakId, curPada);
+      p.rashiId = derivedRashi.id;
       const nakOpts = V.NAKSHATRAS.map((n) => `<option value="${n.id}" ${n.id === p.nakId ? 'selected' : ''}>${n.number}. ${n.displayName}</option>`).join('');
-      const rashiOpts = nakObj.validRashis.map((ra) => `<option value="${ra.id}" ${ra.id === p.rashiId ? 'selected' : ''}>${ra.displayLabel}</option>`).join('');
+      const padaOpts = [1, 2, 3, 4].map((num) => {
+        const ra = V.rashiForNakshatraPada(p.nakId, num);
+        return `<option value="${num}" ${num === curPada ? 'selected' : ''}>Pada ${num} → ${ra.sanskritName}</option>`;
+      }).join('');
       return `
         <div class="card">
           <div class="row between">
@@ -362,8 +376,8 @@
               <label class="field">Birth Date
                 <input type="date" class="input" data-pbdate="${idx}" value="${esc(p.birthDateIso)}" />
               </label>
-              <label class="field">Birth Time
-                <input type="time" class="input" data-pbtime="${idx}" value="${esc(p.birthTime)}" />
+              <label class="field">Birth Time (1-min precision)
+                <input type="time" class="input" step="60" data-pbtime="${idx}" value="${esc(p.birthTime)}" />
               </label>
               <label class="field">Birth Place
                 <select class="input" data-pbplace="${idx}">
@@ -382,12 +396,18 @@
                 </select>
               </label>
             ` : `
-              <label class="field">Janma Nakshatra
-                <select class="input" data-pnak="${idx}">${nakOpts}</select>
-              </label>
-              <label class="field">Valid Janma Rashi
-                <select class="input" data-prashi="${idx}">${rashiOpts}</select>
-              </label>
+              <div class="nak-pada-row" style="grid-column: 1 / -1">
+                <label class="field">Janma Nakshatra
+                  <select class="input" data-pnak="${idx}">${nakOpts}</select>
+                </label>
+                <label class="field">Pada
+                  <select class="input" data-ppada="${idx}">${padaOpts}</select>
+                </label>
+              </div>
+              <div class="derived-rashi-pill" style="grid-column: 1 / -1; margin-top: 0">
+                <span class="muted">Derived Janma Rashi</span>
+                <strong>${esc(derivedRashi.displayLabel)}</strong>
+              </div>
             `}
           </div>
           ${r && r.natalChart ? `<p class="muted" style="margin-top:8px;color:var(--maroon)">Auto-calculated: <strong>${esc(r.natalChart.janmaNakshatra.displayName)}</strong> (P${r.natalChart.janmaNakshatraPada}) · ${esc(r.natalChart.janmaRashi.sanskritName)} · Lagna ${esc(r.natalChart.janmaLagnaRashi.sanskritName)} ${esc(E.formatDegMin(r.natalChart.janmaLagnaDeg % 30))}</p>` : ''}
@@ -441,7 +461,8 @@
         const m = AC.deriveFromName(state.companyName);
         if (m && !state.companyManualOverride) {
           state.participants[0].nakId = m.nakshatra.id;
-          state.participants[0].rashiId = m.rashi.id;
+          state.participants[0].pada = m.pada || 1;
+          state.participants[0].rashiId = V.rashiForNakshatraPada(m.nakshatra.id, m.pada || 1).id;
           state.companyDetectedSyllable = m.matchedSyllable;
         }
       }
@@ -456,7 +477,8 @@
         const m = AC.deriveFromName(state.companyName);
         if (m && !state.companyManualOverride) {
           state.participants[0].nakId = m.nakshatra.id;
-          state.participants[0].rashiId = m.rashi.id;
+          state.participants[0].pada = m.pada || 1;
+          state.participants[0].rashiId = V.rashiForNakshatraPada(m.nakshatra.id, m.pada || 1).id;
           state.companyDetectedSyllable = m.matchedSyllable;
         }
       }
@@ -475,16 +497,23 @@
         const m = AC ? AC.deriveFromName(compInp.value) : null;
         state.companyDetectedSyllable = m ? m.matchedSyllable : '';
         if (m && !state.companyManualOverride) {
+          const pada = m.pada || 1;
+          const derived = V.rashiForNakshatraPada(m.nakshatra.id, pada);
           state.participants[0].nakId = m.nakshatra.id;
-          state.participants[0].rashiId = m.rashi.id;
+          state.participants[0].pada = pada;
+          state.participants[0].rashiId = derived.id;
           const nSel = document.getElementById('companyNakSelect');
-          const rSel = document.getElementById('companyRashiSelect');
+          const pSel = document.getElementById('companyPadaSelect');
+          const rPill = document.getElementById('companyDerivedRashi');
           if (nSel) nSel.value = m.nakshatra.id;
-          if (rSel) {
-            const nObj = V.nakshatraById(m.nakshatra.id);
-            rSel.innerHTML = nObj.validRashis.map((ra) => `<option value="${ra.id}" ${ra.id === m.rashi.id ? 'selected' : ''}>${ra.displayLabel}</option>`).join('');
-            rSel.value = m.rashi.id;
+          if (pSel) {
+            pSel.innerHTML = [1, 2, 3, 4].map((num) => {
+              const r = V.rashiForNakshatraPada(m.nakshatra.id, num);
+              return `<option value="${num}" ${num === pada ? 'selected' : ''}>Pada ${num} → ${r.sanskritName}</option>`;
+            }).join('');
+            pSel.value = String(pada);
           }
+          if (rPill) rPill.innerHTML = `<span class="muted">Derived Rashi</span><strong>${esc(derived.displayLabel)}</strong>`;
         }
         const badgeEl = document.getElementById('companyAutoBadge');
         if (badgeEl) badgeEl.innerHTML = renderCompanyBadgeInner(m, state.companyManualOverride);
@@ -497,8 +526,10 @@
         state.companyManualOverride = false;
         const m = AC ? AC.deriveFromName(state.companyName) : null;
         if (m) {
+          const pada = m.pada || 1;
           state.participants[0].nakId = m.nakshatra.id;
-          state.participants[0].rashiId = m.rashi.id;
+          state.participants[0].pada = pada;
+          state.participants[0].rashiId = V.rashiForNakshatraPada(m.nakshatra.id, pada).id;
           state.companyDetectedSyllable = m.matchedSyllable;
         }
         state.dateSummary = null; state.lagnaReport = null;
@@ -555,16 +586,17 @@
     el.querySelectorAll('[data-pnak]').forEach((sel) => sel.onchange = () => {
       const p = state.participants[Number(sel.dataset.pnak)];
       p.nakId = sel.value;
+      p.pada = 1;
+      p.rashiId = V.rashiForNakshatraPada(p.nakId, 1).id;
       if (state.profileId === 'BUSINESS_OPENING' && state.businessMode === 'COMPANY' && p.id === 'company') {
         state.companyManualOverride = true;
       }
-      const nObj = V.nakshatraById(p.nakId);
-      if (!nObj.validRashis.some((ra) => ra.id === p.rashiId)) p.rashiId = nObj.validRashis[0].id;
       state.dateSummary = null; render();
     });
-    el.querySelectorAll('[data-prashi]').forEach((sel) => sel.onchange = () => {
-      const p = state.participants[Number(sel.dataset.prashi)];
-      p.rashiId = sel.value;
+    el.querySelectorAll('[data-ppada]').forEach((sel) => sel.onchange = () => {
+      const p = state.participants[Number(sel.dataset.ppada)];
+      p.pada = Math.max(1, Math.min(4, Number(sel.value) || 1));
+      p.rashiId = V.rashiForNakshatraPada(p.nakId, p.pada).id;
       if (state.profileId === 'BUSINESS_OPENING' && state.businessMode === 'COMPANY' && p.id === 'company') {
         state.companyManualOverride = true;
       }
@@ -1088,7 +1120,7 @@
               <input type="date" class="input" id="hpBirthDate" value="${esc(h.birthDateIso)}" />
             </label>
             <label class="field ${fCls}">${esc(tr.hpBirthTime || 'Birth Time')}
-              <input type="time" class="input" id="hpBirthTime" value="${esc(h.birthTime)}" />
+              <input type="time" class="input" step="60" id="hpBirthTime" value="${esc(h.birthTime)}" />
             </label>
           </div>
           <div class="loc-combobox" style="margin-top:12px">
@@ -1526,6 +1558,22 @@
       render();
     }
   };
+
+  // Smooth shrinking sticky header on scroll with hysteresis (>40px compact, <10px expand)
+  const appHeaderEl = document.querySelector('.app-header');
+  if (appHeaderEl) {
+    let isHeaderCompact = false;
+    window.addEventListener('scroll', () => {
+      const y = window.scrollY || document.documentElement.scrollTop || 0;
+      if (!isHeaderCompact && y > 40) {
+        isHeaderCompact = true;
+        appHeaderEl.classList.add('compact');
+      } else if (isHeaderCompact && y < 10) {
+        isHeaderCompact = false;
+        appHeaderEl.classList.remove('compact');
+      }
+    }, { passive: true });
+  }
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

@@ -32,6 +32,7 @@ object MuhurthaSuiteEngine {
         val birthMinute: Int = 0,
         val birthPlace: GeoLocation = GeoLocation.BENGALURU,
         val manualNakshatra: Nakshatra = Nakshatra.ROHINI,
+        val manualPada: Int = 1,
         val manualRashi: Rashi = Rashi.VRISHABHA
     ) {
         fun toPartnerBirthDetails(): VivahaScannerService.PartnerBirthDetails =
@@ -348,7 +349,7 @@ object MuhurthaSuiteEngine {
             } else null
 
             val effNak = natal?.janmaNakshatra ?: p.manualNakshatra
-            val effRashi = natal?.janmaRashi ?: p.manualRashi
+            val effRashi = natal?.janmaRashi ?: p.manualNakshatra.rashiForPada(p.manualPada)
             val activeDasha = if (p.useBirthDetails && p.birthDate != null && natal != null) {
                 VedicPanchangaExtras.computeVimshottariDasha(
                     birthDate = p.birthDate,

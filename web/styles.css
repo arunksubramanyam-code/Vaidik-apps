@@ -112,12 +112,13 @@ html, body {
 .app-header {
   position: sticky;
   top: 0;
-  z-index: 30;
+  z-index: 50;
   width: 100%;
   background: var(--maroon-dark);
   color: #FFF6EA;
   overflow: hidden;
   box-shadow: 0 3px 12px rgba(32,12,10,0.22);
+  transition: all 200ms ease;
 }
 .header-bg { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(52,14,13,0.92), rgba(52,14,13,0.78)), url('./assets/hero-banner.jpg') center/cover no-repeat; opacity: 0.9; }
 .header-inner {
@@ -129,15 +130,50 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  transition: all 200ms ease;
 }
-.brand-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
-.brand-id { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 200px; }
+.brand-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; transition: all 200ms ease; }
+.brand-id { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 200px; transition: all 200ms ease; }
 .brand-id > div { min-width: 0; }
-.brand-logo { width: 42px; height: 42px; border-radius: 999px; object-fit: cover; border: 1.5px solid var(--gold-light); box-shadow: 0 2px 6px rgba(0,0,0,0.28); flex-shrink: 0; }
-.brand-row h1 { margin: 0; font-family: var(--font-serif); font-size: clamp(1.12rem, 3.6vw, 1.42rem); line-height: 1.18; color: #FFF6EA; overflow-wrap: break-word; }
-.brand-sub { margin: 2px 0 0; font-size: 0.74rem; color: #E9C788; letter-spacing: 0.02em; overflow-wrap: break-word; }
+.brand-logo { width: 42px; height: 42px; border-radius: 999px; object-fit: cover; border: 1.5px solid var(--gold-light); box-shadow: 0 2px 6px rgba(0,0,0,0.28); flex-shrink: 0; transition: all 200ms ease; }
+.brand-row h1 { margin: 0; font-family: var(--font-serif); font-size: clamp(1.12rem, 3.6vw, 1.42rem); line-height: 1.18; color: #FFF6EA; overflow-wrap: break-word; transition: all 200ms ease; }
+.brand-sub { margin: 2px 0 0; font-size: 0.74rem; color: #E9C788; letter-spacing: 0.02em; overflow-wrap: break-word; max-height: 36px; opacity: 1; overflow: hidden; transition: all 200ms ease; }
 
 .lang-toggle, .global-bar, .stepper { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; min-width: 0; }
+.global-bar { max-height: 120px; opacity: 1; overflow: hidden; transition: all 200ms ease; }
+
+/* Compact header state triggered on scroll > 40px (expands < 10px) */
+.app-header.compact .header-inner {
+  padding-top: calc(6px + env(safe-area-inset-top, 0px));
+  padding-bottom: 6px;
+  gap: 5px;
+}
+.app-header.compact .brand-row { flex-wrap: nowrap; gap: 8px; }
+.app-header.compact .brand-id { gap: 8px; flex: 1 1 auto; }
+.app-header.compact .brand-logo { width: 30px; height: 30px; }
+.app-header.compact .brand-row h1 { font-size: clamp(0.96rem, 3vw, 1.1rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-header.compact .brand-sub { max-height: 0; opacity: 0; margin: 0; pointer-events: none; }
+.app-header.compact .global-bar { max-height: 0; opacity: 0; margin: 0; padding: 0; pointer-events: none; }
+
+.derived-rashi-pill {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #FAF3E6;
+  border: 1px solid var(--gold);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+}
+.derived-rashi-pill strong { color: var(--maroon); }
+.nak-pada-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(110px, 1fr);
+  gap: 8px;
+}
 .pill-btn {
   border: 1px solid rgba(233,192,107,0.5);
   background: rgba(255,255,255,0.1);

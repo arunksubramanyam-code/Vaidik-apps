@@ -20,7 +20,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -75,6 +80,41 @@ fun ArunodayaStudioApp(
     val pariharaState by pariharaViewModel.uiState.collectAsStateWithLifecycle()
     var showLocationDialog by remember { mutableStateOf(false) }
     var showAstrologerDialog by remember { mutableStateOf(false) }
+    var isHeaderCompact by remember { mutableStateOf(false) }
+    var scrollAccumPx by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val compactThresholdPx = remember(density) { with(density) { 40.dp.toPx() } }
+    val expandThresholdPx = remember(density) { with(density) { 10.dp.toPx() } }
+
+    LaunchedEffect(state.activeSection, state.currentStep) {
+        scrollAccumPx = 0f
+        isHeaderCompact = false
+    }
+
+    val headerScrollConnection = remember(compactThresholdPx, expandThresholdPx) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                // Only adjust from vertical scrolling; ignore small jitter with hysteresis
+                if (available.y > 0f && consumed.y == 0f) {
+                    // Reached the very top of the scroll container
+                    scrollAccumPx = 0f
+                    isHeaderCompact = false
+                } else if (consumed.y != 0f) {
+                    scrollAccumPx = (scrollAccumPx - consumed.y).coerceIn(0f, compactThresholdPx * 4f)
+                    if (!isHeaderCompact && scrollAccumPx > compactThresholdPx) {
+                        isHeaderCompact = true
+                    } else if (isHeaderCompact && scrollAccumPx < expandThresholdPx) {
+                        isHeaderCompact = false
+                    }
+                }
+                return Offset.Zero
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         prefs.getString("patrika_language", null)?.let { code ->
@@ -120,6 +160,7 @@ fun ArunodayaStudioApp(
                 patrikaLanguage = state.patrikaLanguage,
                 hasAstrologerProfile = state.astrologerProfile.hasAnyDetails,
                 isPractitionerAuthorized = pariharaState.isAuthorized,
+                isCompact = isHeaderCompact,
                 onOpenLocationDialog = { showLocationDialog = true },
                 onOpenAstrologerDialog = { showAstrologerDialog = true },
                 onToggleAyanamsha = viewModel::toggleAyanamsha,
@@ -141,6 +182,7 @@ fun ArunodayaStudioApp(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .nestedScroll(headerScrollConnection)
                 .background(MaterialTheme.colorScheme.background),
             contentAlignment = Alignment.TopCenter
         ) {
@@ -182,6 +224,7 @@ fun ArunodayaStudioApp(
                             onResetCompanyAutoNama = viewModel::resetCompanyAutoNama,
                             onUpdateParticipant = viewModel::updateParticipant,
                             onUpdateNakshatra = viewModel::updateParticipantNakshatra,
+                            onUpdatePada = viewModel::updateParticipantPada,
                             onUpdateRashi = viewModel::updateParticipantRashi,
                             onProceedToStep2 = viewModel::proceedToStep2
                         )

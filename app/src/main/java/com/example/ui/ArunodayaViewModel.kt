@@ -290,7 +290,8 @@ class ArunodayaViewModel : ViewModel() {
                             name = name,
                             useBirthDetails = false,
                             manualNakshatra = match.nakshatra,
-                            manualRashi = match.rashi
+                            manualPada = match.pada.coerceIn(1, 4),
+                            manualRashi = match.nakshatra.rashiForPada(match.pada)
                         )
                     } else {
                         p.copy(name = name)
@@ -318,7 +319,8 @@ class ArunodayaViewModel : ViewModel() {
                     p.copy(
                         useBirthDetails = false,
                         manualNakshatra = match.nakshatra,
-                        manualRashi = match.rashi
+                        manualPada = match.pada.coerceIn(1, 4),
+                        manualRashi = match.nakshatra.rashiForPada(match.pada)
                     )
                 } else p
             }
@@ -348,12 +350,40 @@ class ArunodayaViewModel : ViewModel() {
     fun updateParticipantNakshatra(id: String, nakshatra: Nakshatra) {
         _uiState.update { state ->
             val isCompanyOverride = id == "company" && state.selectedProfileId == MuhurthaProfileId.BUSINESS_OPENING
+            val derivedRashi = nakshatra.rashiForPada(1)
             state.copy(
                 companyManualOverride = if (isCompanyOverride) true else state.companyManualOverride,
                 participants = state.participants.map { p ->
                     if (p.id == id) {
-                        val validRashi = if (p.manualRashi in nakshatra.validRashis) p.manualRashi else nakshatra.validRashis.first()
-                        p.copy(useBirthDetails = false, manualNakshatra = nakshatra, manualRashi = validRashi)
+                        p.copy(
+                            useBirthDetails = false,
+                            manualNakshatra = nakshatra,
+                            manualPada = 1,
+                            manualRashi = derivedRashi
+                        )
+                    } else p
+                },
+                dateScanSummary = null,
+                muhurthaReport = null
+            )
+        }
+        recomputeReadiness()
+    }
+
+    fun updateParticipantPada(id: String, pada: Int) {
+        val safePada = pada.coerceIn(1, 4)
+        _uiState.update { state ->
+            val isCompanyOverride = id == "company" && state.selectedProfileId == MuhurthaProfileId.BUSINESS_OPENING
+            state.copy(
+                companyManualOverride = if (isCompanyOverride) true else state.companyManualOverride,
+                participants = state.participants.map { p ->
+                    if (p.id == id) {
+                        val derivedRashi = p.manualNakshatra.rashiForPada(safePada)
+                        p.copy(
+                            useBirthDetails = false,
+                            manualPada = safePada,
+                            manualRashi = derivedRashi
+                        )
                     } else p
                 },
                 dateScanSummary = null,
@@ -370,7 +400,12 @@ class ArunodayaViewModel : ViewModel() {
                 companyManualOverride = if (isCompanyOverride) true else state.companyManualOverride,
                 participants = state.participants.map { p ->
                     if (p.id == id && rashi in p.manualNakshatra.validRashis) {
-                        p.copy(useBirthDetails = false, manualRashi = rashi)
+                        val matchingPada = (1..4).firstOrNull { p.manualNakshatra.rashiForPada(it) == rashi } ?: p.manualPada
+                        p.copy(
+                            useBirthDetails = false,
+                            manualPada = matchingPada,
+                            manualRashi = p.manualNakshatra.rashiForPada(matchingPada)
+                        )
                     } else p
                 },
                 dateScanSummary = null,

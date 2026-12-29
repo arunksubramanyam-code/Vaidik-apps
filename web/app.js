@@ -154,22 +154,38 @@
     document.getElementById('ayanBtn').innerHTML = `${esc(tr.ayanLabel || 'Ayan')}: <span id="ayanLabel">${state.ayanamshaId === 'LAHIRI' ? 'Lahiri' : 'KP'}</span>`;
     document.getElementById('masaBtn').innerHTML = `${esc(tr.masaLabel || 'Masa')}: <span id="masaLabel">${esc(state.masaSystem === 'AMANTA' ? (tr.amanta || 'Amanta') : (tr.purnimanta || 'Purnimanta'))}</span>`;
 
+    const pariharaAuthorized = Boolean(window.ArunodayaParihara && window.ArunodayaParihara.isAuthorized());
+    if (state.section === 'PARIHARA' && !pariharaAuthorized) {
+      state.section = 'MUHURTHA';
+    }
     const isHoroscope = state.section === 'HOROSCOPE';
+    const isParihara = state.section === 'PARIHARA';
+    const isMuhurtha = !isHoroscope && !isParihara;
+
+    const modeTabsNav = document.getElementById('modeTabsNav');
+    if (modeTabsNav) modeTabsNav.classList.toggle('three-tabs', pariharaAuthorized);
+
     const mBtn = document.getElementById('modeMuhurthaBtn');
     const hBtn = document.getElementById('modeHoroscopeBtn');
+    const pBtn = document.getElementById('modePariharaBtn');
     if (mBtn) {
       mBtn.textContent = tr.modeMuhurtha || 'Muhurtha Suite';
-      mBtn.classList.toggle('active', !isHoroscope);
-      mBtn.setAttribute('aria-selected', String(!isHoroscope));
+      mBtn.classList.toggle('active', isMuhurtha);
+      mBtn.setAttribute('aria-selected', String(isMuhurtha));
     }
     if (hBtn) {
       hBtn.textContent = tr.modeHoroscope || 'One Page Horoscope';
       hBtn.classList.toggle('active', isHoroscope);
       hBtn.setAttribute('aria-selected', String(isHoroscope));
     }
+    if (pBtn) {
+      pBtn.classList.toggle('hidden', !pariharaAuthorized);
+      pBtn.classList.toggle('active', isParihara);
+      pBtn.setAttribute('aria-selected', String(isParihara));
+    }
 
     const stepperEl = document.getElementById('muhurthaStepper');
-    if (stepperEl) stepperEl.classList.toggle('hidden', isHoroscope);
+    if (stepperEl) stepperEl.classList.toggle('hidden', !isMuhurtha);
 
     const langSelect = document.getElementById('langSelect');
     if (langSelect && langSelect.value !== state.lang) langSelect.value = state.lang;
@@ -177,16 +193,18 @@
     [1, 2, 3, 4].forEach((n) => {
       const btn = document.getElementById('stepTab' + n);
       btn.textContent = n === 4 && state.shortlist.length ? `${tr.steps[3]} (${state.shortlist.length})` : tr.steps[n - 1];
-      btn.classList.toggle('active', !isHoroscope && state.step === n);
+      btn.classList.toggle('active', isMuhurtha && state.step === n);
       if (n === 3) btn.disabled = !state.selectedDate;
-      document.getElementById('step' + n + 'View').classList.toggle('active', !isHoroscope && state.step === n);
+      document.getElementById('step' + n + 'View').classList.toggle('active', isMuhurtha && state.step === n);
     });
 
     const hpView = document.getElementById('horoscopeView');
     if (hpView) hpView.classList.toggle('active', isHoroscope);
+    const prView = document.getElementById('pariharaView');
+    if (prView) prView.classList.toggle('active', isParihara && pariharaAuthorized);
 
     const tray = document.getElementById('shortlistTray');
-    const showTray = !isHoroscope && state.step === 3 && state.shortlist.length >= 0;
+    const showTray = isMuhurtha && state.step === 3 && state.shortlist.length >= 0;
     tray.classList.toggle('hidden', !showTray);
     document.getElementById('trayCount').textContent = `${tr.selectedMuhurthas || 'Selected Muhurthas'}: ${state.shortlist.length}`;
     const trayBtn = document.getElementById('trayGoPatrika');
@@ -1325,6 +1343,12 @@
       renderHoroscope();
       return;
     }
+    if (state.section === 'PARIHARA') {
+      if (window.ArunodayaParihara && window.ArunodayaParihara.isAuthorized()) {
+        window.ArunodayaParihara.renderView(document.getElementById('pariharaView'));
+      }
+      return;
+    }
     if (state.step === 1) renderStep1();
     if (state.step === 2) renderStep2();
     if (state.step === 3) renderStep3();
@@ -1340,6 +1364,12 @@
   const modeHoroscopeBtn = document.getElementById('modeHoroscopeBtn');
   if (modeHoroscopeBtn) modeHoroscopeBtn.onclick = () => {
     state.section = 'HOROSCOPE';
+    render();
+  };
+  const modePariharaBtn = document.getElementById('modePariharaBtn');
+  if (modePariharaBtn) modePariharaBtn.onclick = () => {
+    if (!window.ArunodayaParihara || !window.ArunodayaParihara.isAuthorized()) return;
+    state.section = 'PARIHARA';
     render();
   };
   const langSelectEl = document.getElementById('langSelect');
@@ -1380,6 +1410,9 @@
     document.getElementById('apTitle').value = p.title || '';
     document.getElementById('apPhone').value = p.phone || '';
     document.getElementById('apCity').value = p.city || '';
+    if (window.ArunodayaParihara && typeof window.ArunodayaParihara.syncAuthModalUi === 'function') {
+      window.ArunodayaParihara.syncAuthModalUi();
+    }
     astroModal.classList.remove('hidden');
   }
   const closeAstroModal = () => { if (astroModal) astroModal.classList.add('hidden'); };
@@ -1480,6 +1513,18 @@
         if (remote.length) bindGlobalResults(remote);
       } catch (e) { /* keep instant local results on offline */ }
     }, 400);
+  };
+
+  window.ArunodayaAppBridge = {
+    getAstroProfile: () => state.astrologerProfile,
+    getLang: () => state.lang,
+    openAstroProfileModal,
+    onPariharaAuthChanged: (authorized) => {
+      if (!authorized && state.section === 'PARIHARA') {
+        state.section = 'MUHURTHA';
+      }
+      render();
+    }
   };
 
   if ('serviceWorker' in navigator) {

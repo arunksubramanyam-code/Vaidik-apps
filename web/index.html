@@ -56,9 +56,10 @@
         <button type="button" id="masaBtn" class="setting-chip">Masa: <span id="masaLabel">Amanta</span></button>
       </div>
 
-      <nav class="mode-tabs" role="tablist" aria-label="App Sections">
+      <nav class="mode-tabs" id="modeTabsNav" role="tablist" aria-label="App Sections">
         <button type="button" role="tab" class="mode-pill active" id="modeMuhurthaBtn" aria-selected="true">Muhurtha Suite</button>
         <button type="button" role="tab" class="mode-pill" id="modeHoroscopeBtn" aria-selected="false">One Page Horoscope</button>
+        <button type="button" role="tab" class="mode-pill hidden" id="modePariharaBtn" aria-selected="false">Parihara &amp; Prescription</button>
       </nav>
 
       <nav class="stepper" id="muhurthaStepper" aria-label="Workflow Steps">
@@ -76,6 +77,7 @@
     <section id="step3View" class="view"></section>
     <section id="step4View" class="view"></section>
     <section id="horoscopeView" class="view"></section>
+    <section id="pariharaView" class="view"></section>
   </main>
 
   <div id="shortlistTray" class="shortlist-tray no-print hidden">
@@ -139,6 +141,14 @@
           <button type="button" id="apSave" class="btn-primary">Save Profile</button>
         </div>
       </div>
+      <div class="practitioner-gate" id="practitionerAuthSection">
+        <div class="practitioner-gate-row">
+          <span id="practitionerEmailLabel" class="practitioner-email hidden"></span>
+          <button type="button" id="practitionerSignInBtn" class="practitioner-link-btn">Practitioner Sign-In</button>
+          <button type="button" id="practitionerSignOutBtn" class="btn-outline parihara-sm-btn hidden">Sign Out</button>
+        </div>
+        <div id="practitionerAuthMsg" class="practitioner-msg hidden" role="status" aria-live="polite"></div>
+      </div>
     </div>
   </div>
 
@@ -151,5 +161,6 @@
   <script src="./i18n.js"></script>
   <script src="./janma-patrika.js"></script>
   <script src="./app.js"></script>
+  <script type="module" src="./parihara.js"></script>
 </body>
 </html>

@@ -254,6 +254,7 @@ html, body {
 .setting-chip:hover { background: rgba(255,255,255,0.22); }
 
 .mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 10px; background: rgba(0,0,0,0.22); border: 1px solid rgba(233,192,107,0.35); }
+.mode-tabs.three-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .mode-pill {
   border: none;
   background: transparent;
@@ -992,3 +993,207 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
     max-width: 148mm;
   }
 }
+
+/* ---------- Practitioner Gate & Parihara Repository ---------- */
+.practitioner-gate {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.practitioner-gate-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.practitioner-link-btn {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 6px 4px;
+  margin-left: auto;
+}
+.practitioner-link-btn:hover { color: var(--maroon); }
+.practitioner-email {
+  font-size: 0.8rem;
+  color: var(--muted);
+  word-break: break-word;
+}
+.practitioner-msg {
+  font-size: 0.82rem;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-warm);
+  color: var(--ink);
+}
+.practitioner-msg.is-error { background: var(--bad-bg); color: var(--bad); }
+.practitioner-msg.is-ok { background: var(--ok-bg); color: var(--ok); }
+
+.parihara-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  max-height: 460px;
+  overflow-y: auto;
+}
+.parihara-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #FFFDF9;
+  flex-wrap: wrap;
+}
+.parihara-item-main { flex: 1 1 200px; min-width: 0; }
+.parihara-item-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.parihara-snippet {
+  margin: 6px 0 0;
+  font-size: 0.83rem;
+  color: var(--muted);
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+.tag-chip {
+  display: inline-block;
+  font-size: 0.72rem;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface-warm);
+  color: var(--maroon);
+  border: 1px solid var(--border);
+}
+.tag-chip.tag-muted {
+  background: #FFFFFF;
+  color: var(--muted);
+}
+.btn-chip.active-chip {
+  background: var(--maroon);
+  color: #FFFDF9;
+  border-color: var(--maroon);
+}
+.parihara-sm-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 0.84rem;
+}
+.parihara-icon-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px;
+  font-size: 0.92rem;
+}
+.parihara-danger-btn {
+  color: var(--bad);
+  border-color: #E7B5B2;
+}
+.parihara-danger-btn:hover { background: var(--bad-bg); }
+.parihara-textarea {
+  resize: vertical;
+  min-height: 76px;
+  font-family: inherit;
+  line-height: 1.45;
+}
+.prescribed-card {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--gold);
+  border-radius: 10px;
+  padding: 12px;
+  background: #FFFDF9;
+  margin-bottom: 10px;
+}
+.prescribed-title-input {
+  flex: 1 1 180px;
+  font-weight: 700;
+  color: var(--maroon);
+}
+.pdf-attach-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #FAF3E6;
+  margin-bottom: 8px;
+}
+.parihara-astro-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-warm);
+  border: 1px solid var(--border);
+  font-size: 0.84rem;
+  color: var(--ink);
+  font-weight: 400;
+}
+.parihara-alert {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  background: var(--surface-warm);
+  color: var(--ink);
+  border: 1px solid var(--border);
+}
+.parihara-alert.is-error { background: var(--bad-bg); color: var(--bad); border-color: #E7B5B2; }
+.parihara-alert.is-ok { background: var(--ok-bg); color: var(--ok); border-color: #B4DCC6; }
+.parihara-drawer-card {
+  max-width: 720px;
+  gap: 14px;
+}
+.parihara-form-box {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg-ivory);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.parihara-manage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.parihara-manage-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #FFFFFF;
+}
+.parihara-manage-meta { flex: 1 1 200px; min-width: 0; }
+.link-btn {
+  background: transparent;
+  border: none;
+  color: var(--crimson);
+  font-weight: 600;
+  font-size: 0.84rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 6px 4px;
+}
+
+@media (max-width: 480px) {
+  .mode-tabs.three-tabs .mode-pill { font-size: 0.72rem; padding: 8px 4px; }
+}
+

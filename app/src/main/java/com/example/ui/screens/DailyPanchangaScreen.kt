@@ -90,7 +90,7 @@ fun DailyPanchangaScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 20.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Header & Date/Location controls
@@ -289,11 +289,21 @@ fun DailyPanchangaScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 340.dp)
-                        .background(Color(0xFFFFFCF6), RoundedCornerShape(10.dp))
                         .testTag("dp_output_textfield"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color(0xFF1E120F),
+                        unfocusedContainerColor = Color(0xFF1E120F),
+                        focusedTextColor = Color(0xFFFFF8EC),
+                        unfocusedTextColor = Color(0xFFFFF8EC),
+                        focusedBorderColor = Color(0x99F59E0B),
+                        unfocusedBorderColor = Color(0x4DF59E0B),
+                        cursorColor = Color(0xFFFCD34D)
+                    ),
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.5.sp,
-                        lineHeight = 22.sp
+                        color = Color(0xFFFFF8EC),
+                        fontSize = 14.sp,
+                        lineHeight = 23.sp
                     )
                 )
 
@@ -342,8 +352,8 @@ private fun KalaTile(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),
-        color = Color(0xFFFDF4EE),
-        border = BorderStroke(1.dp, Color(0x408B1E1B))
+        color = Color(0xFF1E120F),
+        border = BorderStroke(1.dp, Color(0x4DF59E0B))
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
@@ -351,14 +361,14 @@ private fun KalaTile(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = Color(0xFFFCD34D),
                 maxLines = 1
             )
             Text(
                 text = value,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary,
+                color = Color(0xFFFFF8EC),
                 maxLines = 1
             )
         }

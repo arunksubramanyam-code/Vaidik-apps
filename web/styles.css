@@ -91,6 +91,7 @@ html, body {
   overflow-x: clip;
   background: var(--bg-ivory);
   color: var(--ink);
+  color-scheme: dark;
   font-family: var(--font-ui);
   -webkit-text-size-adjust: 100%;
 }
@@ -1303,6 +1304,15 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
 }
 
 /* Daily Panchanga (ದೈನಂದಿನ ಪಂಚಾಂಗ) */
+#dailyPanchangaView {
+  padding-top: 20px;
+  scroll-margin-top: 190px;
+}
+@media (max-width: 640px) {
+  #dailyPanchangaView {
+    padding-top: 24px;
+  }
+}
 .dp-controls {
   display: flex;
   flex-wrap: wrap;
@@ -1342,26 +1352,45 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   color: var(--maroon);
 }
 .dp-meta-tile.dp-kala {
-  background: #FDF4EE;
-  border-color: rgba(139, 30, 27, 0.25);
+  background-color: #1E120F;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: #FFF8EC;
+  color-scheme: dark;
+}
+.dp-meta-tile.dp-kala .dp-meta-label {
+  color: #FCD34D;
+  opacity: 1;
+}
+.dp-meta-tile.dp-kala .dp-meta-val {
+  color: #FFF8EC;
+  -webkit-text-fill-color: #FFF8EC;
+  opacity: 1;
 }
 .dp-textarea {
   width: 100%;
   min-height: 410px;
   padding: 14px;
   border-radius: 12px;
-  border: 1px solid var(--border);
-  background: #FFFCF6;
-  color: var(--ink);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  background-color: #1E120F;
+  color: #FFF8EC;
+  -webkit-text-fill-color: #FFF8EC;
+  caret-color: #FCD34D;
+  color-scheme: dark;
+  opacity: 1;
   font-family: 'Noto Serif Kannada', 'Noto Sans Kannada', var(--font-ui);
-  font-size: 0.93rem;
-  line-height: 1.72;
+  font-size: 0.95rem;
+  line-height: 1.78;
   resize: vertical;
   margin-top: 10px;
 }
+.dp-textarea::placeholder {
+  color: rgba(255, 248, 236, 0.55);
+  -webkit-text-fill-color: rgba(255, 248, 236, 0.55);
+}
 .dp-textarea:focus {
-  outline: 2px solid rgba(139, 30, 27, 0.25);
-  border-color: var(--maroon);
+  outline: 2px solid rgba(245, 158, 11, 0.45);
+  border-color: rgba(245, 158, 11, 0.65);
 }
 .dp-actions {
   display: flex;

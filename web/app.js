@@ -1442,17 +1442,17 @@
             <div class="dp-meta-label">ಸೂ-ಉ / ಸೂ-ಅ</div>
             <div class="dp-meta-val">${esc(res.sunriseLabel)} / ${esc(res.sunsetLabel)}</div>
           </div>
-          <div class="dp-meta-tile dp-kala">
-            <div class="dp-meta-label">ರಾಹುಕಾಲ (Seg ${res.rahu.segmentNumber}/8)</div>
-            <div class="dp-meta-val">${esc(res.rahu.startLabel)} - ${esc(res.rahu.endLabel)}</div>
+          <div class="dp-meta-tile dp-kala" style="background-color:#1E120F;border:1px solid rgba(245,158,11,0.3);color:#FFF8EC;">
+            <div class="dp-meta-label" style="color:#FCD34D;opacity:1;">ರಾಹುಕಾಲ (Seg ${res.rahu.segmentNumber}/8)</div>
+            <div class="dp-meta-val" style="color:#FFF8EC;-webkit-text-fill-color:#FFF8EC;opacity:1;">${esc(res.rahu.startLabel)} - ${esc(res.rahu.endLabel)}</div>
           </div>
-          <div class="dp-meta-tile dp-kala">
-            <div class="dp-meta-label">ಯಮಗಂಡಕಾಲ (Seg ${res.yamaganda.segmentNumber}/8)</div>
-            <div class="dp-meta-val">${esc(res.yamaganda.startLabel)} - ${esc(res.yamaganda.endLabel)}</div>
+          <div class="dp-meta-tile dp-kala" style="background-color:#1E120F;border:1px solid rgba(245,158,11,0.3);color:#FFF8EC;">
+            <div class="dp-meta-label" style="color:#FCD34D;opacity:1;">ಯಮಗಂಡಕಾಲ (Seg ${res.yamaganda.segmentNumber}/8)</div>
+            <div class="dp-meta-val" style="color:#FFF8EC;-webkit-text-fill-color:#FFF8EC;opacity:1;">${esc(res.yamaganda.startLabel)} - ${esc(res.yamaganda.endLabel)}</div>
           </div>
-          <div class="dp-meta-tile dp-kala">
-            <div class="dp-meta-label">ಗುಳಿಕಕಾಲ (Seg ${res.gulika.segmentNumber}/8)</div>
-            <div class="dp-meta-val">${esc(res.gulika.startLabel)} - ${esc(res.gulika.endLabel)}</div>
+          <div class="dp-meta-tile dp-kala" style="background-color:#1E120F;border:1px solid rgba(245,158,11,0.3);color:#FFF8EC;">
+            <div class="dp-meta-label" style="color:#FCD34D;opacity:1;">ಗುಳಿಕಕಾಲ (Seg ${res.gulika.segmentNumber}/8)</div>
+            <div class="dp-meta-val" style="color:#FFF8EC;-webkit-text-fill-color:#FFF8EC;opacity:1;">${esc(res.gulika.startLabel)} - ${esc(res.gulika.endLabel)}</div>
           </div>
           <div class="dp-meta-tile">
             <div class="dp-meta-label">Shaka / Kali</div>
@@ -1470,7 +1470,7 @@
           ${isEdited ? '<button type="button" id="dpResetBtn" class="btn-outline">Reset Text</button>' : ''}
         </div>
 
-        <textarea id="dpOutputTextarea" class="dp-textarea" spellcheck="false" aria-label="Daily Panchanga WhatsApp message">${esc(activeText)}</textarea>
+        <textarea id="dpOutputTextarea" class="dp-textarea" spellcheck="false" aria-label="Daily Panchanga WhatsApp message" style="background-color:#1E120F;color:#FFF8EC;-webkit-text-fill-color:#FFF8EC;border:1px solid rgba(245,158,11,0.3);opacity:1;">${esc(activeText)}</textarea>
 
         <div class="dp-actions">
           <button type="button" id="dpCopyBtn" class="btn-primary" style="min-height:48px">Copy for WhatsApp</button>
@@ -1583,6 +1583,7 @@
   if (modeDailyPanchangaBtn) modeDailyPanchangaBtn.onclick = () => {
     state.section = 'DAILY_PANCHANGA';
     render();
+    window.scrollTo(0, 0);
   };
   const modePariharaBtn = document.getElementById('modePariharaBtn');
   if (modePariharaBtn) modePariharaBtn.onclick = () => {

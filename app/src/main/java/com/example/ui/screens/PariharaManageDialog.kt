@@ -1,0 +1,401 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.parihara.PariharaConstants
+import com.example.parihara.PariharaHelpers
+import com.example.parihara.PariharaItem
+import com.example.parihara.PariharaType
+import com.example.parihara.PariharaUiState
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun PariharaManageDialog(
+    state: PariharaUiState,
+    onDismiss: () -> Unit,
+    onSave: (PariharaItem, onSaved: () -> Unit) -> Unit,
+    onDelete: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onClearFeedback: () -> Unit
+) {
+    var editingId by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf(PariharaConstants.CATEGORIES.first()) }
+    var language by remember { mutableStateOf("en") }
+    var type by remember { mutableStateOf(PariharaType.TEXT) }
+    var tagsInput by remember { mutableStateOf("") }
+    var textContent by remember { mutableStateOf("") }
+    var pdfUrl by remember { mutableStateOf("") }
+    var categoryExpanded by remember { mutableStateOf(false) }
+    var langExpanded by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<PariharaItem?>(null) }
+
+    fun resetForm() {
+        editingId = ""
+        title = ""
+        category = PariharaConstants.CATEGORIES.first()
+        language = "en"
+        type = PariharaType.TEXT
+        tagsInput = ""
+        textContent = ""
+        pdfUrl = ""
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 20.dp)
+                .widthIn(max = 680.dp)
+                .heightIn(max = 760.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 4.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (editingId.isBlank()) "Add / Manage Parihara" else "Edit Parihara",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("parihara_manage_close_button")
+                    ) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Close")
+                    }
+                }
+
+                // Form Card
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = title,
+                            onValueChange = { title = it; onClearFeedback() },
+                            label = { Text("Title") },
+                            placeholder = { Text("e.g. Navagraha Shanti Japa") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("parihara_form_title_input")
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ExposedDropdownMenuBox(
+                                expanded = categoryExpanded,
+                                onExpandedChange = { categoryExpanded = it },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                OutlinedTextField(
+                                    value = category,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text("Category") },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(categoryExpanded) },
+                                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = categoryExpanded,
+                                    onDismissRequest = { categoryExpanded = false }
+                                ) {
+                                    PariharaConstants.CATEGORIES.forEach { cat ->
+                                        DropdownMenuItem(
+                                            text = { Text(cat) },
+                                            onClick = { category = cat; categoryExpanded = false }
+                                        )
+                                    }
+                                }
+                            }
+
+                            ExposedDropdownMenuBox(
+                                expanded = langExpanded,
+                                onExpandedChange = { langExpanded = it },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                OutlinedTextField(
+                                    value = PariharaConstants.languageShortLabel(language),
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text("Language") },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(langExpanded) },
+                                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = langExpanded,
+                                    onDismissRequest = { langExpanded = false }
+                                ) {
+                                    PariharaConstants.LANGUAGES.forEach { (code, label) ->
+                                        DropdownMenuItem(
+                                            text = { Text(label) },
+                                            onClick = { language = code; langExpanded = false }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Type selector
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = type == PariharaType.TEXT,
+                                onClick = { type = PariharaType.TEXT },
+                                label = { Text("Text Remedy") },
+                                leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            )
+                            FilterChip(
+                                selected = type == PariharaType.PDF,
+                                onClick = { type = PariharaType.PDF },
+                                label = { Text("PDF Link (R2)") },
+                                leadingIcon = { Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = tagsInput,
+                            onValueChange = { tagsInput = it },
+                            label = { Text("Searchable Tags (comma-separated)") },
+                            placeholder = { Text("e.g. shani, sade sati, saturday") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("parihara_form_tags_input")
+                        )
+
+                        if (type == PariharaType.TEXT) {
+                            OutlinedTextField(
+                                value = textContent,
+                                onValueChange = { textContent = it },
+                                label = { Text("Remedy Text Content") },
+                                placeholder = { Text("Mantra, japa count, procedure, or guidance...") },
+                                minLines = 3,
+                                maxLines = 8,
+                                modifier = Modifier.fillMaxWidth().testTag("parihara_form_text_input")
+                            )
+                        } else {
+                            OutlinedTextField(
+                                value = pdfUrl,
+                                onValueChange = { pdfUrl = it },
+                                label = { Text("HTTPS PDF URL (Cloudflare R2)") },
+                                placeholder = { Text("https://pub-xxxx.r2.dev/parihara/shani.pdf") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("parihara_form_pdf_url_input")
+                            )
+                        }
+
+                        if (state.manageError.isNotBlank()) {
+                            Text(
+                                text = state.manageError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        if (state.manageSuccess.isNotBlank()) {
+                            Text(
+                                text = state.manageSuccess,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                onClick = { resetForm(); onClearFeedback() },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(if (editingId.isBlank()) "Clear Form" else "Cancel Edit")
+                            }
+                            Button(
+                                onClick = {
+                                    val entry = PariharaItem(
+                                        id = editingId,
+                                        title = title.trim(),
+                                        category = category,
+                                        tags = PariharaHelpers.parseTags(tagsInput),
+                                        language = language,
+                                        type = type,
+                                        textContent = textContent.trim(),
+                                        pdfUrl = pdfUrl.trim()
+                                    )
+                                    onSave(entry) { resetForm() }
+                                },
+                                enabled = !state.isSavingEntry,
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_form_save_button")
+                            ) {
+                                Text(
+                                    if (state.isSavingEntry) "Saving..."
+                                    else if (editingId.isBlank()) "Add Parihara" else "Update Parihara"
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Saved entries list
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Saved Remedies (${state.repository.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    TextButton(
+                        onClick = onRefresh,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Refresh")
+                    }
+                }
+
+                if (state.isLoadingRepo) {
+                    Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                } else if (state.repository.isEmpty()) {
+                    Text(
+                        text = "No Parihara entries yet. Add your first remedy above.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    state.repository.forEach { item ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            color = MaterialTheme.colorScheme.surface
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "${item.type.label} · ${item.category} · ${PariharaConstants.languageShortLabel(item.language)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Row {
+                                    IconButton(
+                                        onClick = {
+                                            editingId = item.id
+                                            title = item.title
+                                            category = if (item.category in PariharaConstants.CATEGORIES) item.category else "General"
+                                            language = item.language
+                                            type = item.type
+                                            tagsInput = item.tags.joinToString(", ")
+                                            textContent = item.textContent
+                                            pdfUrl = item.pdfUrl
+                                            onClearFeedback()
+                                        }
+                                    ) {
+                                        Icon(Icons.Outlined.Edit, contentDescription = "Edit ${item.title}")
+                                    }
+                                    IconButton(onClick = { pendingDelete = item }) {
+                                        Icon(
+                                            Icons.Outlined.Delete,
+                                            contentDescription = "Delete ${item.title}",
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Delete Parihara?") },
+            text = { Text("Remove \"${target.title}\" from the Parihara Repository?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDelete(target.id)
+                        if (editingId == target.id) resetForm()
+                        pendingDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingDelete = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Cancel") }
+            }
+        )
+    }
+}

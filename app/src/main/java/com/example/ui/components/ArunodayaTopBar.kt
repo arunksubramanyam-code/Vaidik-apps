@@ -47,6 +47,7 @@ fun ArunodayaTopBar(
     masaSystem: MasaSystem,
     patrikaLanguage: PatrikaLanguage,
     hasAstrologerProfile: Boolean = false,
+    isPractitionerAuthorized: Boolean = false,
     onOpenLocationDialog: () -> Unit,
     onOpenAstrologerDialog: () -> Unit,
     onToggleAyanamsha: () -> Unit,
@@ -243,13 +244,13 @@ fun ArunodayaTopBar(
                     )
                 }
 
-                // Primary Section Switcher: Muhurtha Suite | One Page Horoscope
+                // Primary Section Switcher: Muhurtha Suite | One Page Horoscope | (hidden) Parihara & Prescription
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     FourStepPill(
-                        label = "Muhurtha Suite",
+                        label = if (isPractitionerAuthorized) "Muhurtha" else "Muhurtha Suite",
                         isActive = activeSection == AppSection.MUHURTHA_SUITE,
                         isCompleted = false,
                         isEnabled = true,
@@ -257,13 +258,23 @@ fun ArunodayaTopBar(
                         modifier = Modifier.weight(1f).testTag("section_tab_muhurtha")
                     )
                     FourStepPill(
-                        label = "One Page Horoscope",
+                        label = if (isPractitionerAuthorized) "Horoscope" else "One Page Horoscope",
                         isActive = activeSection == AppSection.ONE_PAGE_HOROSCOPE,
                         isCompleted = false,
                         isEnabled = true,
                         onClick = { onSectionSelected(AppSection.ONE_PAGE_HOROSCOPE) },
-                        modifier = Modifier.weight(1.1f).testTag("section_tab_horoscope")
+                        modifier = Modifier.weight(1.05f).testTag("section_tab_horoscope")
                     )
+                    if (isPractitionerAuthorized) {
+                        FourStepPill(
+                            label = "Parihara & Prescription",
+                            isActive = activeSection == AppSection.PARIHARA,
+                            isCompleted = false,
+                            isEnabled = true,
+                            onClick = { onSectionSelected(AppSection.PARIHARA) },
+                            modifier = Modifier.weight(1.2f).testTag("section_tab_parihara")
+                        )
+                    }
                 }
 
                 // 4-Step Workflow Stepper (visible when Muhurtha Suite is active)

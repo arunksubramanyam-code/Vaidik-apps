@@ -1,0 +1,537 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.astrology.AstrologerProfile
+import com.example.parihara.*
+import com.example.ui.components.AstrologerProfileSummaryCard
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PariharaScreen(
+    state: PariharaUiState,
+    astrologerProfile: AstrologerProfile,
+    defaultLanguageCode: String,
+    viewModel: PariharaViewModel,
+    onOpenAstrologerDialog: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var showManageDialog by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Header Card
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Parihara & Prescription",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Authorized practitioner · ${state.practitionerEmail}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            viewModel.clearManageFeedback()
+                            showManageDialog = true
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("parihara_open_manage_button")
+                    ) {
+                        Icon(Icons.Outlined.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Add / Manage Parihara")
+                    }
+                }
+            }
+        }
+
+        // Prichaka Prescription Details
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Prichaka Prescription Details",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    OutlinedTextField(
+                        value = state.prichakaName,
+                        onValueChange = viewModel::updatePrichakaName,
+                        label = { Text("Prichaka Name") },
+                        placeholder = { Text("Enter consultant name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("parihara_prichaka_name_input")
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = state.nakshatraRashi,
+                            onValueChange = viewModel::updateNakshatraRashi,
+                            label = { Text("Nakshatra / Rashi") },
+                            placeholder = { Text("Optional") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("parihara_nakshatra_input")
+                        )
+                        OutlinedTextField(
+                            value = state.consultationDate,
+                            onValueChange = viewModel::updateConsultationDate,
+                            label = { Text("Date (YYYY-MM-DD)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("parihara_date_input")
+                        )
+                    }
+                    AstrologerProfileSummaryCard(
+                        profile = astrologerProfile,
+                        includeInPdf = state.includeAstrologer,
+                        onToggleInclude = viewModel::updateIncludeAstrologer,
+                        onEditProfile = onOpenAstrologerDialog,
+                        toggleTestTag = "parihara_include_astrologer_toggle",
+                        editTestTag = "parihara_edit_astrologer_button"
+                    )
+                }
+            }
+        }
+
+        // Instant Search & Insert
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Search & Insert Remedies",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${state.filteredRepository.size} of ${state.repository.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    OutlinedTextField(
+                        value = state.searchQuery,
+                        onValueChange = viewModel::updateSearchQuery,
+                        placeholder = { Text("Search title, category, or tags...") },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("parihara_search_input")
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        (listOf("ALL") + PariharaConstants.CATEGORIES).forEach { cat ->
+                            FilterChip(
+                                selected = state.categoryFilter == cat,
+                                onClick = { viewModel.updateCategoryFilter(cat) },
+                                label = { Text(if (cat == "ALL") "All" else cat) },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            )
+                        }
+                    }
+
+                    if (state.isLoadingRepo) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    } else if (state.repoError.isNotBlank()) {
+                        Text(
+                            text = state.repoError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else if (state.filteredRepository.isEmpty()) {
+                        Text(
+                            text = "No matching remedies found. Try another search or tap \"Add / Manage Parihara\".",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        // Filtered search results
+        if (!state.isLoadingRepo && state.repoError.isBlank()) {
+            items(state.filteredRepository, key = { "repo_${it.id}" }) { item ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            AssistChip(
+                                onClick = {},
+                                enabled = false,
+                                label = { Text(item.type.label) },
+                                modifier = Modifier.heightIn(min = 32.dp)
+                            )
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "${item.category} · ${PariharaConstants.languageShortLabel(item.language)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            item.tags.take(4).forEach { tag ->
+                                Text(
+                                    text = "#$tag",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
+                        if (item.type == PariharaType.TEXT && item.textContent.isNotBlank()) {
+                            Text(
+                                text = item.textContent.take(140) + if (item.textContent.length > 140) "…" else "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (item.type == PariharaType.PDF && PariharaHelpers.isSafePdfUrl(item.pdfUrl)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.pdfUrl)))
+                                        }
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) { Text("Preview") }
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Button(
+                                onClick = { viewModel.insertItem(item) },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) { Text("Insert") }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Prescribed Text Remedies header
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Prescribed Text Remedies (${state.prescribedTextItems.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedButton(
+                    onClick = { viewModel.addCustomTextItem(defaultLanguageCode) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_add_custom_button")
+                ) { Text("+ Custom") }
+            }
+        }
+
+        if (state.prescribedTextItems.isEmpty()) {
+            item {
+                Text(
+                    text = "Tap Insert on any Text remedy above to customize counts, days, or notes here.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            itemsIndexed(state.prescribedTextItems, key = { _, it -> it.uid }) { idx, rxItem ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = rxItem.title,
+                                onValueChange = { viewModel.updateTextItem(rxItem.copy(title = it)) },
+                                label = { Text("Remedy Title") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { viewModel.moveTextItem(idx, -1) },
+                                enabled = idx > 0
+                            ) { Icon(Icons.Outlined.ArrowUpward, contentDescription = "Move up") }
+                            IconButton(
+                                onClick = { viewModel.moveTextItem(idx, 1) },
+                                enabled = idx < state.prescribedTextItems.lastIndex
+                            ) { Icon(Icons.Outlined.ArrowDownward, contentDescription = "Move down") }
+                            IconButton(onClick = { viewModel.removeTextItem(rxItem.uid) }) {
+                                Icon(Icons.Outlined.Close, contentDescription = "Remove remedy", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = rxItem.repetitions,
+                                onValueChange = { viewModel.updateTextItem(rxItem.copy(repetitions = it)) },
+                                label = { Text("Repetitions") },
+                                placeholder = { Text("e.g. 108 times") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = rxItem.durationDays,
+                                onValueChange = { viewModel.updateTextItem(rxItem.copy(durationDays = it)) },
+                                label = { Text("Duration / Days") },
+                                placeholder = { Text("e.g. 48 days") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        OutlinedTextField(
+                            value = rxItem.textContent,
+                            onValueChange = { viewModel.updateTextItem(rxItem.copy(textContent = it)) },
+                            label = { Text("Remedy Instructions") },
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = rxItem.notes,
+                            onValueChange = { viewModel.updateTextItem(rxItem.copy(notes = it)) },
+                            label = { Text("Custom Note (optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
+
+        // General Guidance
+        item {
+            OutlinedTextField(
+                value = state.generalNotes,
+                onValueChange = viewModel::updateGeneralNotes,
+                label = { Text("General Guidance / Closing Note (optional)") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // Attached PDFs section
+        item {
+            Text(
+                text = "Attached Parihara PDFs (${state.attachedPdfItems.size})",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+        if (state.attachedPdfItems.isEmpty()) {
+            item {
+                Text(
+                    text = "Tap Insert on any PDF remedy above to merge its pages into the unified A4 export.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            itemsIndexed(state.attachedPdfItems, key = { _, it -> it.uid }) { idx, pdf ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${idx + 1}. ${pdf.title}", fontWeight = FontWeight.Bold)
+                            Text(
+                                "${pdf.category} · ${PariharaConstants.languageShortLabel(pdf.language)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { viewModel.movePdfItem(idx, -1) },
+                                enabled = idx > 0
+                            ) { Icon(Icons.Outlined.ArrowUpward, contentDescription = "Move PDF up") }
+                            IconButton(
+                                onClick = { viewModel.movePdfItem(idx, 1) },
+                                enabled = idx < state.attachedPdfItems.lastIndex
+                            ) { Icon(Icons.Outlined.ArrowDownward, contentDescription = "Move PDF down") }
+                            IconButton(
+                                onClick = {
+                                    if (PariharaHelpers.isSafePdfUrl(pdf.pdfUrl)) {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pdf.pdfUrl)))
+                                        }
+                                    }
+                                }
+                            ) { Icon(Icons.Outlined.OpenInNew, contentDescription = "Preview ${pdf.title}") }
+                            IconButton(onClick = { viewModel.removePdfItem(pdf.uid) }) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove ${pdf.title}", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Export Bar
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (state.statusMessage.isNotBlank()) {
+                        Text(
+                            text = state.statusMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (state.statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Text(
+                        text = "Exports as ${state.exportFilename}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = { viewModel.generateAndSharePdf(context, astrologerProfile) },
+                        enabled = !state.isGeneratingPdf,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("parihara_generate_pdf_button")
+                    ) {
+                        if (state.isGeneratingPdf) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Generating PDF…")
+                        } else {
+                            Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Generate Prescription PDF")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showManageDialog) {
+        PariharaManageDialog(
+            state = state,
+            onDismiss = { showManageDialog = false },
+            onSave = { entry, onSaved -> viewModel.saveRepositoryEntry(context, entry, onSaved) },
+            onDelete = { id -> viewModel.deleteRepositoryEntry(context, id) },
+            onRefresh = { viewModel.loadRepository(context) },
+            onClearFeedback = viewModel::clearManageFeedback
+        )
+    }
+}

@@ -28,7 +28,14 @@ fun AstrologerProfileDialog(
     current: AstrologerProfile,
     onDismiss: () -> Unit,
     onSave: (AstrologerProfile) -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    isPractitionerAuthorized: Boolean = false,
+    practitionerEmail: String = "",
+    isPractitionerAuthBusy: Boolean = false,
+    practitionerAuthMessage: String = "",
+    practitionerAuthIsError: Boolean = false,
+    onPractitionerSignIn: (() -> Unit)? = null,
+    onPractitionerSignOut: (() -> Unit)? = null
 ) {
     var name by remember(current) { mutableStateOf(current.name) }
     var title by remember(current) { mutableStateOf(current.title) }
@@ -106,6 +113,80 @@ fun AstrologerProfileDialog(
                         .fillMaxWidth()
                         .testTag("astro_profile_city_input")
                 )
+
+                if (onPractitionerSignIn != null || onPractitionerSignOut != null) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(top = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (isPractitionerAuthorized) {
+                                Text(
+                                    text = if (practitionerEmail.isNotBlank()) "Signed in: $practitionerEmail" else "Practitioner verified",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { onPractitionerSignOut?.invoke() },
+                                    enabled = !isPractitionerAuthBusy,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("practitioner_sign_out_button")
+                                ) {
+                                    Text("Sign Out")
+                                }
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                                TextButton(
+                                    onClick = { onPractitionerSignIn?.invoke() },
+                                    enabled = !isPractitionerAuthBusy,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("practitioner_sign_in_button")
+                                ) {
+                                    Text(
+                                        text = if (isPractitionerAuthBusy) "Signing in..." else "Practitioner Sign-In",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        if (practitionerAuthMessage.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (practitionerAuthIsError) {
+                                    MaterialTheme.colorScheme.errorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = practitionerAuthMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (practitionerAuthIsError) {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {

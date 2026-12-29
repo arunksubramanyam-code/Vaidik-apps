@@ -1,6 +1,8 @@
 package com.example
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -30,12 +32,23 @@ import com.example.ui.ArunodayaViewModel
 import com.example.ui.components.ArunodayaTopBar
 import com.example.ui.components.AstrologerProfileDialog
 import com.example.ui.components.LocationConfigDialog
+import com.example.parihara.PariharaViewModel
 import com.example.ui.screens.OnePageHoroscopeScreen
+import com.example.ui.screens.PariharaScreen
 import com.example.ui.screens.Step1ProfileScreen
 import com.example.ui.screens.Step2SuiteDatesScreen
 import com.example.ui.screens.Step3SuiteLagnaScreen
 import com.example.ui.screens.Step4PatrikaScreen
 import com.example.ui.theme.VivahaMuhurthaTheme
+
+private fun Context.findActivity(): Activity? {
+    var ctx = this
+    while (ctx is ContextWrapper) {
+        if (ctx is Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,11 +66,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun ArunodayaStudioApp(
-    viewModel: ArunodayaViewModel = viewModel()
+    viewModel: ArunodayaViewModel = viewModel(),
+    pariharaViewModel: PariharaViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("arunodaya_prefs", Context.MODE_PRIVATE) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val pariharaState by pariharaViewModel.uiState.collectAsStateWithLifecycle()
     var showLocationDialog by remember { mutableStateOf(false) }
     var showAstrologerDialog by remember { mutableStateOf(false) }
 
@@ -70,9 +85,20 @@ fun ArunodayaStudioApp(
         }
         val savedProfile = AstrologerProfile.load(prefs)
         viewModel.updateAstrologerProfile(savedProfile)
+        pariharaViewModel.restoreSessionIfPresent(context)
     }
 
-    BackHandler(enabled = state.activeSection == AppSection.ONE_PAGE_HOROSCOPE || state.currentStep > 1) {
+    LaunchedEffect(pariharaState.isAuthorized, state.activeSection) {
+        if (state.activeSection == AppSection.PARIHARA && !pariharaState.isAuthorized) {
+            viewModel.selectSection(AppSection.MUHURTHA_SUITE)
+        }
+    }
+
+    BackHandler(
+        enabled = state.activeSection == AppSection.ONE_PAGE_HOROSCOPE ||
+            state.activeSection == AppSection.PARIHARA ||
+            state.currentStep > 1
+    ) {
         viewModel.goBackStep()
     }
 
@@ -93,6 +119,7 @@ fun ArunodayaStudioApp(
                 masaSystem = state.masaSystem,
                 patrikaLanguage = state.patrikaLanguage,
                 hasAstrologerProfile = state.astrologerProfile.hasAnyDetails,
+                isPractitionerAuthorized = pariharaState.isAuthorized,
                 onOpenLocationDialog = { showLocationDialog = true },
                 onOpenAstrologerDialog = { showAstrologerDialog = true },
                 onToggleAyanamsha = viewModel::toggleAyanamsha,
@@ -126,7 +153,15 @@ fun ArunodayaStudioApp(
                     .widthIn(max = 760.dp)
                     .fillMaxWidth()
             ) { (section, step) ->
-                if (section == AppSection.ONE_PAGE_HOROSCOPE) {
+                if (section == AppSection.PARIHARA && pariharaState.isAuthorized) {
+                    PariharaScreen(
+                        state = pariharaState,
+                        astrologerProfile = state.astrologerProfile,
+                        defaultLanguageCode = state.patrikaLanguage.code,
+                        viewModel = pariharaViewModel,
+                        onOpenAstrologerDialog = { showAstrologerDialog = true }
+                    )
+                } else if (section == AppSection.ONE_PAGE_HOROSCOPE) {
                     OnePageHoroscopeScreen(
                         form = state.horoscopeForm,
                         astrologerProfile = state.astrologerProfile,
@@ -217,6 +252,24 @@ fun ArunodayaStudioApp(
                 AstrologerProfile.save(prefs, empty)
                 viewModel.updateAstrologerProfile(empty)
                 showAstrologerDialog = false
+            },
+            isPractitionerAuthorized = pariharaState.isAuthorized,
+            practitionerEmail = pariharaState.practitionerEmail,
+            isPractitionerAuthBusy = pariharaState.isAuthBusy,
+            practitionerAuthMessage = pariharaState.authMessage,
+            practitionerAuthIsError = pariharaState.authMessageIsError,
+            onPractitionerSignIn = {
+                val activity = context.findActivity()
+                if (activity != null) {
+                    pariharaViewModel.signIn(activity)
+                }
+            },
+            onPractitionerSignOut = {
+                pariharaViewModel.signOut(context) {
+                    if (state.activeSection == AppSection.PARIHARA) {
+                        viewModel.selectSection(AppSection.MUHURTHA_SUITE)
+                    }
+                }
             }
         )
     }

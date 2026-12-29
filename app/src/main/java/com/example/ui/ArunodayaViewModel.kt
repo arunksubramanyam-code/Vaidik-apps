@@ -37,7 +37,8 @@ import kotlinx.coroutines.withContext
 
 enum class AppSection {
     MUHURTHA_SUITE,
-    ONE_PAGE_HOROSCOPE
+    ONE_PAGE_HOROSCOPE,
+    PARIHARA
 }
 
 data class OnePageHoroscopeFormState(
@@ -210,6 +211,10 @@ class ArunodayaViewModel : ViewModel() {
 
     fun goBackStep() {
         val s = _uiState.value
+        if (s.activeSection == AppSection.PARIHARA) {
+            selectSection(AppSection.MUHURTHA_SUITE)
+            return
+        }
         if (s.activeSection == AppSection.ONE_PAGE_HOROSCOPE) {
             if (s.horoscopeForm.stage > 1) {
                 setHoroscopeStage(s.horoscopeForm.stage - 1)

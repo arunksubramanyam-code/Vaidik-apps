@@ -1217,6 +1217,7 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   gap: 14px;
 }
 .parihara-form-box {
+  flex-shrink: 0;
   padding: 12px;
   border-radius: 12px;
   background: var(--bg-ivory);
@@ -1226,6 +1227,7 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   gap: 8px;
 }
 .parihara-manage-list {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2009,6 +2011,7 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
 
 /* ===== Parihara Bulk CSV Import Strip & Preview Modal ===== */
 .parihara-csv-strip {
+  flex-shrink: 0;
   border: 1px solid rgba(199, 154, 59, 0.45);
   border-radius: 10px;
   background: #1E120F;
@@ -2198,6 +2201,7 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
 }
 
 .csv-section-box {
+  flex-shrink: 0;
   background: #160D0A;
   border: 1px solid rgba(245, 158, 11, 0.28);
   border-radius: 12px;
@@ -2247,6 +2251,7 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
 }
 
 .csv-merge-row {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2269,6 +2274,7 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
 }
 
 .csv-table-wrap {
+  flex-shrink: 0;
   width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;

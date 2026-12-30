@@ -10,6 +10,16 @@
 const FIREBASE_CDN = 'https://www.gstatic.com/firebasejs/11.0.2';
 const PDF_LIB_CDN = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm';
 
+import {
+  BATCH_LIMIT,
+  loadPapaParse,
+  parseCsvWithPapa,
+  validateAndBuildPreview,
+  buildFirestorePayload,
+  resolveFinalCategory,
+  generateTemplateCsv
+} from './parihara-csv.js';
+
 const firebaseConfig = {
   apiKey: "AIzaSyBzblW3NqaskodiGma_8SmGvHIJ28XpYoA",
   authDomain: "arunodayadarpana.firebaseapp.com",
@@ -95,7 +105,21 @@ const state = {
   drawerSuccess: '',
   generatingPdf: false,
   pdfStatus: '',
-  pdfStatusTone: 'muted'
+  pdfStatusTone: 'muted',
+  csvImport: {
+    stripOpen: false,
+    open: false,
+    fileName: '',
+    loading: false,
+    error: '',
+    parseErrors: [],
+    preview: null,
+    categoryMap: {},
+    mergeExisting: true,
+    showAllRows: false,
+    importing: false,
+    progressText: ''
+  }
 };
 
 let uidCounter = 1;
@@ -223,6 +247,197 @@ function readAstroProfile() {
 function langLabel(code) {
   const found = LANGUAGES.find((l) => l.code === code);
   return found ? found.label.split(' ')[0] : String(code || 'en').toUpperCase();
+}
+
+function getAllCategories() {
+  const set = new Set(CATEGORIES);
+  for (const item of state.repository) {
+    const c = String(item && item.category ? item.category : '').trim();
+    if (c) set.add(c);
+  }
+  return Array.from(set);
+}
+
+let csvToastTimer = null;
+function showCsvToast(message) {
+  if (typeof document === 'undefined' || !document.body) return;
+  let el = document.getElementById('rxCsvToast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'rxCsvToast';
+    el.className = 'csv-toast no-print';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.appendChild(el);
+  }
+  el.textContent = String(message || '');
+  clearTimeout(csvToastTimer);
+  csvToastTimer = setTimeout(() => {
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }, 3800);
+}
+
+function downloadCsvTemplate() {
+  const csvContent = generateTemplateCsv();
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'parihara_import_template.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function handleCsvFileSelected(file, inputEl) {
+  if (!state.authorized || !file) return;
+  const csv = state.csvImport;
+  csv.open = true;
+  csv.stripOpen = true;
+  csv.loading = true;
+  csv.error = '';
+  csv.parseErrors = [];
+  csv.preview = null;
+  csv.categoryMap = {};
+  csv.showAllRows = false;
+  csv.importing = false;
+  csv.progressText = '';
+  csv.fileName = file.name || 'remedies.csv';
+  rerenderIfActive();
+
+  try {
+    const text = await file.text();
+    const Papa = await loadPapaParse();
+    const { fields, data, parseErrors } = parseCsvWithPapa(Papa, text);
+    csv.parseErrors = parseErrors.slice(0, 5).map((e) => {
+      const rowRef = typeof e.row === 'number' ? `Row ${e.row + 2}: ` : '';
+      return `${rowRef}${e.message || 'CSV parse error'}`;
+    });
+
+    const missingCols = ['title', 'content'].filter((col) => !fields.includes(col));
+    if (missingCols.length) {
+      csv.error = `Missing required column(s): ${missingCols.join(', ')}. Expected header: id,title,category,language,type,tags,content`;
+      return;
+    }
+
+    if (!data.length) {
+      csv.error = 'No remedy rows were found in this CSV file.';
+      return;
+    }
+
+    const preview = validateAndBuildPreview(data, getAllCategories(), isSafePdfUrl);
+    csv.preview = preview;
+    const catMap = {};
+    for (const cat of preview.unmappedCategories) {
+      catMap[cat] = '__KEEP__';
+    }
+    csv.categoryMap = catMap;
+  } catch (err) {
+    csv.error = err && err.message ? err.message : 'Unable to read or parse CSV file.';
+  } finally {
+    csv.loading = false;
+    if (inputEl) inputEl.value = '';
+    rerenderIfActive();
+  }
+}
+
+function getCsvImportTargets() {
+  const csv = state.csvImport;
+  if (!csv.preview) return { toWrite: [], skippedCount: 0, existingMatches: 0 };
+  const existingIds = new Set(state.repository.map((r) => r.id));
+  const toWrite = [];
+  let skippedCount = 0;
+  let existingMatches = 0;
+  for (const row of csv.preview.rows) {
+    if (!row.isValid) {
+      skippedCount += 1;
+      continue;
+    }
+    const isExisting = Boolean(row.id && existingIds.has(row.id));
+    if (isExisting) existingMatches += 1;
+    if (isExisting && !csv.mergeExisting) {
+      skippedCount += 1;
+      continue;
+    }
+    toWrite.push({ row, isExisting });
+  }
+  return { toWrite, skippedCount, existingMatches };
+}
+
+async function commitCsvImport() {
+  const csv = state.csvImport;
+  if (!state.authorized || csv.importing || !csv.preview) return;
+  const { toWrite, skippedCount } = getCsvImportTargets();
+  if (!toWrite.length) {
+    csv.error = 'No valid remedies are ready to import.';
+    rerenderIfActive();
+    return;
+  }
+
+  csv.importing = true;
+  csv.error = '';
+  const totalBatches = Math.ceil(toWrite.length / BATCH_LIMIT);
+  csv.progressText = `Preparing ${toWrite.length} remedies (${totalBatches} batch${totalBatches > 1 ? 'es' : ''})…`;
+  rerenderIfActive();
+
+  let importedCount = 0;
+  let failedBatches = 0;
+  let lastErrorMsg = '';
+
+  try {
+    const fb = await ensureFirebase();
+    for (let i = 0; i < toWrite.length; i += BATCH_LIMIT) {
+      const chunk = toWrite.slice(i, i + BATCH_LIMIT);
+      const batchIdx = Math.floor(i / BATCH_LIMIT) + 1;
+      csv.progressText = `Importing batch ${batchIdx} of ${totalBatches} (${importedCount}/${toWrite.length})…`;
+      rerenderIfActive();
+
+      try {
+        const batch = fb.fsMod.writeBatch(fb.db);
+        for (const { row, isExisting } of chunk) {
+          const payload = buildFirestorePayload(
+            row,
+            csv.categoryMap,
+            fb.fsMod.serverTimestamp,
+            state.userEmail,
+            isExisting
+          );
+          const ref = fb.fsMod.doc(fb.db, REPOSITORY_COL, row.id);
+          if (csv.mergeExisting) {
+            batch.set(ref, payload, { merge: true });
+          } else {
+            batch.set(ref, payload);
+          }
+        }
+        await batch.commit();
+        importedCount += chunk.length;
+      } catch (batchErr) {
+        failedBatches += 1;
+        lastErrorMsg = batchErr && batchErr.message ? batchErr.message : 'Batch commit failed.';
+      }
+    }
+
+    await loadRepository();
+    if (failedBatches > 0) {
+      csv.error = `Imported/Updated ${importedCount} remedies, but ${failedBatches} batch(es) failed: ${lastErrorMsg}`;
+      showCsvToast(`Imported/Updated ${importedCount}, Skipped ${skippedCount} (${failedBatches} batch error)`);
+    } else {
+      csv.open = false;
+      csv.preview = null;
+      csv.fileName = '';
+      csv.parseErrors = [];
+      csv.categoryMap = {};
+      state.drawerSuccess = `Bulk import complete: ${importedCount} saved, ${skippedCount} skipped.`;
+      showCsvToast(`Imported/Updated ${importedCount}, Skipped ${skippedCount}`);
+    }
+  } catch (err) {
+    csv.error = err && err.message ? err.message : 'CSV import failed.';
+  } finally {
+    csv.importing = false;
+    csv.progressText = '';
+    rerenderIfActive();
+  }
 }
 
 function notifyAuthChanged() {
@@ -433,7 +648,7 @@ async function saveRepositoryEntry() {
   if (!state.authorized || state.drawerSaving) return;
   const f = state.drawerForm;
   const title = String(f.title || '').trim();
-  const category = CATEGORIES.includes(f.category) ? f.category : 'General';
+  const category = String(f.category || '').trim() || 'General';
   const tags = parseTags(f.tagsInput);
   const language = String(f.language || 'en');
   const type = f.type === 'pdf' ? 'pdf' : 'text';
@@ -532,7 +747,7 @@ function startEditingEntry(item) {
   state.drawerSuccess = '';
   state.drawerForm = {
     title: item.title || '',
-    category: CATEGORIES.includes(item.category) ? item.category : 'General',
+    category: String(item.category || '').trim() || 'General',
     tagsInput: (item.tags || []).join(', '),
     language: item.language || 'en',
     type: item.type === 'pdf' ? 'pdf' : 'text',
@@ -1216,7 +1431,9 @@ async function generatePrescriptionPdf() {
 function renderDrawerHtml() {
   if (!state.drawerOpen) return '';
   const f = state.drawerForm;
-  const catOptions = CATEGORIES.map((c) => `<option value="${esc(c)}" ${f.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  const csv = state.csvImport;
+  const allCats = getAllCategories();
+  const catOptions = allCats.map((c) => `<option value="${esc(c)}" ${f.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('');
   const langOptions = LANGUAGES.map((l) => `<option value="${esc(l.code)}" ${f.language === l.code ? 'selected' : ''}>${esc(l.label)}</option>`).join('');
 
   const rows = state.repository.map((item) => `
@@ -1283,12 +1500,159 @@ function renderDrawerHtml() {
           </div>
         </div>
 
+        <details id="rxCsvStrip" class="parihara-csv-strip" ${csv.stripOpen ? 'open' : ''}>
+          <summary>Bulk Import (CSV)</summary>
+          <div class="parihara-csv-strip-body">
+            <input type="file" id="rxCsvFileInput" accept=".csv,text/csv,text/plain" class="parihara-csv-file-hidden" />
+            <button type="button" id="rxCsvImportBtn" class="parihara-csv-btn">Import CSV</button>
+            <button type="button" id="rxCsvTemplateBtn" class="parihara-csv-template-link">Download Template</button>
+          </div>
+        </details>
+
         <div class="parihara-manage-list">
           <div class="row between" style="margin-bottom:6px">
             <strong>Saved Remedies (${state.repository.length})</strong>
             <button type="button" id="rxRefreshRepo" class="btn-outline parihara-sm-btn">Refresh</button>
           </div>
           ${state.repoLoading ? '<p class="muted">Loading repository...</p>' : (rows || '<p class="muted">No Parihara entries yet. Add your first remedy above.</p>')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderCsvPreviewModalHtml() {
+  const csv = state.csvImport;
+  if (!csv.open) return '';
+
+  const preview = csv.preview;
+  const allCats = getAllCategories();
+  const { toWrite, skippedCount, existingMatches } = getCsvImportTargets();
+
+  let bodyHtml = '';
+  if (csv.loading) {
+    bodyHtml = `<div class="csv-alert-dark">Parsing <strong>${esc(csv.fileName)}</strong>…</div>`;
+  } else {
+    const parseErrHtml = csv.parseErrors.length
+      ? `<div class="csv-alert-dark is-warn"><strong>CSV Syntax Notes:</strong> ${csv.parseErrors.map((e) => esc(e)).join(' · ')}</div>`
+      : '';
+    const errHtml = csv.error
+      ? `<div class="csv-alert-dark is-error">${esc(csv.error)}</div>`
+      : '';
+
+    if (preview) {
+      const { summary, unmappedCategories, rows } = preview;
+      const pillsHtml = `
+        <div class="csv-pills-row">
+          <span class="csv-pill">Total Parsed: ${summary.total}</span>
+          <span class="csv-pill is-valid">Valid: ${summary.valid}</span>
+          <span class="csv-pill is-error">Errors / Skipped: ${summary.errors}</span>
+          <span class="csv-pill is-warn">Warnings: ${summary.warnings}</span>
+        </div>
+      `;
+
+      const catMapHtml = unmappedCategories.length
+        ? `
+          <div class="csv-section-box">
+            <h4 class="csv-section-title">Map New Categories</h4>
+            ${unmappedCategories.map((cat) => {
+              const selected = csv.categoryMap[cat] || '__KEEP__';
+              const options = [
+                `<option value="__KEEP__" ${selected === '__KEEP__' ? 'selected' : ''}>Keep as new category (${esc(cat)})</option>`,
+                ...allCats.map((ex) => `<option value="${esc(ex)}" ${selected === ex ? 'selected' : ''}>Remap to ${esc(ex)}</option>`)
+              ].join('');
+              return `
+                <div class="csv-catmap-row">
+                  <span class="csv-catmap-name">${esc(cat)}</span>
+                  <select class="csv-catmap-select" data-rx-csv-catmap="${esc(cat)}" aria-label="Map category ${esc(cat)}">${options}</select>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `
+        : '';
+
+      const mergeLabel = existingMatches > 0
+        ? `Update existing remedies if ID matches (merge) — ${existingMatches} match${existingMatches > 1 ? 'es' : ''} found`
+        : 'Update existing remedies if ID matches (merge)';
+
+      const visibleRows = csv.showAllRows ? rows : rows.slice(0, 10);
+      const tableRowsHtml = visibleRows.map((row) => {
+        const finalCat = resolveFinalCategory(row, csv.categoryMap);
+        const rowClass = !row.isValid ? 'is-row-error' : (row.warnings.length ? 'is-row-warn' : '');
+        const notesHtml = [
+          ...row.errors.map((er) => `<span class="csv-note-err">✕ Row ${row.rowNumber}: ${esc(er)}</span>`),
+          ...row.warnings.map((wn) => `<span class="csv-note-warn">⚠ ${esc(wn)}</span>`)
+        ].join('');
+        return `
+          <tr class="${rowClass}">
+            <td>${row.rowNumber}</td>
+            <td><strong>${esc(row.id || '—')}</strong></td>
+            <td>${esc(row.title || '—')}${notesHtml}</td>
+            <td>${esc(finalCat)}</td>
+            <td>${esc(row.language)}</td>
+            <td>${esc(row.type)}</td>
+            <td class="csv-snippet-cell" title="${esc(row.snippet)}">${esc(row.snippet || '—')}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const toggleMoreHtml = rows.length > 10
+        ? `<button type="button" id="rxCsvToggleAllRows" class="parihara-csv-template-link">${csv.showAllRows ? 'Show first 10 rows' : `Show all ${rows.length} rows`}</button>`
+        : '';
+
+      bodyHtml = `
+        ${errHtml}
+        ${parseErrHtml}
+        ${pillsHtml}
+        ${catMapHtml}
+        <label class="csv-merge-row">
+          <input type="checkbox" id="rxCsvMergeToggle" ${csv.mergeExisting ? 'checked' : ''} ${csv.importing ? 'disabled' : ''} />
+          <span>${esc(mergeLabel)}</span>
+        </label>
+        <div class="csv-table-wrap">
+          <table class="csv-preview-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>ID</th>
+                <th>Title &amp; Status</th>
+                <th>Category</th>
+                <th>Lang</th>
+                <th>Type</th>
+                <th>Content</th>
+              </tr>
+            </thead>
+            <tbody>${tableRowsHtml}</tbody>
+          </table>
+        </div>
+        ${toggleMoreHtml}
+        ${csv.progressText ? `<div class="csv-alert-dark is-warn">${esc(csv.progressText)}</div>` : ''}
+      `;
+    } else {
+      bodyHtml = `${errHtml}${parseErrHtml}`;
+    }
+  }
+
+  const commitCount = toWrite.length;
+  const commitLabel = csv.importing
+    ? (csv.progressText || 'Importing…')
+    : `Import ${commitCount} Valid Remed${commitCount === 1 ? 'y' : 'ies'}`;
+
+  return `
+    <div class="modal-backdrop csv-preview-backdrop no-print" id="rxCsvPreviewBackdrop" role="dialog" aria-modal="true" aria-label="CSV Import Preview">
+      <div class="csv-preview-card">
+        <div class="csv-preview-header">
+          <div>
+            <h3>CSV Import Preview</h3>
+            <p class="csv-preview-sub">${esc(csv.fileName)}${preview ? ` · ${skippedCount} will be skipped` : ''}</p>
+          </div>
+          <button type="button" id="rxCsvClosePreview" class="csv-preview-close" aria-label="Close CSV preview" ${csv.importing ? 'disabled' : ''}>✕</button>
+        </div>
+        <div class="csv-preview-scroll">${bodyHtml}</div>
+        <div class="csv-preview-footer">
+          <button type="button" id="rxCsvCancelPreview" class="btn-outline" ${csv.importing ? 'disabled' : ''}>Cancel</button>
+          <button type="button" id="rxCsvCommitBtn" class="csv-import-commit-btn" ${(!preview || commitCount === 0 || csv.loading || csv.importing) ? 'disabled' : ''}>${esc(commitLabel)}</button>
         </div>
       </div>
     </div>
@@ -1307,7 +1671,7 @@ function renderView(container) {
   const hasAstro = Boolean(astro && (astro.name || astro.title || astro.phone || astro.city));
   const filtered = filterRepository(state.repository, state.searchQuery, state.categoryFilter);
 
-  const catChips = ['ALL', ...CATEGORIES].map((cat) => `
+  const catChips = ['ALL', ...getAllCategories()].map((cat) => `
     <button type="button" class="btn-chip ${state.categoryFilter === cat ? 'active-chip' : ''}" data-rx-cat="${esc(cat)}">${cat === 'ALL' ? 'All' : esc(cat)}</button>
   `).join('');
 
@@ -1506,6 +1870,7 @@ function renderView(container) {
     </div>
 
     ${renderDrawerHtml()}
+    ${renderCsvPreviewModalHtml()}
   `;
 
   bindViewEvents(container);
@@ -1760,6 +2125,68 @@ function bindViewEvents(container) {
   container.querySelectorAll('[data-rx-delete]').forEach((btn) => {
     btn.onclick = () => deleteRepositoryEntry(btn.dataset.rxDelete);
   });
+
+  // Bulk CSV Import strip & preview modal controls
+  const csvStrip = container.querySelector('#rxCsvStrip');
+  if (csvStrip) {
+    csvStrip.addEventListener('toggle', () => {
+      state.csvImport.stripOpen = csvStrip.open;
+    });
+  }
+  const csvImportBtn = container.querySelector('#rxCsvImportBtn');
+  const csvFileInput = container.querySelector('#rxCsvFileInput');
+  if (csvImportBtn && csvFileInput) {
+    csvImportBtn.onclick = () => csvFileInput.click();
+  }
+  if (csvFileInput) {
+    csvFileInput.onchange = () => {
+      const file = csvFileInput.files && csvFileInput.files[0];
+      if (file) handleCsvFileSelected(file, csvFileInput);
+    };
+  }
+  const csvTemplateBtn = container.querySelector('#rxCsvTemplateBtn');
+  if (csvTemplateBtn) csvTemplateBtn.onclick = downloadCsvTemplate;
+
+  const closeCsvPreview = () => {
+    if (state.csvImport.importing) return;
+    state.csvImport.open = false;
+    renderView(container);
+  };
+  const csvCloseBtn = container.querySelector('#rxCsvClosePreview');
+  if (csvCloseBtn) csvCloseBtn.onclick = closeCsvPreview;
+  const csvCancelBtn = container.querySelector('#rxCsvCancelPreview');
+  if (csvCancelBtn) csvCancelBtn.onclick = closeCsvPreview;
+  const csvBackdrop = container.querySelector('#rxCsvPreviewBackdrop');
+  if (csvBackdrop) {
+    csvBackdrop.onclick = (ev) => {
+      if (ev.target === csvBackdrop) closeCsvPreview();
+    };
+  }
+  const csvMergeToggle = container.querySelector('#rxCsvMergeToggle');
+  if (csvMergeToggle) {
+    csvMergeToggle.onchange = () => {
+      state.csvImport.mergeExisting = csvMergeToggle.checked;
+      renderView(container);
+    };
+  }
+  container.querySelectorAll('[data-rx-csv-catmap]').forEach((sel) => {
+    sel.onchange = () => {
+      const rawCat = sel.dataset.rxCsvCatmap;
+      if (rawCat) {
+        state.csvImport.categoryMap[rawCat] = sel.value;
+        renderView(container);
+      }
+    };
+  });
+  const csvToggleAllBtn = container.querySelector('#rxCsvToggleAllRows');
+  if (csvToggleAllBtn) {
+    csvToggleAllBtn.onclick = () => {
+      state.csvImport.showAllRows = !state.csvImport.showAllRows;
+      renderView(container);
+    };
+  }
+  const csvCommitBtn = container.querySelector('#rxCsvCommitBtn');
+  if (csvCommitBtn) csvCommitBtn.onclick = commitCsvImport;
 }
 
 function wireModalButtons() {

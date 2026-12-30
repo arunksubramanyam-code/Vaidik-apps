@@ -90,6 +90,7 @@ const state = {
     includeAshtakavarga: false
   },
   drawerOpen: false,
+  drawerTab: 'single', // 'single' | 'bulk'
   editingId: null,
   drawerForm: {
     title: '',
@@ -742,6 +743,7 @@ function resetDrawerForm() {
 }
 
 function startEditingEntry(item) {
+  state.drawerTab = 'single';
   state.editingId = item.id;
   state.drawerError = '';
   state.drawerSuccess = '';
@@ -1454,6 +1456,8 @@ function renderDrawerHtml() {
     </div>
   `).join('');
 
+  const activeTab = state.drawerTab === 'bulk' ? 'bulk' : 'single';
+
   return `
     <div class="modal-backdrop no-print" id="pariharaDrawerBackdrop" role="dialog" aria-modal="true" aria-label="Add or Manage Parihara">
       <div class="modal-card parihara-drawer-card">
@@ -1462,52 +1466,62 @@ function renderDrawerHtml() {
           <button type="button" id="rxCloseDrawer" class="btn-outline parihara-sm-btn" aria-label="Close drawer">✕</button>
         </div>
 
-        <div class="parihara-form-box">
-          <div class="grid-2">
-            <label class="field">Title
-              <input type="text" id="rxFormTitle" class="input" value="${esc(f.title)}" placeholder="e.g. Navagraha Shanti Japa" />
-            </label>
-            <label class="field">Category
-              <select id="rxFormCategory" class="input">${catOptions}</select>
-            </label>
-            <label class="field">Language
-              <select id="rxFormLanguage" class="input">${langOptions}</select>
-            </label>
-            <label class="field">Type
-              <select id="rxFormType" class="input">
-                <option value="text" ${f.type === 'text' ? 'selected' : ''}>Text Remedy</option>
-                <option value="pdf" ${f.type === 'pdf' ? 'selected' : ''}>PDF Link (Cloudflare R2)</option>
-              </select>
-            </label>
-          </div>
-          <label class="field">Searchable Tags (comma-separated)
-            <input type="text" id="rxFormTags" class="input" value="${esc(f.tagsInput)}" placeholder="e.g. shani, sade sati, Saturday, sesame" />
-          </label>
-          ${f.type === 'text' ? `
-            <label class="field">Remedy Text Content
-              <textarea id="rxFormText" class="input parihara-textarea" rows="4" placeholder="Enter mantra, japa count, procedure, or guidance...">${esc(f.text_content)}</textarea>
-            </label>
-          ` : `
-            <label class="field">HTTPS PDF URL (Cloudflare R2)
-              <input type="url" id="rxFormPdfUrl" class="input" value="${esc(f.pdf_url)}" placeholder="https://pub-xxxx.r2.dev/parihara/shani-shanti.pdf" />
-            </label>
-          `}
-          ${state.drawerError ? `<div class="parihara-alert is-error">${esc(state.drawerError)}</div>` : ''}
-          ${state.drawerSuccess ? `<div class="parihara-alert is-ok">${esc(state.drawerSuccess)}</div>` : ''}
-          <div class="row between" style="margin-top:8px">
-            <button type="button" id="rxFormReset" class="btn-outline">${state.editingId ? 'Cancel Edit' : 'Clear Form'}</button>
-            <button type="button" id="rxFormSave" class="btn-primary" ${state.drawerSaving ? 'disabled' : ''}>${state.drawerSaving ? 'Saving...' : (state.editingId ? 'Update Parihara' : 'Add Parihara')}</button>
-          </div>
+        <div class="parihara-mode-toggle" role="tablist" aria-label="Entry Mode">
+          <button type="button" role="tab" id="rxTabSingle" class="parihara-mode-tab ${activeTab === 'single' ? 'is-active' : ''}" aria-selected="${activeTab === 'single'}">Single Entry</button>
+          <button type="button" role="tab" id="rxTabBulk" class="parihara-mode-tab ${activeTab === 'bulk' ? 'is-active' : ''}" aria-selected="${activeTab === 'bulk'}">Bulk Upload (CSV)</button>
         </div>
 
-        <details id="rxCsvStrip" class="parihara-csv-strip" ${csv.stripOpen ? 'open' : ''}>
-          <summary>Bulk Import (CSV)</summary>
-          <div class="parihara-csv-strip-body">
-            <input type="file" id="rxCsvFileInput" accept=".csv,text/csv,text/plain" class="parihara-csv-file-hidden" />
-            <button type="button" id="rxCsvImportBtn" class="parihara-csv-btn">Import CSV</button>
-            <button type="button" id="rxCsvTemplateBtn" class="parihara-csv-template-link">Download Template</button>
+        ${activeTab === 'single' ? `
+          <div class="parihara-form-box">
+            <div class="grid-2">
+              <label class="field">Title
+                <input type="text" id="rxFormTitle" class="input" value="${esc(f.title)}" placeholder="e.g. Navagraha Shanti Japa" />
+              </label>
+              <label class="field">Category
+                <select id="rxFormCategory" class="input">${catOptions}</select>
+              </label>
+              <label class="field">Language
+                <select id="rxFormLanguage" class="input">${langOptions}</select>
+              </label>
+              <label class="field">Type
+                <select id="rxFormType" class="input">
+                  <option value="text" ${f.type === 'text' ? 'selected' : ''}>Text Remedy</option>
+                  <option value="pdf" ${f.type === 'pdf' ? 'selected' : ''}>PDF Link (Cloudflare R2)</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">Searchable Tags (comma-separated)
+              <input type="text" id="rxFormTags" class="input" value="${esc(f.tagsInput)}" placeholder="e.g. shani, sade sati, Saturday, sesame" />
+            </label>
+            ${f.type === 'text' ? `
+              <label class="field">Remedy Text Content
+                <textarea id="rxFormText" class="input parihara-textarea" rows="4" placeholder="Enter mantra, japa count, procedure, or guidance...">${esc(f.text_content)}</textarea>
+              </label>
+            ` : `
+              <label class="field">HTTPS PDF URL (Cloudflare R2)
+                <input type="url" id="rxFormPdfUrl" class="input" value="${esc(f.pdf_url)}" placeholder="https://pub-xxxx.r2.dev/parihara/shani-shanti.pdf" />
+              </label>
+            `}
+            ${state.drawerError ? `<div class="parihara-alert is-error">${esc(state.drawerError)}</div>` : ''}
+            ${state.drawerSuccess ? `<div class="parihara-alert is-ok">${esc(state.drawerSuccess)}</div>` : ''}
+            <div class="row between" style="margin-top:8px">
+              <button type="button" id="rxFormReset" class="btn-outline">${state.editingId ? 'Cancel Edit' : 'Clear Form'}</button>
+              <button type="button" id="rxFormSave" class="btn-primary" ${state.drawerSaving ? 'disabled' : ''}>${state.drawerSaving ? 'Saving...' : (state.editingId ? 'Update Parihara' : 'Add Parihara')}</button>
+            </div>
           </div>
-        </details>
+        ` : `
+          <div class="parihara-bulk-panel" id="rxBulkPanel">
+            <div class="parihara-bulk-title">Bulk Upload Remedies (CSV)</div>
+            <p class="parihara-bulk-desc">Upload a UTF-8 CSV file with columns: <strong>id, title, category, language, type, tags, content</strong>. Preview, map categories, and check scripts before importing.</p>
+            ${state.drawerSuccess ? `<div class="csv-alert-dark">${esc(state.drawerSuccess)}</div>` : ''}
+            ${state.drawerError ? `<div class="csv-alert-dark is-error">${esc(state.drawerError)}</div>` : ''}
+            <input type="file" id="rxCsvFileInput" accept=".csv,text/csv,text/plain" class="parihara-csv-file-hidden" />
+            <div class="parihara-bulk-actions">
+              <button type="button" id="rxCsvImportBtn" class="parihara-csv-btn">Import CSV</button>
+              <button type="button" id="rxCsvTemplateBtn" class="parihara-csv-template-link">Download Template</button>
+            </div>
+          </div>
+        `}
 
         <div class="parihara-manage-list">
           <div class="row between" style="margin-bottom:6px">
@@ -2126,13 +2140,23 @@ function bindViewEvents(container) {
     btn.onclick = () => deleteRepositoryEntry(btn.dataset.rxDelete);
   });
 
-  // Bulk CSV Import strip & preview modal controls
-  const csvStrip = container.querySelector('#rxCsvStrip');
-  if (csvStrip) {
-    csvStrip.addEventListener('toggle', () => {
-      state.csvImport.stripOpen = csvStrip.open;
-    });
+  // Segmented toggle: Single Entry vs Bulk Upload (CSV)
+  const tabSingle = container.querySelector('#rxTabSingle');
+  const tabBulk = container.querySelector('#rxTabBulk');
+  if (tabSingle) {
+    tabSingle.onclick = () => {
+      state.drawerTab = 'single';
+      renderView(container);
+    };
   }
+  if (tabBulk) {
+    tabBulk.onclick = () => {
+      state.drawerTab = 'bulk';
+      renderView(container);
+    };
+  }
+
+  // Bulk CSV Import & preview modal controls
   const csvImportBtn = container.querySelector('#rxCsvImportBtn');
   const csvFileInput = container.querySelector('#rxCsvFileInput');
   if (csvImportBtn && csvFileInput) {

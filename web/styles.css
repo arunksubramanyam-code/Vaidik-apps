@@ -2010,6 +2010,70 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
 }
 
 /* ===== Parihara Bulk CSV Import Strip & Preview Modal ===== */
+.parihara-mode-toggle {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #F1E7D8;
+  border: 1px solid var(--border);
+}
+
+.parihara-mode-tab {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #53453E;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.parihara-mode-tab.is-active {
+  background: #4D1514;
+  color: #FFF8EC;
+  box-shadow: 0 2px 6px rgba(77, 21, 20, 0.22);
+}
+
+.parihara-bulk-panel {
+  flex-shrink: 0;
+  border: 1px solid rgba(245, 158, 11, 0.48);
+  border-radius: 12px;
+  background: #1E120F;
+  color: #FFF8EC;
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.parihara-bulk-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #FCD34D;
+}
+
+.parihara-bulk-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: rgba(255, 248, 236, 0.88);
+}
+
+.parihara-bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+}
+
 .parihara-csv-strip {
   flex-shrink: 0;
   border: 1px solid rgba(199, 154, 59, 0.45);

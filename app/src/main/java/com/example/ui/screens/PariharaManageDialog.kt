@@ -3,7 +3,6 @@ package com.example.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -55,7 +54,7 @@ fun PariharaManageDialog(
     var categoryExpanded by remember { mutableStateOf(false) }
     var langExpanded by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<PariharaItem?>(null) }
-    var csvStripExpanded by remember { mutableStateOf(true) }
+    var manageMode by remember { mutableStateOf("single") } // "single" | "bulk"
     var templateNotice by remember { mutableStateOf("") }
 
     val csvPickerLauncher = rememberLauncherForActivityResult(
@@ -134,6 +133,35 @@ fun PariharaManageDialog(
                     }
                 }
 
+                // Mode Toggle: Single Entry vs Bulk Upload (CSV)
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("parihara_manage_mode_toggle")
+                ) {
+                    SegmentedButton(
+                        selected = manageMode == "single",
+                        onClick = { manageMode = "single" },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("parihara_tab_single")
+                    ) {
+                        Text("Single Entry", maxLines = 1)
+                    }
+                    SegmentedButton(
+                        selected = manageMode == "bulk",
+                        onClick = { manageMode = "bulk" },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("parihara_tab_bulk")
+                    ) {
+                        Text("Bulk Upload (CSV)", maxLines = 1)
+                    }
+                }
+
+                if (manageMode == "single") {
                 // Form Card
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -315,124 +343,118 @@ fun PariharaManageDialog(
                     }
                 }
 
-                // Collapsible Bulk Import (CSV) Strip
+                } else {
+                // Bulk Upload (CSV) Panel
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = Color(0xFF1E120F),
-                    border = BorderStroke(1.dp, Color(0x73F59E0B)),
+                    border = BorderStroke(1.dp, Color(0x88F59E0B)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("parihara_csv_strip")
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Surface(
-                            onClick = { csvStripExpanded = !csvStripExpanded },
-                            color = Color.Transparent,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("parihara_csv_strip_toggle")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
+                            Icon(
+                                imageVector = Icons.Outlined.UploadFile,
+                                contentDescription = null,
+                                tint = Color(0xFFFCD34D),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Bulk Upload Remedies (CSV)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFFCD34D)
+                            )
+                        }
+                        Text(
+                            text = "Upload a UTF-8 CSV file with columns: id, title, category, language, type, tags, content. You will preview, map categories, and check scripts before importing.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xE0FFF8EC)
+                        )
+                        if (state.manageSuccess.isNotBlank()) {
+                            Text(
+                                text = state.manageSuccess,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF6EE7B7)
+                            )
+                        }
+                        if (state.manageError.isNotBlank()) {
+                            Text(
+                                text = state.manageError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFFCA5A5)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    csvPickerLauncher.launch(
+                                        arrayOf(
+                                            "text/csv",
+                                            "text/comma-separated-values",
+                                            "application/csv",
+                                            "text/plain",
+                                            "*/*"
+                                        )
+                                    )
+                                },
+                                border = BorderStroke(1.dp, Color(0x88F59E0B)),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color(0x28F59E0B),
+                                    contentColor = Color(0xFFFEF3C7)
+                                ),
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .heightIn(min = 48.dp)
+                                    .testTag("parihara_import_csv_button")
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.UploadFile,
-                                        contentDescription = null,
-                                        tint = Color(0xFFFCD34D),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = "Bulk Import (CSV)",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFFCD34D)
-                                    )
-                                }
                                 Icon(
-                                    imageVector = if (csvStripExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                                    contentDescription = if (csvStripExpanded) "Collapse CSV import" else "Expand CSV import",
-                                    tint = Color(0xFFFDE68A)
+                                    imageVector = Icons.Outlined.CloudUpload,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Import CSV", fontWeight = FontWeight.Bold)
+                            }
+
+                            TextButton(
+                                onClick = {
+                                    templateSaverLauncher.launch("parihara_import_template.csv")
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("parihara_download_template_button")
+                            ) {
+                                Text(
+                                    text = "Download Template",
+                                    color = Color(0xFFFCD34D),
+                                    textDecoration = TextDecoration.Underline,
+                                    style = MaterialTheme.typography.labelLarge
                                 )
                             }
                         }
-
-                        AnimatedVisibility(visible = csvStripExpanded) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            csvPickerLauncher.launch(
-                                                arrayOf(
-                                                    "text/csv",
-                                                    "text/comma-separated-values",
-                                                    "application/csv",
-                                                    "text/plain",
-                                                    "*/*"
-                                                )
-                                            )
-                                        },
-                                        border = BorderStroke(1.dp, Color(0x88F59E0B)),
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = Color(0x28F59E0B),
-                                            contentColor = Color(0xFFFEF3C7)
-                                        ),
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("parihara_import_csv_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.CloudUpload,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Import CSV", fontWeight = FontWeight.Bold)
-                                    }
-
-                                    TextButton(
-                                        onClick = {
-                                            templateSaverLauncher.launch("parihara_import_template.csv")
-                                        },
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .testTag("parihara_download_template_button")
-                                    ) {
-                                        Text(
-                                            text = "Download Template",
-                                            color = Color(0xFFFCD34D),
-                                            textDecoration = TextDecoration.Underline,
-                                            style = MaterialTheme.typography.labelLarge
-                                        )
-                                    }
-                                }
-                                if (templateNotice.isNotBlank()) {
-                                    Text(
-                                        text = templateNotice,
-                                        color = Color(0xFFFDE68A),
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                }
-                            }
+                        if (templateNotice.isNotBlank()) {
+                            Text(
+                                text = templateNotice,
+                                color = Color(0xFFFDE68A),
+                                style = MaterialTheme.typography.labelSmall
+                            )
                         }
                     }
+                }
                 }
 
                 // Saved entries list
@@ -503,6 +525,7 @@ fun PariharaManageDialog(
                                 Row {
                                     IconButton(
                                         onClick = {
+                                            manageMode = "single"
                                             editingId = item.id
                                             title = item.title
                                             category = item.category.trim().ifEmpty { "General" }

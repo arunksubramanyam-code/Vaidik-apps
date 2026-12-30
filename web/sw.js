@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arunodaya-studio-pwa-v30';
+const CACHE_NAME = 'arunodaya-studio-pwa-v31';
 const ASSETS = [
   './',
   './index.html',

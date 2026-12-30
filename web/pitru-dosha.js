@@ -119,6 +119,9 @@
     const strongReasons = [];
     const moderateReasons = [];
     const mildReasons = [];
+    const strongItems = [];
+    const moderateItems = [];
+    const mildItems = [];
 
     const hasExactLon = (a, b) => Number.isFinite(lonMap[a]) && Number.isFinite(lonMap[b]);
 
@@ -142,15 +145,16 @@
       if (sunSign !== undefined && signMap[node] === sunSign) {
         const orb = hasExactLon('SUN', node) ? angularSep(lonMap.SUN, lonMap[node]) : null;
         const hText = sunHouse ? `${ordinal(sunHouse)} house` : 'same Rashi';
-        const isStrongHouse = sunHouse !== null && STRONG_NODE_HOUSES.has(sunHouse);
         if (orb !== null && orb <= 10.0) {
           sunNodeStrongTriggered = true;
-          const orbStr = `${orb.toFixed(1)}° orb`;
-          const keyNote = isStrongHouse ? '' : '';
-          strongReasons.push(`Sun–${PLANET_LABELS[node]} in ${hText} (${orbStr})${keyNote}`);
+          const orbFixed = orb.toFixed(1);
+          strongReasons.push(`Sun–${PLANET_LABELS[node]} in ${hText} (${orbFixed}° orb)`);
+          strongItems.push({ key: 'SUN_NODE_TIGHT', node, house: sunHouse || 0, orb: orbFixed });
         } else {
-          const orbNote = orb !== null ? ` (${orb.toFixed(1)}° orb)` : '';
+          const orbFixed = orb !== null ? orb.toFixed(1) : '';
+          const orbNote = orbFixed ? ` (${orbFixed}° orb)` : '';
           moderateReasons.push(`Sun–${PLANET_LABELS[node]} in same Rashi, ${hText}${orbNote}`);
+          moderateItems.push({ key: 'SUN_NODE_WIDE', node, house: sunHouse || 0, orb: orbFixed });
         }
       }
     }
@@ -171,15 +175,32 @@
       strongReasons.push(
         `${formatNames(ninthHeavyOcc)} in 9th house & 9th lord (${PLANET_LABELS[ninthLord]}) ${affDetails.join(', ')}`
       );
+      strongItems.push({
+        key: 'NINTH_HEAVY_AND_LORD',
+        occ: ninthHeavyOcc.slice(),
+        lord: ninthLord,
+        aff: {
+          occ: ninthLordHeavyAff.occ.slice(),
+          asp: ninthLordHeavyAff.asp.slice(),
+          debilitated: ninthLordDebilitated,
+          house: ninthLordDusthana ? ninthLordHouse : null
+        }
+      });
     } else {
       if (ninthHeavyOcc.length > 0) {
         moderateReasons.push(`${formatNames(ninthHeavyOcc)} placed in 9th house`);
+        moderateItems.push({ key: 'NINTH_HEAVY_ONLY', occ: ninthHeavyOcc.slice() });
       }
       if (ninthLordHeavyAff.isAfflicted) {
         const parts = [];
         if (ninthLordHeavyAff.occ.length > 0) parts.push(`conjunct ${formatNames(ninthLordHeavyAff.occ)}`);
         if (ninthLordHeavyAff.asp.length > 0) parts.push(`aspected by ${formatNames(ninthLordHeavyAff.asp)}`);
         moderateReasons.push(`9th lord (${PLANET_LABELS[ninthLord]}) ${parts.join(' & ')}`);
+        moderateItems.push({
+          key: 'NINTH_LORD_AFF_ONLY',
+          lord: ninthLord,
+          aff: { occ: ninthLordHeavyAff.occ.slice(), asp: ninthLordHeavyAff.asp.slice(), debilitated: false, house: null }
+        });
       }
     }
 
@@ -191,6 +212,7 @@
         moderateReasons.push(
           `Sun in ${ordinal(sunHouse)} house ${satConjSun ? 'conjunct' : 'aspected by'} Saturn`
         );
+        moderateItems.push({ key: 'SUN_SATURN_DUSTHANA', house: sunHouse, conj: satConjSun });
       }
     }
 
@@ -203,19 +225,23 @@
       moderateReasons.push(
         `Pitru Shapa: ${fifthLabel} & Sun both afflicted by natural malefics`
       );
+      moderateItems.push({ key: 'PITRU_SHAPA', fifthIsHouse: fifthHouseAff.isAfflicted, fifthLord });
     }
 
     // Mild Indicators
     for (const node of ['RAHU', 'KETU']) {
       if (moonSign !== undefined && signMap[node] === moonSign) {
-        const orb = hasExactLon('MOON', node) ? ` (${angularSep(lonMap.MOON, lonMap[node]).toFixed(1)}° orb)` : '';
+        const orbFixed = hasExactLon('MOON', node) ? angularSep(lonMap.MOON, lonMap[node]).toFixed(1) : '';
+        const orb = orbFixed ? ` (${orbFixed}° orb)` : '';
         mildReasons.push(`Moon–${PLANET_LABELS[node]} conjunction (lineage indicator)${orb}`);
+        mildItems.push({ key: 'MOON_NODE', node, orb: orbFixed });
       }
     }
 
     const ninthLordHasMalConj = findAfflictionsOnPlanet(ninthLord, signMap, HEAVY_AFFLICTORS).occ.length > 0;
     if (ninthLordDusthana && !ninthLordHasMalConj && !(ninthHeavyOcc.length > 0 && ninthLordAnyAfflicted)) {
       mildReasons.push(`9th lord (${PLANET_LABELS[ninthLord]}) in ${ordinal(ninthLordHouse)} house (Dusthana)`);
+      mildItems.push({ key: 'NINTH_LORD_DUSTHANA', lord: ninthLord, house: ninthLordHouse });
     }
 
     // Determine raw severity
@@ -225,17 +251,28 @@
     else if (mildReasons.length > 0) rawSeverity = 'MILD';
 
     const reasons = [...strongReasons, ...moderateReasons, ...mildReasons];
+    const reasonItems = [...strongItems, ...moderateItems, ...mildItems];
     const detected = rawSeverity !== 'NONE';
 
     // Jupiter Mitigation Rule: occupies or aspects (5th, 7th, 9th) the 9th house, 9th lord, or Sun
     let mitigatedByJupiter = false;
     const jupTargets = [];
+    const jupTargetItems = [];
     if (detected && jupSign !== undefined) {
       const jupCovers = (targetSign) =>
         targetSign !== undefined && (jupSign === targetSign || planetAspectsSign('JUPITER', jupSign, targetSign));
-      if (jupCovers(ninthSign)) jupTargets.push('9th house');
-      if (ninthLord !== 'JUPITER' && jupCovers(ninthLordSign)) jupTargets.push(`9th lord (${PLANET_LABELS[ninthLord]})`);
-      if (jupCovers(sunSign)) jupTargets.push('Sun');
+      if (jupCovers(ninthSign)) {
+        jupTargets.push('9th house');
+        jupTargetItems.push({ type: 'NINTH_HOUSE' });
+      }
+      if (ninthLord !== 'JUPITER' && jupCovers(ninthLordSign)) {
+        jupTargets.push(`9th lord (${PLANET_LABELS[ninthLord]})`);
+        jupTargetItems.push({ type: 'NINTH_LORD', lord: ninthLord });
+      }
+      if (jupCovers(sunSign)) {
+        jupTargets.push('Sun');
+        jupTargetItems.push({ type: 'SUN' });
+      }
       if (jupTargets.length > 0) {
         mitigatedByJupiter = true;
       }
@@ -246,6 +283,7 @@
       if (rawSeverity === 'STRONG') severity = 'MODERATE';
       else if (rawSeverity === 'MODERATE') severity = 'MILD';
       reasons.push(`Mitigated by Jupiter's aspect (${jupTargets.join(', ')})`);
+      reasonItems.push({ key: 'MITIGATED_BY_JUPITER', targets: jupTargetItems });
     }
 
     const severityLabel =
@@ -262,6 +300,7 @@
       jupiterTargets: jupTargets,
       summary: reasons[0] || '',
       reasons,
+      reasonItems,
       strongCount: strongReasons.length,
       moderateCount: moderateReasons.length,
       mildCount: mildReasons.length,

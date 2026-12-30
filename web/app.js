@@ -99,7 +99,7 @@
     },
     dailyPanchanga: {
       dateIso: today.formatIso(),
-      customText: null,
+      sankalpaFull: false,
       lastKey: null
     },
     lang: localStorage.getItem('arunodaya_lang') || 'en',
@@ -146,6 +146,246 @@
     return `<span class="badge ${cls} ${fontClass()}">${esc(text)}</span>`;
   }
 
+  function ui(key, fallback) {
+    if (JI && JI.UI && JI.UI[state.lang] && typeof JI.UI[state.lang][key] === 'string') {
+      return JI.UI[state.lang][key];
+    }
+    return fallback;
+  }
+
+  function unitLbl(key, fallback) {
+    return (JI && typeof JI.unit === 'function') ? JI.unit(key, state.lang) : fallback;
+  }
+
+  function kalaLbl(id, fallback) {
+    return (JI && typeof JI.kala === 'function') ? JI.kala(id, state.lang) : fallback;
+  }
+
+  function ayanDisplay(id) {
+    return (JI && typeof JI.ayanamshaName === 'function') ? JI.ayanamshaName(id, state.lang) : (id === 'KP' ? 'KP' : 'Lahiri');
+  }
+
+  function masaDisplay(sys) {
+    const tr = I.t(state.lang);
+    return sys === 'AMANTA' ? (tr.amanta || 'Amanta') : (tr.purnimanta || 'Purnimanta');
+  }
+
+  // ===== Direct Keyboard Date (DD/MM/YYYY) & Time (HH:MM + AM/PM) Helpers =====
+  function pad2Num(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function isoToDisplayDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+  }
+
+  function isRealCalendarDate(y, m, d) {
+    if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return false;
+    if (y < 1900 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  }
+
+  function parseDisplayDateToIso(str) {
+    const s = String(str || '').trim();
+    let d, m, y;
+    let match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+    if (match) {
+      d = Number(match[1]); m = Number(match[2]); y = Number(match[3]);
+    } else if ((match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(s))) {
+      d = Number(match[1]); m = Number(match[2]); y = Number(match[3]);
+    } else if ((match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s))) {
+      y = Number(match[1]); m = Number(match[2]); d = Number(match[3]);
+    } else if ((match = /^(\d{2})(\d{2})(\d{4})$/.exec(s))) {
+      d = Number(match[1]); m = Number(match[2]); y = Number(match[3]);
+    } else {
+      return null;
+    }
+    return isRealCalendarDate(y, m, d) ? `${y}-${pad2Num(m)}-${pad2Num(d)}` : null;
+  }
+
+  function formatDateInputMask(raw) {
+    const s = String(raw || '').trim();
+    const isoPaste = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (isoPaste) return `${isoPaste[3]}/${isoPaste[2]}/${isoPaste[1]}`;
+    const dashPaste = /^(\d{2})-(\d{2})-(\d{4})$/.exec(s);
+    if (dashPaste) return `${dashPaste[1]}/${dashPaste[2]}/${dashPaste[3]}`;
+    const digits = s.replace(/\D/g, '').slice(0, 8);
+    if (digits.length <= 2) return digits;
+    if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+    return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+  }
+
+  function time24ToDisplay12(hhmm) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || '').trim());
+    if (!m) return { text: '06:30', period: 'AM' };
+    const h24 = Number(m[1]);
+    const min = Number(m[2]);
+    if (!Number.isInteger(h24) || h24 < 0 || h24 > 23 || !Number.isInteger(min) || min < 0 || min > 59) {
+      return { text: '06:30', period: 'AM' };
+    }
+    const period = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return { text: `${pad2Num(h12)}:${pad2Num(min)}`, period };
+  }
+
+  function formatTimeInputMask(raw) {
+    const digits = String(raw || '').replace(/\D/g, '').slice(0, 4);
+    if (digits.length <= 2) return digits;
+    return `${digits.slice(0, 2)}:${digits.slice(2)}`;
+  }
+
+  function parseDisplayTimeTo24(text, currentPeriod) {
+    const clean = String(text || '').trim();
+    const digits = clean.replace(/\D/g, '');
+    if (digits.length !== 4) return null;
+    const hRaw = Number(digits.slice(0, 2));
+    const min = Number(digits.slice(2, 4));
+    if (!Number.isInteger(min) || min < 0 || min > 59) return null;
+    // Detect 24-hour entry (e.g. 1430 -> 02:30 PM, 0015 -> 12:15 AM)
+    if (hRaw >= 13 && hRaw <= 23) {
+      const h12 = hRaw - 12;
+      return {
+        hhmm24: `${pad2Num(hRaw)}:${pad2Num(min)}`,
+        display12: `${pad2Num(h12)}:${pad2Num(min)}`,
+        period: 'PM',
+        convertedFrom24: true
+      };
+    }
+    if (hRaw === 0) {
+      return {
+        hhmm24: `00:${pad2Num(min)}`,
+        display12: `12:${pad2Num(min)}`,
+        period: 'AM',
+        convertedFrom24: true
+      };
+    }
+    if (hRaw >= 1 && hRaw <= 12) {
+      const per = currentPeriod === 'PM' ? 'PM' : 'AM';
+      let h24 = hRaw % 12;
+      if (per === 'PM') h24 += 12;
+      return {
+        hhmm24: `${pad2Num(h24)}:${pad2Num(min)}`,
+        display12: `${pad2Num(hRaw)}:${pad2Num(min)}`,
+        period: per,
+        convertedFrom24: false
+      };
+    }
+    return null;
+  }
+
+  function renderWhatsAppMarkdownSafe(raw) {
+    // XSS-safe: escape HTML first, then convert WhatsApp _italic_ and *bold* markers
+    let html = esc(raw);
+    html = html.replace(/\*([^\*\n]+)\*/g, '<strong>$1</strong>');
+    html = html.replace(/(^|[\s,(])_([^_\n]+)_(?=[\s.,;:!?)]|$)/g, '$1<em>$2</em>');
+    html = html.replace(/\n/g, '<br />');
+    return html;
+  }
+
+  function copyTextToClipboard(txt) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(txt).then(() => true).catch(() => fallbackCopy(txt));
+    }
+    return Promise.resolve(fallbackCopy(txt));
+  }
+
+  function fallbackCopy(txt) {
+    try {
+      const tmp = document.createElement('textarea');
+      tmp.value = txt;
+      tmp.style.position = 'fixed';
+      tmp.style.opacity = '0';
+      document.body.appendChild(tmp);
+      tmp.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(tmp);
+      return Boolean(ok);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  const WA_SVG_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.87 9.87 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91C21.96 6.45 17.5 2 12.04 2zm5.8 14.12c-.24.68-1.42 1.3-1.95 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.38-.14-.2-1.18-1.57-1.18-3s.75-2.12 1.01-2.41c.27-.29.59-.36.79-.36.2 0 .4 0 .57.01.18.01.43-.07.67.51.24.59.84 2.04.91 2.19.07.15.12.32.02.52-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.75 1.24 1.62 2.01 1.11.99 2.05 1.3 2.34 1.44.29.15.46.12.63-.07.17-.2.73-.85.92-1.14.2-.29.39-.24.66-.15.27.1 1.71.81 2 .95.29.15.49.22.56.34.07.12.07.7-.17 1.38z"/></svg>';
+
+  const CALENDAR_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>';
+
+  const CLOCK_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>';
+
+  const COPY_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+
+  function localizeStaticChrome() {
+    const tr = I.t(state.lang);
+    const setText = (sel, txt) => { const n = document.querySelector(sel); if (n && txt) n.textContent = txt; };
+    const setPlaceholder = (id, txt) => { const n = document.getElementById(id); if (n && txt) n.placeholder = txt; };
+    setText('#shortlistTray .tray-sub', ui('traySub', 'Multi-select windows for your Swastishree PDF Patrika'));
+    const locModal = document.getElementById('locationModal');
+    if (locModal) {
+      const h3 = locModal.querySelector('h3'); if (h3) h3.textContent = tr.locTitle || 'Location & Timezone';
+      setPlaceholder('placeSearchInput', ui('locSearchPlaceholder', 'Search any city worldwide...'));
+      const sum = locModal.querySelector('details summary'); if (sum) sum.textContent = tr.hpManualFallback || 'Enter Lat/Lon manually (offline fallback)';
+      const labels = locModal.querySelectorAll('.loc-manual-body label.field');
+      const keys = [
+        [ui('locPlaceName', 'Place Name'), 'locName'],
+        [ui('locTzLabel', 'TZ Label'), 'locTzLabel'],
+        [ui('locLat', 'Latitude (+N)'), 'locLat'],
+        [ui('locLon', 'Longitude (+E)'), 'locLon'],
+        [ui('locUtcOffset', 'UTC Offset (hrs)'), 'locTz']
+      ];
+      labels.forEach((lbl, idx) => {
+        if (!keys[idx]) return;
+        const inp = lbl.querySelector('input');
+        lbl.textContent = keys[idx][0];
+        if (inp) lbl.appendChild(inp);
+      });
+      setText('#locCancel', tr.cancel || 'Cancel');
+      setText('#locApply', tr.applyLocation || 'Apply Location');
+    }
+    const astroModalEl = document.getElementById('astroProfileModal');
+    if (astroModalEl) {
+      setText('#astroProfileTitle', ui('astroModalTitle', 'Astrologer / Purohit Profile'));
+      const desc = astroModalEl.querySelector('p.muted'); if (desc) desc.textContent = ui('astroModalDesc', 'Saved on this device and auto-populated in PDFs.');
+      const lbls = astroModalEl.querySelectorAll('label.field');
+      const astroLbls = [
+        ui('astroNameLbl', 'Astrologer / Purohit Name'),
+        ui('astroTitleLbl', 'Title / Credentials (optional)'),
+        ui('astroPhoneLbl', 'Phone / WhatsApp'),
+        ui('astroCityLbl', 'City / Address (optional)')
+      ];
+      lbls.forEach((lbl, idx) => {
+        if (!astroLbls[idx]) return;
+        const inp = lbl.querySelector('input');
+        lbl.textContent = astroLbls[idx];
+        if (inp) lbl.appendChild(inp);
+      });
+      setText('#apClear', ui('astroClear', 'Clear'));
+      setText('#apCancel', tr.cancel || 'Cancel');
+      setText('#apSave', ui('astroSave', 'Save Profile'));
+      setText('#practitionerSignInBtn', ui('practitionerSignIn', 'Practitioner Sign-In'));
+      setText('#practitionerSignOutBtn', ui('practitionerSignOut', 'Sign Out'));
+      setText('#astroProfileModal a[href="./privacy.html"]', ui('privacyPolicy', 'Privacy Policy'));
+      const closeBtn = document.getElementById('apCloseTop');
+      if (closeBtn) closeBtn.setAttribute('aria-label', ui('close', 'Close'));
+    }
+    const astroBtn = document.getElementById('astroProfileBtn');
+    if (astroBtn) {
+      const t = ui('astroModalTitle', 'Astrologer / Purohit Profile');
+      astroBtn.setAttribute('aria-label', t);
+      astroBtn.title = t;
+    }
+    const waModal = document.getElementById('waPreviewModal');
+    if (waModal) {
+      setText('#waPreviewTitle', ui('dpWaModalTitle', 'WhatsApp Share Preview'));
+      setText('#waMetaNote', ui('dpWaMetaNote', 'Rendered as WhatsApp displays *bold* and _italic_ formatting.'));
+      setText('#waCopyTextBtn', ui('dpWaCopyText', 'Copy Text'));
+      const waClose = document.getElementById('waCloseTop');
+      if (waClose) waClose.setAttribute('aria-label', ui('dpWaClose', 'Close'));
+      const waShare = document.getElementById('waModalShareLink');
+      if (waShare) waShare.innerHTML = `${WA_SVG_ICON}<span>${esc(ui('dpShareWaBtn', 'Share to WhatsApp'))}</span>`;
+    }
+  }
+
   function refreshHeader() {
     const tr = I.t(state.lang);
     document.documentElement.lang = state.lang;
@@ -157,8 +397,8 @@
     bs.textContent = tr.subtitle;
     bs.className = `brand-sub ${fCls}`;
     document.getElementById('locationLabel').textContent = state.location.name;
-    document.getElementById('ayanBtn').innerHTML = `${esc(tr.ayanLabel || 'Ayan')}: <span id="ayanLabel">${state.ayanamshaId === 'LAHIRI' ? 'Lahiri' : 'KP'}</span>`;
-    document.getElementById('masaBtn').innerHTML = `${esc(tr.masaLabel || 'Masa')}: <span id="masaLabel">${esc(state.masaSystem === 'AMANTA' ? (tr.amanta || 'Amanta') : (tr.purnimanta || 'Purnimanta'))}</span>`;
+    document.getElementById('ayanBtn').innerHTML = `${esc(tr.ayanLabel || 'Ayan')}: <span id="ayanLabel">${esc(ayanDisplay(state.ayanamshaId))}</span>`;
+    document.getElementById('masaBtn').innerHTML = `${esc(tr.masaLabel || 'Masa')}: <span id="masaLabel">${esc(masaDisplay(state.masaSystem))}</span>`;
 
     const pariharaAuthorized = Boolean(window.ArunodayaParihara && window.ArunodayaParihara.isAuthorized());
     if (state.section === 'PARIHARA' && !pariharaAuthorized) {
@@ -177,21 +417,22 @@
     const dpBtn = document.getElementById('modeDailyPanchangaBtn');
     const pBtn = document.getElementById('modePariharaBtn');
     if (mBtn) {
-      mBtn.textContent = pariharaAuthorized ? 'Muhurtha' : (tr.modeMuhurtha || 'Muhurtha Suite');
+      mBtn.textContent = pariharaAuthorized ? ui('modeMuhurthaShort', 'Muhurtha') : (tr.modeMuhurtha || 'Muhurtha Suite');
       mBtn.classList.toggle('active', isMuhurtha);
       mBtn.setAttribute('aria-selected', String(isMuhurtha));
     }
     if (hBtn) {
-      hBtn.textContent = pariharaAuthorized ? 'Horoscope' : (tr.modeHoroscope || 'One Page Horoscope');
+      hBtn.textContent = pariharaAuthorized ? ui('modeHoroscopeShort', 'Horoscope') : (tr.modeHoroscope || 'One Page Horoscope');
       hBtn.classList.toggle('active', isHoroscope);
       hBtn.setAttribute('aria-selected', String(isHoroscope));
     }
     if (dpBtn) {
-      dpBtn.textContent = pariharaAuthorized ? 'Panchanga' : (tr.modeDailyPanchanga || 'Daily Panchanga');
+      dpBtn.textContent = pariharaAuthorized ? ui('modePanchangaShort', 'Panchanga') : (ui('modeDailyPanchanga', 'Daily Panchanga'));
       dpBtn.classList.toggle('active', isDailyPanchanga);
       dpBtn.setAttribute('aria-selected', String(isDailyPanchanga));
     }
     if (pBtn) {
+      pBtn.textContent = ui('modeParihara', 'Parihara & Prescription');
       pBtn.classList.toggle('hidden', !pariharaAuthorized);
       pBtn.classList.toggle('active', isParihara);
       pBtn.setAttribute('aria-selected', String(isParihara));
@@ -224,6 +465,8 @@
     document.getElementById('trayCount').textContent = `${tr.selectedMuhurthas || 'Selected Muhurthas'}: ${state.shortlist.length}`;
     const trayBtn = document.getElementById('trayGoPatrika');
     if (trayBtn) trayBtn.textContent = tr.reviewPatrika || 'Review Patrika →';
+
+    localizeStaticChrome();
   }
 
   function computeReadiness() {
@@ -284,7 +527,7 @@
     const bizModeHtml = isBusiness ? `
       <div class="card">
         <div class="row between" style="margin-bottom:8px">
-          <h3 style="margin:0;color:var(--maroon)">Business Structure Mode</h3>
+          <h3 style="margin:0;color:var(--maroon)">${esc(ui('s1BizModeTitle', 'Business Structure Mode'))}</h3>
         </div>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           ${(AC ? AC.BUSINESS_MODES.map((m) => m.id) : ['PROPRIETOR', 'PARTNERSHIP', 'COMPANY']).map((modeId) => `
@@ -295,7 +538,7 @@
         </div>
         ${state.businessMode === 'PARTNERSHIP' ? `
           <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#FFF7EA;border:1px solid #E5C896;font-size:0.84rem;color:var(--ink)">
-            Enter the two most critical partners—typically the Largest Shareholder and the Primary Executioner / Managing Partner
+            ${esc(ui('s1PartnerHint', 'Enter the two most critical partners—typically the Largest Shareholder and the Primary Executioner / Managing Partner.'))}
           </div>
         ` : ''}
       </div>
@@ -303,21 +546,23 @@
 
     function renderCompanyBadgeInner(match, manual) {
       if (!match) {
-        return `<p class="muted" style="margin:0">Type a company or brand name to auto-derive its Nama Nakshatra, Pada &amp; Rashi using the 108-syllable Avakahada Chakra.</p>`;
+        return `<p class="muted" style="margin:0">${esc(ui('s1CompanyHint', 'Type a company or brand name to auto-derive its Nama Nakshatra, Pada & Rashi using the 108-syllable Avakahada Chakra.'))}</p>`;
       }
       const tone = manual ? 'var(--warn)' : 'var(--ok)';
       const bg = manual ? '#FFF7EA' : '#EDF8F2';
       const bd = manual ? '#E5C896' : '#B7E1C8';
+      const locNak = JI ? JI.nakshatra(Math.max(0, match.nakshatra.number - 1), state.lang)[0] : match.nakshatra.displayName;
+      const locRashi = JI ? JI.rashi(Math.max(0, match.rashi.number - 1), state.lang) : match.rashi.sanskritName;
       return `
         <div style="padding:10px 12px;border-radius:10px;background:${bg};border:1px solid ${bd}">
           <div class="row between" style="gap:6px">
-            <strong style="color:${tone}">Detected syllable: &ldquo;${esc(match.matchedSyllable)}&rdquo;</strong>
-            <span class="badge ${manual ? 'badge-warn' : 'badge-ok'}">${manual ? 'Manual Override' : 'Auto Nama'}</span>
+            <strong style="color:${tone}">${esc(ui('s1DetectedSyllable', 'Detected syllable'))}: &ldquo;${esc(match.matchedSyllable)}&rdquo;</strong>
+            <span class="badge ${manual ? 'badge-warn' : 'badge-ok'}">${esc(manual ? ui('s1ManualOverride', 'Manual Override') : ui('s1AutoNama', 'Auto Nama'))}</span>
           </div>
           <div style="margin-top:4px;font-size:0.86rem">
             ${manual
-              ? `Auto-detected: <strong>${esc(match.nakshatra.displayName)}</strong> P${match.pada} (${esc(match.rashi.sanskritName)}) · Using override below`
-              : `Nama Nakshatra: <strong>${esc(match.nakshatra.displayName)}</strong> · Pada ${match.pada} · Rashi: <strong>${esc(match.rashi.displayLabel)}</strong>`}
+              ? `${esc(ui('s1AutoNama', 'Auto Nama'))}: <strong>${esc(locNak)}</strong> P${match.pada} (${esc(locRashi)})`
+              : `${esc(ui('s1JanmaNak', 'Nama Nakshatra'))}: <strong>${esc(locNak)}</strong> · ${esc(tr.hpPadaLabel || 'Pada')} ${match.pada} · ${esc(ui('s1DerivedRashi', 'Rashi'))}: <strong>${esc(locRashi)}</strong>`}
           </div>
           ${match.isAmbiguous && match.ambiguityNote ? `<div style="margin-top:4px;font-size:0.8rem;color:var(--warn)">⚠ ${esc(match.ambiguityNote)}</div>` : ''}
         </div>
@@ -329,35 +574,35 @@
       const curPada = p.pada || 1;
       const derivedRashi = V.rashiForNakshatraPada(p.nakId, curPada);
       p.rashiId = derivedRashi.id;
-      const nakOpts = V.NAKSHATRAS.map((n) => `<option value="${n.id}" ${n.id === p.nakId ? 'selected' : ''}>${n.number}. ${n.displayName}</option>`).join('');
+      const nakOpts = V.NAKSHATRAS.map((n) => `<option value="${n.id}" ${n.id === p.nakId ? 'selected' : ''}>${n.number}. ${esc(JI ? JI.nakshatra(n.number - 1, state.lang)[0] : n.displayName)}</option>`).join('');
       const padaOpts = [1, 2, 3, 4].map((num) => {
         const r = V.rashiForNakshatraPada(p.nakId, num);
-        return `<option value="${num}" ${num === curPada ? 'selected' : ''}>Pada ${num} → ${r.sanskritName}</option>`;
+        return `<option value="${num}" ${num === curPada ? 'selected' : ''}>${esc(tr.hpPadaLabel || 'Pada')} ${num} → ${esc(JI ? JI.rashi(r.number - 1, state.lang) : r.sanskritName)}</option>`;
       }).join('');
       return `
         <div class="card">
-          <h3 style="margin-top:0;color:var(--maroon)">Company / Brand Name (Avakahada Chakra)</h3>
-          <label class="field">Company / Entity / Brand Name
-            <input class="input" id="companyNameInput" value="${esc(state.companyName)}" placeholder="e.g., Sri Lakshmi Traders, Kaveri Tech" />
+          <h3 style="margin-top:0;color:var(--maroon)">${esc(ui('s1CompanyTitle', 'Company / Brand Name (Avakahada Chakra)'))}</h3>
+          <label class="field">${esc(ui('s1CompanyLbl', 'Company / Entity / Brand Name'))}
+            <input class="input" id="companyNameInput" value="${esc(state.companyName)}" placeholder="${esc(ui('s1CompanyPh', 'e.g., Sri Lakshmi Traders, Kaveri Tech'))}" />
           </label>
           <div id="companyAutoBadge" style="margin-top:10px">
             ${renderCompanyBadgeInner(bizMatch, state.companyManualOverride)}
           </div>
           <div class="nak-pada-row" style="margin-top:10px">
-            <label class="field">Nama Nakshatra (Manual Override)
+            <label class="field">${esc(ui('s1NamaNakManual', 'Nama Nakshatra (Manual Override)'))}
               <select class="input" id="companyNakSelect" data-pnak="0">${nakOpts}</select>
             </label>
-            <label class="field">Pada
+            <label class="field">${esc(tr.hpPadaLabel || 'Pada')}
               <select class="input" id="companyPadaSelect" data-ppada="0">${padaOpts}</select>
             </label>
           </div>
           <div class="derived-rashi-pill" id="companyDerivedRashi">
-            <span class="muted">Derived Rashi</span>
-            <strong>${esc(derivedRashi.displayLabel)}</strong>
+            <span class="muted">${esc(ui('s1DerivedRashi', 'Derived Rashi'))}</span>
+            <strong>${esc(JI ? JI.rashi(derivedRashi.number - 1, state.lang) : derivedRashi.displayLabel)}</strong>
           </div>
           ${state.companyManualOverride && bizMatch ? `
             <div style="margin-top:10px">
-              <button type="button" class="btn-outline" id="companyResetAutoBtn" style="min-height:44px">Reset to Auto</button>
+              <button type="button" class="btn-outline" id="companyResetAutoBtn" style="min-height:44px">${esc(ui('s1ResetAuto', 'Reset to Auto'))}</button>
             </div>
           ` : ''}
         </div>
@@ -369,73 +614,73 @@
       const curPada = p.pada || 1;
       const derivedRashi = V.rashiForNakshatraPada(p.nakId, curPada);
       p.rashiId = derivedRashi.id;
-      const nakOpts = V.NAKSHATRAS.map((n) => `<option value="${n.id}" ${n.id === p.nakId ? 'selected' : ''}>${n.number}. ${n.displayName}</option>`).join('');
+      const nakOpts = V.NAKSHATRAS.map((n) => `<option value="${n.id}" ${n.id === p.nakId ? 'selected' : ''}>${n.number}. ${esc(JI ? JI.nakshatra(n.number - 1, state.lang)[0] : n.displayName)}</option>`).join('');
       const padaOpts = [1, 2, 3, 4].map((num) => {
         const ra = V.rashiForNakshatraPada(p.nakId, num);
-        return `<option value="${num}" ${num === curPada ? 'selected' : ''}>Pada ${num} → ${ra.sanskritName}</option>`;
+        return `<option value="${num}" ${num === curPada ? 'selected' : ''}>${esc(tr.hpPadaLabel || 'Pada')} ${num} → ${esc(JI ? JI.rashi(ra.number - 1, state.lang) : ra.sanskritName)}</option>`;
       }).join('');
       return `
         <div class="card">
           <div class="row between">
-            <h3>${esc(p.role)} Details</h3>
+            <h3>${esc(p.role)} ${esc(ui('s1DetailsSuffix', 'Details'))}</h3>
             <div class="row">
-              <button type="button" class="btn-chip ${!p.useBirth ? 'active' : ''}" data-pmode="${idx}:nak">Nakshatra</button>
-              <button type="button" class="btn-chip ${p.useBirth ? 'active' : ''}" data-pmode="${idx}:birth">Birth Chart</button>
+              <button type="button" class="btn-chip ${!p.useBirth ? 'active' : ''}" data-pmode="${idx}:nak">${esc(ui('s1ModeNak', 'Nakshatra'))}</button>
+              <button type="button" class="btn-chip ${p.useBirth ? 'active' : ''}" data-pmode="${idx}:birth">${esc(ui('s1ModeBirth', 'Birth Chart'))}</button>
             </div>
           </div>
           <div class="grid-2" style="margin-top:8px">
-            <label class="field">${esc(p.role)} Name (optional)
-              <input class="input" data-pname="${idx}" value="${esc(p.name)}" placeholder="Enter full name" />
+            <label class="field">${esc(p.role)} ${esc(ui('s1NameOpt', 'Name (optional)'))}
+              <input class="input" data-pname="${idx}" value="${esc(p.name)}" placeholder="${esc(ui('s1NamePh', 'Enter full name'))}" />
             </label>
             ${p.useBirth ? `
-              <label class="field">Birth Date
+              <label class="field">${esc(tr.hpBirthDate || 'Birth Date')}
                 <input type="date" class="input" data-pbdate="${idx}" value="${esc(p.birthDateIso)}" />
               </label>
-              <label class="field">Birth Time (1-min precision)
+              <label class="field">${esc(ui('s1BirthTimePrec', 'Birth Time (1-min precision)'))}
                 <input type="time" class="input" step="60" data-pbtime="${idx}" value="${esc(p.birthTime)}" />
               </label>
-              <label class="field">Birth Place
+              <label class="field">${esc(ui('s1BirthPlace', 'Birth Place'))}
                 <select class="input" data-pbplace="${idx}">
                   ${E.LOCATION_PRESETS.map((loc, li) => `<option value="${li}" ${loc.name === p.birthPlace.name ? 'selected' : ''}>${esc(loc.name)}</option>`).join('')}
                 </select>
               </label>
-              <label class="field">Father's Name (optional)
-                <input class="input" data-pfather="${idx}" value="${esc(p.fatherName || '')}" placeholder="Father's name" />
+              <label class="field">${esc(ui('s1FatherOpt', "Father's Name (optional)"))}
+                <input class="input" data-pfather="${idx}" value="${esc(p.fatherName || '')}" placeholder="${esc(ui('s1FatherPh', "Father's name"))}" />
               </label>
-              <label class="field">Mother's Name (optional)
-                <input class="input" data-pmother="${idx}" value="${esc(p.motherName || '')}" placeholder="Mother's name" />
+              <label class="field">${esc(ui('s1MotherOpt', "Mother's Name (optional)"))}
+                <input class="input" data-pmother="${idx}" value="${esc(p.motherName || '')}" placeholder="${esc(ui('s1MotherPh', "Mother's name"))}" />
               </label>
-              <label class="field">Child Gender (for Patrika)
+              <label class="field">${esc(ui('s1ChildGender', 'Gender (for Patrika)'))}
                 <select class="input" data-pgender="${idx}">
-                  ${Object.values(JP.CHILD_GENDERS).map((g) => `<option value="${g.id}" ${(p.genderId || 'UNSPECIFIED') === g.id ? 'selected' : ''}>${esc(g.label)}</option>`).join('')}
+                  ${Object.values(JP.CHILD_GENDERS).map((g) => `<option value="${g.id}" ${(p.genderId || 'UNSPECIFIED') === g.id ? 'selected' : ''}>${esc(JI ? JI.gender(g.id, state.lang).label : g.label)}</option>`).join('')}
                 </select>
               </label>
             ` : `
               <div class="nak-pada-row" style="grid-column: 1 / -1">
-                <label class="field">Janma Nakshatra
+                <label class="field">${esc(ui('s1JanmaNak', 'Janma Nakshatra'))}
                   <select class="input" data-pnak="${idx}">${nakOpts}</select>
                 </label>
-                <label class="field">Pada
+                <label class="field">${esc(tr.hpPadaLabel || 'Pada')}
                   <select class="input" data-ppada="${idx}">${padaOpts}</select>
                 </label>
               </div>
               <div class="derived-rashi-pill" style="grid-column: 1 / -1; margin-top: 0">
-                <span class="muted">Derived Janma Rashi</span>
-                <strong>${esc(derivedRashi.displayLabel)}</strong>
+                <span class="muted">${esc(ui('s1DerivedRashi', 'Derived Janma Rashi'))}</span>
+                <strong>${esc(JI ? JI.rashi(derivedRashi.number - 1, state.lang) : derivedRashi.displayLabel)}</strong>
               </div>
             `}
           </div>
-          ${r && r.natalChart ? `<p class="muted" style="margin-top:8px;color:var(--maroon)">Auto-calculated: <strong>${esc(r.natalChart.janmaNakshatra.displayName)}</strong> (P${r.natalChart.janmaNakshatraPada}) · ${esc(r.natalChart.janmaRashi.sanskritName)} · Lagna ${esc(r.natalChart.janmaLagnaRashi.sanskritName)} ${esc(E.formatDegMin(r.natalChart.janmaLagnaDeg % 30))}</p>` : ''}
+          ${r && r.natalChart ? `<p class="muted" style="margin-top:8px;color:var(--maroon)">${esc(ui('s1AutoCalc', 'Auto-calculated'))}: <strong>${esc(JI ? JI.nakshatra(r.natalChart.janmaNakshatra.number - 1, state.lang)[0] : r.natalChart.janmaNakshatra.displayName)}</strong> (P${r.natalChart.janmaNakshatraPada}) · ${esc(JI ? JI.rashi(r.natalChart.janmaRashi.number - 1, state.lang) : r.natalChart.janmaRashi.sanskritName)} · ${esc(ui('s3Lagna', 'Lagna'))} ${esc(JI ? JI.rashi(r.natalChart.janmaLagnaRashi.number - 1, state.lang) : r.natalChart.janmaLagnaRashi.sanskritName)} ${esc(E.formatDegMin(r.natalChart.janmaLagnaDeg % 30))}</p>` : ''}
           ${p.useBirth ? `
             <div style="margin-top:10px">
               <button type="button" class="btn-outline" style="width:100%" data-jp-preview="${idx}">
-                Preview &amp; Download Matchmaking PDF
+                ${esc(ui('s1PreviewPatrikaBtn', 'Preview & Download Janma Patrika PDF'))}
               </button>
             </div>
           ` : `
             <div style="margin-top:10px">
               <button type="button" class="btn-outline" style="width:100%" data-pmode="${idx}:birth">
-                Enter Birth Chart &amp; Parents for Janma Patrika PDF
+                ${esc(ui('s1EnterBirthBtn', 'Enter Birth Chart & Parents for Janma Patrika PDF'))}
               </button>
             </div>
           `}
@@ -446,10 +691,10 @@
     const readinessHtml = state.readiness.map((r) => `
       <div style="border:1px solid var(--border);border-radius:10px;padding:10px;background:#FFFDFB;margin-top:8px">
         <div class="row between">
-          <strong>${esc(r.displayLabel)}: ${esc(r.janmaNakshatra.displayName)} · ${esc(r.janmaRashi.displayLabel)}</strong>
-          ${r.activeDasha ? `<span class="badge badge-ok">Dasha: ${esc(r.activeDasha.summary)}</span>` : ''}
+          <strong>${esc(r.displayLabel)}: ${esc(JI ? JI.nakshatra(r.janmaNakshatra.number - 1, state.lang)[0] : r.janmaNakshatra.displayName)} · ${esc(JI ? JI.rashi(r.janmaRashi.number - 1, state.lang) : r.janmaRashi.displayLabel)}</strong>
+          ${r.activeDasha ? `<span class="badge badge-ok">${esc(ui('s1DashaPrefix', 'Dasha'))}: ${esc(r.activeDasha.summary)}</span>` : ''}
         </div>
-        <p class="muted" style="margin-top:4px">Avoid Ashtama Chandra (Moon in <strong>${esc(r.eighthRashi.sanskritName)}</strong>): ${r.upcomingAshtamaDates.slice(0, 5).map((d) => `<span class="badge badge-bad" style="margin-right:4px">${esc(d.formatShort())}</span>`).join('') || 'None in next 30d'}</p>
+        <p class="muted" style="margin-top:4px">${esc(ui('s1AvoidAshtama', 'Avoid Ashtama Chandra (Moon in'))} <strong>${esc(JI ? JI.rashi(r.eighthRashi.number - 1, state.lang) : r.eighthRashi.sanskritName)}</strong>): ${r.upcomingAshtamaDates.slice(0, 5).map((d) => `<span class="badge badge-bad" style="margin-right:4px">${esc(d.formatShort())}</span>`).join('') || esc(ui('s1NoneNext30', 'None in next 30d'))}</p>
       </div>
     `).join('');
 
@@ -640,8 +885,8 @@
           <button type="button" class="btn-chip" data-span="30">+30d</button>
           <button type="button" class="btn-chip" data-span="60">+60d</button>
           <button type="button" class="btn-chip" data-span="90">+90d</button>
-          ${profile.optionalSunday ? `<button type="button" class="btn-chip ${state.includeSunday ? 'active' : ''}" id="toggleSun">Sunday (if clean)</button>` : ''}
-          <button type="button" class="btn-chip ${state.hideBadChandra ? 'active' : ''}" id="toggleBadCh">Hide Chandra 6/8/12</button>
+          ${profile.optionalSunday ? `<button type="button" class="btn-chip ${state.includeSunday ? 'active' : ''}" id="toggleSun">${esc(ui('s2SundayOpt', 'Sunday (if clean)'))}</button>` : ''}
+          <button type="button" class="btn-chip ${state.hideBadChandra ? 'active' : ''}" id="toggleBadCh">${esc(ui('s2HideBadCh', 'Hide Chandra 6/8/12'))}</button>
           <button type="button" class="btn-primary" id="rescanDatesBtn">${esc(tr.scanDates || 'Scan Dates')}</button>
         </div>
       </div>
@@ -653,11 +898,11 @@
         <div><div class="stat-val">${sum.excludedCombust}</div><div class="stat-lbl">${esc(tr.combust || 'Combust')}</div></div>
         <div><div class="stat-val" style="color:var(--bad)">${sum.excludedMahadosha || 0}</div><div class="stat-lbl">${esc(tr.dosha || 'Dosha')}</div></div>
         <div><div class="stat-val">${sum.excludedVishti}</div><div class="stat-lbl">${esc(tr.vishti || 'Vishti')}</div></div>
-        ${(sum.excludedTaraChandra > 0 || profile.enforceFavorableTaraAndNoAshtama) ? `<div><div class="stat-val" style="color:var(--warn)">${sum.excludedTaraChandra || 0}</div><div class="stat-lbl">Tara/8th</div></div>` : ''}
+        ${(sum.excludedTaraChandra > 0 || profile.enforceFavorableTaraAndNoAshtama) ? `<div><div class="stat-val" style="color:var(--warn)">${sum.excludedTaraChandra || 0}</div><div class="stat-lbl">${esc(ui('s2TaraEighth', 'Tara/8th'))}</div></div>` : ''}
       </div>
       <div class="row">
-        <span class="muted"><strong>Sort:</strong></span>
-        ${[['DATE','Date ↑'],['TARA','Best Tarabala'],['CHANDRA','Best Chandrabala'],['UTTARAYANA','Uttarayana']].map(([k,l]) => `<button type="button" class="btn-chip ${state.sortKey===k?'active':''}" data-sort="${k}">${l}</button>`).join('')}
+        <span class="muted"><strong>${esc(ui('s2Sort', 'Sort:'))}</strong></span>
+        ${[['DATE', ui('s2SortDate', 'Date ↑')], ['TARA', ui('s2SortTara', 'Best Tarabala')], ['CHANDRA', ui('s2SortChandra', 'Best Chandrabala')], ['UTTARAYANA', ui('s2SortUttara', 'Uttarayana')]].map(([k, l]) => `<button type="button" class="btn-chip ${state.sortKey === k ? 'active' : ''}" data-sort="${k}">${esc(l)}</button>`).join('')}
       </div>
       <div class="table-wrap">
         <table>
@@ -679,10 +924,10 @@
                 <td>${esc(locTithi)}</td>
                 <td>${esc(locNak)} P${d.nakshatraPada}<div class="muted">${esc(locRashi)}</div></td>
                 <td>${esc(locYoga)}<div class="muted">${esc(locKarana)}${d.fullPanchanga.karana.isVishti ? ' ⚠' : ''}</div></td>
-                <td>${d.evals.map((ev) => `<div class="mono">${esc(ev.displayLabel)}: T#${ev.tara.index} ${esc(ev.tara.name)} · C-H${ev.chandra.houseFromJanma}</div>`).join('')}</td>
+                <td>${d.evals.map((ev) => `<div class="mono">${esc(ev.displayLabel)}: T#${ev.tara.index} ${esc(JI && JI.tarabala ? JI.tarabala(ev.tara.index, state.lang) : ev.tara.name)} · C-H${ev.chandra.houseFromJanma}</div>`).join('')}</td>
                 <td>${statusBadge(d.overallStatus)}</td>
               </tr>`;
-            }).join('') || '<tr><td colspan="7" style="text-align:center;padding:20px">No dates matched. Try expanding the range or disabling Hide Chandra 6/8/12.</td></tr>'}
+            }).join('') || `<tr><td colspan="7" style="text-align:center;padding:20px">${esc(ui('s2NoDates', 'No dates matched. Try expanding the range or disabling Hide Chandra 6/8/12.'))}</td></tr>`}
           </tbody>
         </table>
       </div>
@@ -723,9 +968,9 @@
         <div class="row" style="margin-top:10px">
           <button type="button" class="btn-chip ${state.strictPanchaka ? 'active' : ''}" id="pStrict">${esc(tr.strictPanchaka || 'Strict Panchaka Rahita (All 5 Off)')}</button>
           <button type="button" class="btn-chip ${!state.strictPanchaka ? 'active' : ''}" id="pContext">${esc(tr.contextualExceptions || 'Contextual Exceptions')}</button>
-          <label class="field" style="flex-direction:row;align-items:center;gap:4px">From <input id="hStart" type="number" min="0" max="23" value="${state.scanStartHour}" class="input" style="width:68px" /></label>
-          <label class="field" style="flex-direction:row;align-items:center;gap:4px">To <input id="hEnd" type="number" min="1" max="24" value="${state.scanEndHour}" class="input" style="width:68px" /></label>
-          <label class="field" style="flex-direction:row;align-items:center;gap:4px">Min(m) <input id="mDur" type="number" min="1" max="30" value="${state.minDuration}" class="input" style="width:68px" /></label>
+          <label class="field" style="flex-direction:row;align-items:center;gap:4px">${esc(ui('s3From', 'From'))} <input id="hStart" type="number" min="0" max="23" value="${state.scanStartHour}" class="input" style="width:68px" /></label>
+          <label class="field" style="flex-direction:row;align-items:center;gap:4px">${esc(ui('s3To', 'To'))} <input id="hEnd" type="number" min="1" max="24" value="${state.scanEndHour}" class="input" style="width:68px" /></label>
+          <label class="field" style="flex-direction:row;align-items:center;gap:4px">${esc(ui('s3MinDur', 'Min(m)'))} <input id="mDur" type="number" min="1" max="30" value="${state.minDuration}" class="input" style="width:68px" /></label>
           <button type="button" class="btn-primary" id="rescanLagnaBtn">${esc(tr.scan5Gates || 'Scan 5 Gates')}</button>
         </div>
       </div>
@@ -736,11 +981,11 @@
         <div><div class="stat-val">${d.cCsl}</div><div class="stat-lbl">KP CSL</div></div>
         <div><div class="stat-val">${d.cChain}</div><div class="stat-lbl">Chain≥0</div></div>
         <div><div class="stat-val">${d.cPure}</div><div class="stat-lbl">Pure H</div></div>
-        <div><div class="stat-val">${d.cPan}</div><div class="stat-lbl">Panchaka</div></div>
+        <div><div class="stat-val">${d.cPan}</div><div class="stat-lbl">${esc(ui('s3Panchaka', 'Panchaka'))}</div></div>
       </div>
       ${((d.trimmedGandantaSlices || 0) > 0 || (d.trimmedDurmuhurthaSlices || 0) > 0) ? `
         <div class="card card-warm"><p class="muted" style="color:var(--warn)">
-          Trimmed ${d.trimmedGandantaSlices || 0} Gandanta and ${d.trimmedDurmuhurthaSlices || 0} Durmuhurtha 15m slice(s) while preserving clean portions of each Lagna.
+          Trimmed ${d.trimmedGandantaSlices || 0} Gandanta and ${d.trimmedDurmuhurthaSlices || 0} Durmuhurtha 15m slice(s).
         </p></div>
       ` : ''}
       ${d.cPreNoon > 0 ? `<div class="card"><p class="muted" style="color:var(--warn)">Upanayana pre-noon rule excluded ${d.cPreNoon} afternoon slice(s).</p></div>` : ''}
@@ -749,16 +994,16 @@
         const openAttr = rep.windows.length <= 2 ? 'open' : '';
         return `
           <details class="diag-box" ${openAttr}>
-            <summary>Filter Diagnostics · ${rep.windows.length} window(s) found · ${rejEntries.reduce((s, x) => s + x[1], 0)} blocked/trimmed slice event(s)</summary>
+            <summary>${esc(ui('s3Diagnostics', 'Filter Diagnostics'))} · ${rep.windows.length} ${esc(ui('s3WindowsFound', 'window(s) found'))} · ${rejEntries.reduce((s, x) => s + x[1], 0)} ${esc(ui('s3Events', 'blocked/trimmed slice event(s)'))}</summary>
             <div class="diag-body">
               <div class="muted" style="margin-bottom:6px">
-                Daytime scan: ${d.totalSlotsScanned || 0} × ${d.intervalMinutes || 15}m intervals (${d.cTier1 || 0} passed Tier-1 · ${d.cAll || 0} passed all 5 gates)
+                ${esc(ui('s3DaytimeScan', 'Daytime scan'))}: ${d.totalSlotsScanned || 0} × ${d.intervalMinutes || 15}m (${d.cTier1 || 0} Tier-1 · ${d.cAll || 0} ${esc(ui('s3FiveGate', '5-Gate'))})
               </div>
               ${rejEntries.length ? `
                 <div class="diag-list">
                   ${rejEntries.map(([label, cnt]) => `<div class="diag-row"><span>${esc(label)}</span><strong class="mono">${cnt}</strong></div>`).join('')}
                 </div>
-              ` : `<div class="muted" style="color:var(--ok)">Zero slices were blocked or trimmed during this scan.</div>`}
+              ` : `<div class="muted" style="color:var(--ok)">${esc(ui('s3ZeroBlocked', 'Zero slices were blocked or trimmed during this scan.'))}</div>`}
             </div>
           </details>
         `;
@@ -772,30 +1017,28 @@
         return `
           <div class="window-card ${checked ? 'checked' : ''}">
             <div class="window-head">
-              <input type="checkbox" class="check-lg" data-shortlist-idx="${idx}" ${checked ? 'checked' : ''} aria-label="Add to Shortlist" />
+              <input type="checkbox" class="check-lg" data-shortlist-idx="${idx}" ${checked ? 'checked' : ''} aria-label="${esc(ui('s3AddShortlist', 'Add to Shortlist'))}" />
               <div style="flex:1;min-width:0">
                 <div class="row between">
-                  <strong class="mono" style="color:var(--maroon);font-size:0.94rem">${esc(w.timeRangeText)} ${esc(w.location.tzLabel)} (${w.durationMinutes} min)</strong>
+                  <strong class="mono" style="color:var(--maroon);font-size:0.94rem">${esc(w.timeRangeText)} ${esc(w.location.tzLabel)} (${w.durationMinutes} ${esc(unitLbl('min', 'min'))})</strong>
                   <div class="row" style="gap:6px">
-                    ${w.passedAllFiveGates ? `<span class="badge badge-bonus">★ 5-Gate</span>` : ''}
-                    <span class="badge badge-ok">Score ${comp >= 0 ? '+' : ''}${comp}</span>
+                    ${w.passedAllFiveGates ? `<span class="badge badge-bonus">★ ${esc(ui('s3FiveGate', '5-Gate'))}</span>` : ''}
+                    <span class="badge badge-ok">${esc(ui('s3Score', 'Score'))} ${comp >= 0 ? '+' : ''}${comp}</span>
                   </div>
                 </div>
                 <div class="muted" style="margin-top:2px">
-                  Lagna <strong>${esc(w.lagnaSpanText)}</strong> · Pushkara D9 #${w.lagnaD9.navamshaInSign} (${esc(JI ? JI.rashi(Math.max(0, w.lagnaD9.navamshaRashi.number - 1), state.lang) : w.lagnaD9.navamshaRashi.sanskritName)}) · D60 ${esc(w.representativeLagnaD60.name)} #${w.representativeLagnaD60.number}
+                  ${esc(ui('s3Lagna', 'Lagna'))} <strong>${esc(w.lagnaSpanText)}</strong> · ${esc(ui('s3Pushkara', 'Pushkara D9'))} #${w.lagnaD9.navamshaInSign} (${esc(JI ? JI.rashi(Math.max(0, w.lagnaD9.navamshaRashi.number - 1), state.lang) : w.lagnaD9.navamshaRashi.sanskritName)}) · D60 ${esc(w.representativeLagnaD60.name)} #${w.representativeLagnaD60.number}
                 </div>
                 <div class="muted ${fontClass()}">
-                  KP Cusp ${w.targetCusp} CSL: <strong>${esc(w.targetCsl.displayName)}</strong> → H[${w.matchedHouses.join(',')}] · Panchaka: <strong>${esc(locPanchaka)}</strong> (Rem ${w.panchaka.remDisplay})
+                  KP Cusp ${w.targetCusp} CSL: <strong>${esc(w.targetCsl.displayName)}</strong> → H[${w.matchedHouses.join(',')}] · ${esc(ui('s3Panchaka', 'Panchaka'))}: <strong>${esc(locPanchaka)}</strong> (${esc(ui('s3Rem', 'Rem'))} ${w.panchaka.remDisplay})
                 </div>
                 ${(w.evals && w.evals.length) ? `
                   <div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap">
                     ${w.evals.map((ev) => {
                       const shortLbl = (ev.name && ev.name.trim()) ? ev.name.trim()
-                        : String(ev.role || '').startsWith('Key Partner 1') ? 'Partner 1'
-                        : String(ev.role || '').startsWith('Key Partner 2') ? 'Partner 2'
-                        : (ev.displayLabel || ev.role || 'Participant');
+                        : (ev.displayLabel || ev.role || '');
                       const isBad = ev.isAshtama || ev.tara.status === 'INAUSPICIOUS';
-                      return `<span class="badge ${isBad ? 'badge-bad' : 'badge-ok'}">${esc(shortLbl)}: ${esc(ev.tara.name)} (Ch H${ev.chandra.houseFromJanma})</span>`;
+                      return `<span class="badge ${isBad ? 'badge-bad' : 'badge-ok'}">${esc(shortLbl)}: ${esc(JI && JI.tarabala ? JI.tarabala(ev.tara.index, state.lang) : ev.tara.name)} (Ch H${ev.chandra.houseFromJanma})</span>`;
                     }).join('')}
                   </div>
                 ` : ''}
@@ -812,7 +1055,7 @@
             </div>
           </div>
         `;
-      }).join('') || `<div class="card"><p class="muted">No daytime Lagna windows passed core Tier-1 Shastric checks. Expand Filter Diagnostics above to see which rule blocked each slice, or try another date.</p></div>`}
+      }).join('') || `<div class="card"><p class="muted">${esc(ui('s3NoWindows', 'No daytime Lagna windows passed core Tier-1 Shastric checks. Expand Filter Diagnostics above or try another date.'))}</p></div>`}
     `;
 
     document.getElementById('pStrict').onclick = () => { state.strictPanchaka = true; runLagnaScan(); render(); };
@@ -842,20 +1085,20 @@
       <div class="astro-summary-box">
         <div class="row between" style="gap:6px">
           <div style="min-width:0;flex:1">
-            <div style="font-size:0.8rem;font-weight:700;color:var(--maroon)">Astrologer / Purohit Profile</div>
+            <div style="font-size:0.8rem;font-weight:700;color:var(--maroon)">${esc(ui('astroModalTitle', 'Astrologer / Purohit Profile'))}</div>
             ${saved ? `
               <div class="muted" style="color:var(--ink);margin-top:2px">
                 <strong>${esc(headline || p.phone || p.city)}</strong>${(headline && contact) ? ` · ${esc(contact)}` : (!headline && p.phone && p.city ? ` · ${esc(p.city)}` : '')}
               </div>
             ` : `
-              <div class="muted" style="margin-top:2px">No default profile saved yet. Add your name, credentials, phone &amp; city once to reuse on all PDFs.</div>
+              <div class="muted" style="margin-top:2px">${esc(ui('astroSavedNone', 'No default profile saved yet. Add your name, credentials, phone & city once to reuse on all PDFs.'))}</div>
             `}
           </div>
-          <button type="button" class="link-btn" id="${editBtnId}">Edit Default Details</button>
+          <button type="button" class="link-btn" id="${editBtnId}">${esc(ui('astroEditDefault', 'Edit Default Details'))}</button>
         </div>
         <label class="toggle-check-row" for="${checkId}">
           <input type="checkbox" id="${checkId}" ${isChecked ? 'checked' : ''} />
-          <span>Include Astrologer Details in PDF</span>
+          <span>${esc(ui('astroIncludeInPdf', 'Include Astrologer Details in PDF'))}</span>
         </label>
       </div>
     `;
@@ -874,38 +1117,38 @@
         <div class="row between">
           <div>
             <h2 class="${fCls}">${esc(tr.step4Title)}</h2>
-            <p class="muted">Reorder/remove shortlisted windows and print/download your Patrika PDF in ${esc(JI ? JI.langMeta(state.lang).nativeLabel : state.lang)}.</p>
+            <p class="muted">${esc(ui('s4ReorderHint', 'Reorder or remove shortlisted windows and print/download your Patrika PDF.'))}</p>
           </div>
           <button type="button" class="btn-primary ${fCls}" id="printPatrikaBtn" ${state.shortlist.length ? '' : 'disabled'}>${esc(tr.downloadMuhurthaPdf || 'Download Muhurtha Patrika (PDF)')}</button>
         </div>
         <div class="grid-2" style="margin-top:12px">
-          <label class="field">Yajamana Name<input class="input" id="mYajamana" value="${esc(state.meta.yajamanaName)}" placeholder="e.g. Sri Raghavendra Rao" /></label>
-          <label class="field">Gotra<input class="input" id="mGotra" value="${esc(state.meta.gotra)}" placeholder="e.g. Bharadwaja" /></label>
-          <label class="field">Venue / City<input class="input" id="mVenue" value="${esc(state.meta.venueCity)}" /></label>
+          <label class="field">${esc(ui('s4Yajamana', 'Yajamana Name'))}<input class="input" id="mYajamana" value="${esc(state.meta.yajamanaName)}" placeholder="${esc(ui('s1NamePh', 'Enter full name'))}" /></label>
+          <label class="field">${esc(tr.hpGotra || 'Gotra')}<input class="input" id="mGotra" value="${esc(state.meta.gotra)}" placeholder="${esc(tr.hpGotra || 'Gotra')}" /></label>
+          <label class="field">${esc(ui('s4Venue', 'Venue / City'))}<input class="input" id="mVenue" value="${esc(state.meta.venueCity)}" /></label>
         </div>
         <div style="margin-top:12px">
           ${astroSummaryHtml('mIncludeAstro', state.meta.includeAstrologer, 'mEditAstroBtn')}
         </div>
       </div>
 
-      ${state.shortlist.length === 0 ? `<div class="card"><p class="muted">No Muhurthas shortlisted yet. Go to Step 3 and check "Add to Shortlist" on one or more windows.</p></div>` : `
+      ${state.shortlist.length === 0 ? `<div class="card"><p class="muted">${esc(ui('s4Empty', 'No Muhurthas shortlisted yet. Go to Step 3 and check "Add to Shortlist" on one or more windows.'))}</p></div>` : `
         <div class="patrika-sheet">
           <div class="patrika-banner">
-            <div class="kicker">Arunodaya Darpana · Complete Muhurtha Engine</div>
+            <div class="kicker">${esc(tr.brand)} · ${esc(ui('s4BannerSub', 'Complete Muhurtha Engine'))}</div>
             <h2 class="${fCls}">${esc(tr.patrikaTitle)}</h2>
-            <div style="font-size:0.82rem;color:#F7E6C4">${esc(S.profileById(state.shortlist[0].profileId).en)} · ${state.shortlist.length} Preferred Option(s)</div>
+            <div style="font-size:0.82rem;color:#F7E6C4">${esc(profileTitle(S.profileById(state.shortlist[0].profileId)))} · ${state.shortlist.length} ${esc(ui('s4PreferredOpts', 'Preferred Option(s)'))}</div>
           </div>
           ${(state.meta.yajamanaName || state.meta.gotra || state.meta.venueCity) ? `
             <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 12px;background:#FBF4E8;border:1px solid #DEC496;border-radius:6px;font-size:0.84rem">
-              <div>${state.meta.yajamanaName ? `<strong>Yajamana:</strong> ${esc(state.meta.yajamanaName)} ` : ''}${state.meta.gotra ? `· <strong>Gotra:</strong> ${esc(state.meta.gotra)}` : ''}</div>
-              <div><strong>Venue:</strong> ${esc(state.meta.venueCity)} · ${esc(state.ayanamshaId)} · ${esc(state.masaSystem)}</div>
+              <div>${state.meta.yajamanaName ? `<strong>${esc(ui('s4Yajamana', 'Yajamana'))}:</strong> ${esc(state.meta.yajamanaName)} ` : ''}${state.meta.gotra ? `· <strong>${esc(tr.hpGotra || 'Gotra')}:</strong> ${esc(state.meta.gotra)}` : ''}</div>
+              <div><strong>${esc(ui('s4Venue', 'Venue'))}:</strong> ${esc(state.meta.venueCity)} · ${esc(ayanDisplay(state.ayanamshaId))} · ${esc(masaDisplay(state.masaSystem))}</div>
             </div>
           ` : ''}
           <h3 class="${fCls}" style="margin:2px 0;color:var(--crimson)">${esc(tr.selectedTitle)}</h3>
           ${state.shortlist.map((w, idx) => `
             <div class="patrika-option">
               <div class="row between">
-                <strong>Option ${idx + 1} · ${esc(w.date.formatShort())} (${esc(w.date.varaSanskrit())}) · ${esc(w.timeRangeText)} ${esc(w.location.tzLabel)}</strong>
+                <strong>${esc(ui('s4Option', 'Option'))} ${idx + 1} · ${esc(w.date.formatShort())} (${esc(JI ? JI.vara(w.date.dayOfWeek(), state.lang) : w.date.varaSanskrit())}) · ${esc(w.timeRangeText)} ${esc(w.location.tzLabel)}</strong>
                 <div class="row no-print">
                   <button type="button" class="btn-chip" data-move="${idx}:-1" ${idx === 0 ? 'disabled' : ''}>↑</button>
                   <button type="button" class="btn-chip" data-move="${idx}:1" ${idx === state.shortlist.length - 1 ? 'disabled' : ''}>↓</button>
@@ -1090,6 +1333,12 @@
     const el = document.getElementById('horoscopeView');
     if (!el) return;
     const h = state.horoscope;
+    if (typeof h.dateText !== 'string') h.dateText = isoToDisplayDate(h.birthDateIso);
+    if (typeof h.timeText !== 'string' || !h.timePeriod) {
+      const t12 = time24ToDisplay12(h.birthTime);
+      h.timeText = t12.text;
+      h.timePeriod = t12.period;
+    }
     const stage = h.stage;
 
     const tr = I.t(state.lang);
@@ -1106,22 +1355,27 @@
     let bodyHtml = '';
     if (stage === 1) {
       const bp = h.birthPlace || state.location;
+      const dateDigitsLen = String(h.dateText || '').replace(/\D/g, '').length;
+      const showDateErr = Boolean((h.dateTouched || dateDigitsLen === 8) && !parseDisplayDateToIso(h.dateText));
+      const timeDigitsLen = String(h.timeText || '').replace(/\D/g, '').length;
+      const showTimeErr = Boolean((h.timeTouched || timeDigitsLen === 4) && !parseDisplayTimeTo24(h.timeText, h.timePeriod));
+
       bodyHtml = `
         <div class="card">
           <h2 class="${fCls}">${esc(tr.hpHeading || 'One Page Horoscope (Janma Patrika)')}</h2>
           <p class="muted ${fCls}">${esc(tr.hpIntro || 'Enter family, Gotra, and birth details below to generate a traditional single-page A4 Janma Patrika ready for matchmaking and print.')}</p>
           <div class="grid-2" style="margin-top:12px">
             <label class="field ${fCls}">${esc(tr.hpFullName || 'Full / Child Name')}
-              <input type="text" class="input" id="hpName" value="${esc(h.name)}" placeholder="e.g. Aarav Rao" />
+              <input type="text" class="input" id="hpName" value="${esc(h.name)}" placeholder="${esc(ui('s1NamePh', 'Enter full name'))}" />
             </label>
             <label class="field ${fCls}">${esc(tr.hpGotra || 'Gotra')}
-              <input type="text" class="input" id="hpGotra" value="${esc(h.gotra)}" placeholder="e.g. Bharadwaja" />
+              <input type="text" class="input" id="hpGotra" value="${esc(h.gotra)}" placeholder="${esc(tr.hpGotra || 'Gotra')}" />
             </label>
             <label class="field ${fCls}">${esc(tr.hpFather || "Father's Name")}
-              <input type="text" class="input" id="hpFather" value="${esc(h.fatherName)}" placeholder="Father's full name" />
+              <input type="text" class="input" id="hpFather" value="${esc(h.fatherName)}" placeholder="${esc(ui('s1FatherPh', "Father's name"))}" />
             </label>
             <label class="field ${fCls}">${esc(tr.hpMother || "Mother's Name")}
-              <input type="text" class="input" id="hpMother" value="${esc(h.motherName)}" placeholder="Mother's full name" />
+              <input type="text" class="input" id="hpMother" value="${esc(h.motherName)}" placeholder="${esc(ui('s1MotherPh', "Mother's name"))}" />
             </label>
           </div>
           <div style="margin-top:12px">
@@ -1131,16 +1385,36 @@
             </div>
           </div>
           <div class="grid-2" style="margin-top:12px">
-            <label class="field ${fCls}">${esc(tr.hpBirthDate || 'Birth Date')}
-              <input type="date" class="input" id="hpBirthDate" min="1900-01-01" max="2100-12-31" value="${esc(h.birthDateIso)}" />
-            </label>
-            <label class="field ${fCls}">${esc(tr.hpBirthTime || 'Birth Time')}
-              <input type="time" class="input" step="60" id="hpBirthTime" value="${esc(h.birthTime)}" />
-            </label>
+            <div class="field ${fCls}">
+              <label for="hpBirthDateText">${esc(tr.hpBirthDate || 'Birth Date')}</label>
+              <div class="hp-input-with-picker">
+                <input type="text" inputmode="numeric" autocomplete="off" maxlength="10" class="input ${showDateErr ? 'hp-input-invalid' : ''}" id="hpBirthDateText" value="${esc(h.dateText)}" placeholder="${esc(ui('hpDatePlaceholder', 'DD/MM/YYYY'))}" aria-invalid="${showDateErr}" aria-describedby="hpDateErr hpDateHint" />
+                <button type="button" id="hpDatePickerBtn" class="hp-picker-trigger" aria-label="${esc(ui('hpOpenCalendar', 'Open calendar picker'))}" title="${esc(ui('hpOpenCalendar', 'Open calendar picker'))}">${CALENDAR_SVG}</button>
+                <input type="date" id="hpBirthDateNative" class="hp-hidden-native-picker" tabindex="-1" aria-hidden="true" min="1900-01-01" max="2100-12-31" value="${esc(h.birthDateIso)}" />
+              </div>
+              <span id="hpDateErr" class="hp-field-error ${showDateErr ? '' : 'hidden'}">${esc(ui('hpErrInvalidDate', 'Enter a valid calendar date (DD/MM/YYYY).'))}</span>
+              <span id="hpDateHint" class="hp-field-hint">${esc(ui('hpDateHint', 'Type DD/MM/YYYY (slashes auto-insert) or paste'))}</span>
+            </div>
+            <div class="field ${fCls}">
+              <label for="hpBirthTimeText">${esc(tr.hpBirthTime || 'Birth Time')}</label>
+              <div class="hp-time-combo">
+                <div class="hp-input-with-picker">
+                  <input type="text" inputmode="numeric" autocomplete="off" maxlength="5" class="input ${showTimeErr ? 'hp-input-invalid' : ''}" id="hpBirthTimeText" value="${esc(h.timeText)}" placeholder="${esc(ui('hpTimePlaceholder', 'HH:MM'))}" aria-invalid="${showTimeErr}" aria-describedby="hpTimeErr hpTimeHint" />
+                  <button type="button" id="hpTimePickerBtn" class="hp-picker-trigger" aria-label="${esc(ui('hpOpenClock', 'Open time picker'))}" title="${esc(ui('hpOpenClock', 'Open time picker'))}">${CLOCK_SVG}</button>
+                  <input type="time" id="hpBirthTimeNative" class="hp-hidden-native-picker" tabindex="-1" aria-hidden="true" step="60" value="${esc(h.birthTime)}" />
+                </div>
+                <div class="hp-ampm-group" role="group" aria-label="AM or PM">
+                  <button type="button" class="hp-ampm-btn ${h.timePeriod === 'AM' ? 'active' : ''}" data-hp-period="AM" id="hpAmBtn">${esc(ui('hpAm', 'AM'))}</button>
+                  <button type="button" class="hp-ampm-btn ${h.timePeriod === 'PM' ? 'active' : ''}" data-hp-period="PM" id="hpPmBtn">${esc(ui('hpPm', 'PM'))}</button>
+                </div>
+              </div>
+              <span id="hpTimeErr" class="hp-field-error ${showTimeErr ? '' : 'hidden'}">${esc(ui('hpErrInvalidTime', 'Enter a valid time (01–12 hour, 00–59 minute).'))}</span>
+              <span id="hpTimeHint" class="hp-field-hint">${esc(ui('hpTimeHint', 'Type HH:MM or 24-hr e.g. 1430 → 02:30 PM'))}</span>
+            </div>
           </div>
           <div class="loc-combobox" style="margin-top:12px">
-            <label class="field ${fCls}">${esc(tr.hpBirthPlace || 'Birth Place (search any city, town, or village worldwide)')}
-              <input type="text" class="input" id="hpPlaceSearch" autocomplete="off" placeholder="Search e.g. Udupi, Tirupati, Shimoga, London..." />
+            <label class="field ${fCls}">${esc(tr.hpBirthPlace || 'Birth Place')}
+              <input type="text" class="input" id="hpPlaceSearch" autocomplete="off" placeholder="${esc(ui('hpPlacePlaceholder', 'Search e.g. Udupi, Tirupati, Shimoga, London...'))}" />
             </label>
             <div id="hpPlaceSelected" class="loc-selected-pill">
               <strong>📍 ${esc(bp.name)}</strong>
@@ -1152,19 +1426,19 @@
               <summary class="${fCls}">${esc(tr.hpManualFallback || 'Enter Lat/Lon manually (offline fallback)')}</summary>
               <div class="loc-manual-body">
                 <div class="grid-2">
-                  <label class="field">Place Name
+                  <label class="field">${esc(ui('locPlaceName', 'Place Name'))}
                     <input type="text" class="input" id="hpLocName" value="${esc(bp.name)}" />
                   </label>
-                  <label class="field">Timezone Label
+                  <label class="field">${esc(ui('locTzLabel', 'TZ Label'))}
                     <input type="text" class="input" id="hpLocTzLabel" value="${esc(bp.tzLabel)}" />
                   </label>
-                  <label class="field">Latitude (+N)
+                  <label class="field">${esc(ui('locLat', 'Latitude (+N)'))}
                     <input type="number" step="0.0001" class="input" id="hpLocLat" value="${esc(bp.latitude)}" />
                   </label>
-                  <label class="field">Longitude (+E)
+                  <label class="field">${esc(ui('locLon', 'Longitude (+E)'))}
                     <input type="number" step="0.0001" class="input" id="hpLocLon" value="${esc(bp.longitude)}" />
                   </label>
-                  <label class="field">UTC Offset (hrs)
+                  <label class="field">${esc(ui('locUtcOffset', 'UTC Offset (hrs)'))}
                     <input type="number" step="0.25" class="input" id="hpLocTz" value="${esc(bp.tzOffsetHours)}" />
                   </label>
                 </div>
@@ -1181,22 +1455,28 @@
       `;
     } else if (stage === 2) {
       const data = buildHoroscopeData();
-      const pd = data.pitruDosha;
-      const pitruBannerHtml = (pd && pd.detected) ? (() => {
-        const isStrong = pd.severity === 'STRONG';
-        const hasMultiple = Array.isArray(pd.reasons) && pd.reasons.length > 1;
+      const pdRaw = data.pitruDosha;
+      const pdLoc = (JI && typeof JI.localizePitruDosha === 'function') ? JI.localizePitruDosha(pdRaw, state.lang) : pdRaw;
+      const pitruBannerHtml = (pdLoc && pdLoc.detected) ? (() => {
+        const isStrong = pdLoc.severity === 'STRONG';
+        const reasons = Array.isArray(pdLoc.reasons) ? pdLoc.reasons : [];
+        const hasMultiple = reasons.length > 1;
         const expanded = Boolean(h.pitruExpanded);
+        const badgeText = pdLoc.badgeText || `Pitru Dosha Detected — ${pdRaw.severityLabel}`;
+        const uiTag = pdLoc.uiOnlyTag || 'Preview Only · Excluded from PDF';
+        const showDet = pdLoc.showDetails || 'Details';
+        const hideDet = pdLoc.hideDetails || 'Hide Details';
         return `
-          <div class="pitru-alert ${isStrong ? 'pitru-strong' : 'pitru-amber'} no-print no-pdf print:hidden" role="alert" data-ui-only="true">
+          <div class="pitru-alert ${isStrong ? 'pitru-strong' : 'pitru-amber'} ${fCls} no-print no-pdf print:hidden" role="alert" data-ui-only="true">
             <div class="pitru-alert-head">
               <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
-                <span class="pitru-badge">Pitru Dosha Detected — ${esc(pd.severityLabel)}</span>
-                <span class="pitru-ui-tag">UI Preview Only · Excluded from PDF</span>
+                <span class="pitru-badge">${esc(badgeText)}</span>
+                <span class="pitru-ui-tag">${esc(uiTag)}</span>
               </div>
-              ${hasMultiple ? `<button type="button" id="pitruToggleBtn" class="pitru-toggle-btn" aria-expanded="${expanded}">${expanded ? 'Hide Details' : `Details (${pd.reasons.length})`}</button>` : ''}
+              ${hasMultiple ? `<button type="button" id="pitruToggleBtn" class="pitru-toggle-btn" aria-expanded="${expanded}">${esc(expanded ? hideDet : `${showDet} (${reasons.length})`)}</button>` : ''}
             </div>
-            <p class="pitru-summary">${esc(pd.summary)}</p>
-            ${hasMultiple && expanded ? `<ul class="pitru-reasons">${pd.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+            <p class="pitru-summary">${esc(pdLoc.summary)}</p>
+            ${hasMultiple && expanded ? `<ul class="pitru-reasons">${reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
           </div>
         `;
       })() : '';
@@ -1232,11 +1512,11 @@
         <div class="card hp-done-card">
           <div class="hp-done-icon" aria-hidden="true">✓</div>
           <h2 class="${fCls}">${esc(tr.hpReadyTitle || 'Horoscope Ready to Save')}</h2>
-          <p class="muted" style="max-width:460px">Your print/save dialog was opened for <strong>${esc(data.safePdfFileName)}</strong>. Choose &ldquo;Save as PDF&rdquo; with portrait A4 paper and background graphics enabled for the best result.</p>
+          <p class="muted ${fCls}" style="max-width:460px">${esc(ui('hpPrintDialogNote', 'Your print/save dialog was opened for'))} <strong>${esc(data.safePdfFileName)}</strong>. ${esc(ui('hpPrintDialogTip', 'Choose "Save as PDF" with portrait A4 paper and background graphics enabled.'))}</p>
           <div class="hp-summary-grid ${fCls}">
-            <strong>${esc(tr.hpFullName || 'Name')}</strong><span>${esc(data.name)}</span>
+            <strong>${esc(ui('hpNameLabel', 'Name'))}</strong><span>${esc(data.name)}</span>
             <strong>${esc(tr.hpGotra || 'Gotra')}</strong><span>${esc(data.gotra || '—')}</span>
-            <strong>${esc(tr.hpFather || 'Parents')}</strong><span>${esc(data.fatherName)} &amp; ${esc(data.motherName)}</span>
+            <strong>${esc(ui('hpParentsLabel', 'Parents'))}</strong><span>${esc(data.fatherName)} &amp; ${esc(data.motherName)}</span>
             <strong>${esc(tr.colNakshatra || 'Janma Nakshatra')}</strong><span>${esc(L.janmaNakshatra || data.janmaNakshatraKn)} (${esc(tr.hpPadaLabel || 'Pada')} ${data.janmaPada}) · ${esc(L.janmaRashi || data.janmaRashiKn)}</span>
             <strong>${esc(tr.hpBirthPlace || 'Birth Place')}</strong><span>${esc(data.birthPlace)}</span>
             <strong>${esc(tr.hpBirthDate || 'Birth Date & Time')}</strong><span>${esc(data.dobAndTimeDisplay)}</span>
@@ -1255,8 +1535,6 @@
 
     el.innerHTML = stageBar + bodyHtml;
 
-    const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-    const TIME_RE = /^\d{2}:\d{2}$/;
     const syncStage1Fields = () => {
       if (stage !== 1) return;
       const read = (id) => document.getElementById(id);
@@ -1264,13 +1542,53 @@
       const gEl = read('hpGotra'); if (gEl) h.gotra = gEl.value;
       const fEl = read('hpFather'); if (fEl) h.fatherName = fEl.value;
       const mEl = read('hpMother'); if (mEl) h.motherName = mEl.value;
-      const dEl = read('hpBirthDate'); if (dEl && ISO_DATE_RE.test(dEl.value)) h.birthDateIso = dEl.value;
-      const tEl = read('hpBirthTime'); if (tEl && TIME_RE.test(tEl.value)) h.birthTime = tEl.value;
+      const dEl = read('hpBirthDateText');
+      if (dEl) {
+        h.dateText = dEl.value;
+        const iso = parseDisplayDateToIso(dEl.value);
+        if (iso) h.birthDateIso = iso;
+      }
+      const tEl = read('hpBirthTimeText');
+      if (tEl) {
+        h.timeText = tEl.value;
+        const parsed = parseDisplayTimeTo24(tEl.value, h.timePeriod);
+        if (parsed) {
+          h.birthTime = parsed.hhmm24;
+          h.timeText = parsed.display12;
+          h.timePeriod = parsed.period;
+        }
+      }
+    };
+
+    const validateStage1DateTime = () => {
+      const validIso = parseDisplayDateToIso(h.dateText);
+      const validTime = parseDisplayTimeTo24(h.timeText, h.timePeriod);
+      if (!validIso) {
+        h.dateTouched = true;
+        render();
+        const inp = document.getElementById('hpBirthDateText');
+        if (inp) inp.focus();
+        return false;
+      }
+      if (!validTime) {
+        h.timeTouched = true;
+        render();
+        const inp = document.getElementById('hpBirthTimeText');
+        if (inp) inp.focus();
+        return false;
+      }
+      h.birthDateIso = validIso;
+      h.birthTime = validTime.hhmm24;
+      h.timeText = validTime.display12;
+      h.timePeriod = validTime.period;
+      return true;
     };
 
     el.querySelectorAll('[data-hp-stage]').forEach((btn) => btn.onclick = () => {
       syncStage1Fields();
-      h.stage = Number(btn.dataset.hpStage);
+      const target = Number(btn.dataset.hpStage);
+      if (stage === 1 && target > 1 && !validateStage1DateTime()) return;
+      h.stage = target;
       render();
     });
 
@@ -1287,21 +1605,165 @@
       if (hpInc) hpInc.onchange = () => { h.includeAstrologer = hpInc.checked; };
       const hpEditAstro = document.getElementById('hpEditAstroBtn');
       if (hpEditAstro) hpEditAstro.onclick = () => openAstroProfileModal();
-      const bDate = document.getElementById('hpBirthDate');
-      if (bDate) {
-        const commitDate = () => {
-          if (ISO_DATE_RE.test(bDate.value)) h.birthDateIso = bDate.value;
-        };
-        bDate.oninput = commitDate;
-        bDate.onchange = commitDate;
+
+      // Direct keyboard Birth Date (DD/MM/YYYY) + optional native picker
+      const dateInput = document.getElementById('hpBirthDateText');
+      const dateErr = document.getElementById('hpDateErr');
+      const dateNative = document.getElementById('hpBirthDateNative');
+      const datePickerBtn = document.getElementById('hpDatePickerBtn');
+      const updateDateValidationUi = () => {
+        const digits = String(h.dateText || '').replace(/\D/g, '');
+        const parsed = parseDisplayDateToIso(h.dateText);
+        if (parsed) {
+          h.birthDateIso = parsed;
+          if (dateNative) dateNative.value = parsed;
+        }
+        const invalid = Boolean((h.dateTouched || digits.length === 8) && !parsed);
+        if (dateInput) {
+          dateInput.classList.toggle('hp-input-invalid', invalid);
+          dateInput.setAttribute('aria-invalid', String(invalid));
+        }
+        if (dateErr) dateErr.classList.toggle('hidden', !invalid);
+      };
+      if (dateInput) {
+        dateInput.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Backspace' && dateInput.selectionStart === dateInput.selectionEnd) {
+            const pos = dateInput.selectionStart;
+            if (pos > 0 && dateInput.value[pos - 1] === '/') {
+              ev.preventDefault();
+              const nextVal = dateInput.value.slice(0, pos - 2) + dateInput.value.slice(pos);
+              dateInput.value = formatDateInputMask(nextVal);
+              h.dateText = dateInput.value;
+              const newPos = Math.max(0, pos - 2);
+              try { dateInput.setSelectionRange(newPos, newPos); } catch (e) {}
+              updateDateValidationUi();
+            }
+          }
+        });
+        dateInput.addEventListener('paste', (ev) => {
+          const text = (ev.clipboardData || window.clipboardData).getData('text') || '';
+          const parsed = parseDisplayDateToIso(text);
+          if (parsed) {
+            ev.preventDefault();
+            h.birthDateIso = parsed;
+            h.dateText = isoToDisplayDate(parsed);
+            dateInput.value = h.dateText;
+            h.dateTouched = true;
+            updateDateValidationUi();
+          }
+        });
+        dateInput.addEventListener('input', () => {
+          const masked = formatDateInputMask(dateInput.value);
+          dateInput.value = masked;
+          h.dateText = masked;
+          updateDateValidationUi();
+        });
+        dateInput.addEventListener('blur', () => {
+          h.dateTouched = true;
+          updateDateValidationUi();
+        });
       }
-      const bTime = document.getElementById('hpBirthTime');
-      if (bTime) {
-        const commitTime = () => {
-          if (TIME_RE.test(bTime.value)) h.birthTime = bTime.value;
+      if (datePickerBtn && dateNative) {
+        datePickerBtn.onclick = () => {
+          if (typeof dateNative.showPicker === 'function') {
+            try { dateNative.showPicker(); return; } catch (e) {}
+          }
+          dateNative.click();
+          dateNative.focus();
         };
-        bTime.oninput = commitTime;
-        bTime.onchange = commitTime;
+        dateNative.onchange = () => {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(dateNative.value)) {
+            h.birthDateIso = dateNative.value;
+            h.dateText = isoToDisplayDate(dateNative.value);
+            h.dateTouched = true;
+            if (dateInput) dateInput.value = h.dateText;
+            updateDateValidationUi();
+          }
+        };
+      }
+
+      // Direct keyboard Birth Time (HH:MM + AM/PM) + optional native picker
+      const timeInput = document.getElementById('hpBirthTimeText');
+      const timeErr = document.getElementById('hpTimeErr');
+      const timeNative = document.getElementById('hpBirthTimeNative');
+      const timePickerBtn = document.getElementById('hpTimePickerBtn');
+      const amBtn = document.getElementById('hpAmBtn');
+      const pmBtn = document.getElementById('hpPmBtn');
+      const syncAmPmBtns = () => {
+        if (amBtn) amBtn.classList.toggle('active', h.timePeriod === 'AM');
+        if (pmBtn) pmBtn.classList.toggle('active', h.timePeriod === 'PM');
+      };
+      const updateTimeValidationUi = () => {
+        const digits = String(h.timeText || '').replace(/\D/g, '');
+        const parsed = parseDisplayTimeTo24(h.timeText, h.timePeriod);
+        if (parsed) {
+          h.birthTime = parsed.hhmm24;
+          if (parsed.convertedFrom24) {
+            h.timeText = parsed.display12;
+            h.timePeriod = parsed.period;
+            if (timeInput) timeInput.value = h.timeText;
+            syncAmPmBtns();
+          }
+          if (timeNative) timeNative.value = parsed.hhmm24;
+        }
+        const invalid = Boolean((h.timeTouched || digits.length === 4) && !parsed);
+        if (timeInput) {
+          timeInput.classList.toggle('hp-input-invalid', invalid);
+          timeInput.setAttribute('aria-invalid', String(invalid));
+        }
+        if (timeErr) timeErr.classList.toggle('hidden', !invalid);
+      };
+      if (timeInput) {
+        timeInput.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Backspace' && timeInput.selectionStart === timeInput.selectionEnd) {
+            const pos = timeInput.selectionStart;
+            if (pos > 0 && timeInput.value[pos - 1] === ':') {
+              ev.preventDefault();
+              const nextVal = timeInput.value.slice(0, pos - 2) + timeInput.value.slice(pos);
+              timeInput.value = formatTimeInputMask(nextVal);
+              h.timeText = timeInput.value;
+              const newPos = Math.max(0, pos - 2);
+              try { timeInput.setSelectionRange(newPos, newPos); } catch (e) {}
+              updateTimeValidationUi();
+            }
+          }
+        });
+        timeInput.addEventListener('input', () => {
+          const masked = formatTimeInputMask(timeInput.value);
+          timeInput.value = masked;
+          h.timeText = masked;
+          updateTimeValidationUi();
+        });
+        timeInput.addEventListener('blur', () => {
+          h.timeTouched = true;
+          updateTimeValidationUi();
+        });
+      }
+      el.querySelectorAll('[data-hp-period]').forEach((btn) => btn.onclick = () => {
+        h.timePeriod = btn.dataset.hpPeriod === 'PM' ? 'PM' : 'AM';
+        syncAmPmBtns();
+        updateTimeValidationUi();
+      });
+      if (timePickerBtn && timeNative) {
+        timePickerBtn.onclick = () => {
+          if (typeof timeNative.showPicker === 'function') {
+            try { timeNative.showPicker(); return; } catch (e) {}
+          }
+          timeNative.click();
+          timeNative.focus();
+        };
+        timeNative.onchange = () => {
+          if (/^\d{2}:\d{2}$/.test(timeNative.value)) {
+            h.birthTime = timeNative.value;
+            const conv = time24ToDisplay12(timeNative.value);
+            h.timeText = conv.text;
+            h.timePeriod = conv.period;
+            h.timeTouched = true;
+            if (timeInput) timeInput.value = h.timeText;
+            syncAmPmBtns();
+            updateTimeValidationUi();
+          }
+        };
       }
 
       const pSearch = document.getElementById('hpPlaceSearch');
@@ -1346,7 +1808,7 @@
             return;
           }
           const mySeq = ++hpSearchSeq;
-          if (pStatus) pStatus.textContent = 'Searching worldwide…';
+          if (pStatus) pStatus.textContent = ui('hpSearching', 'Searching worldwide…');
           hpSearchTimer = setTimeout(async () => {
             try {
               const remote = await searchNominatimPlaces(q);
@@ -1355,11 +1817,11 @@
                 bindResultClicks(remote);
                 if (pStatus) pStatus.textContent = '';
               } else if (pStatus) {
-                pStatus.textContent = local.length ? '' : 'No matches found. Try entering Lat/Lon manually below.';
+                pStatus.textContent = local.length ? '' : ui('hpNoMatches', 'No matches found. Try entering Lat/Lon manually below.');
               }
             } catch (e) {
               if (mySeq !== hpSearchSeq) return;
-              if (pStatus) pStatus.textContent = 'Offline — pick a popular city above or enter Lat/Lon manually.';
+              if (pStatus) pStatus.textContent = ui('hpOfflineSearch', 'Offline — pick a popular city above or enter Lat/Lon manually.');
             }
           }, 400);
         };
@@ -1391,6 +1853,7 @@
       });
       document.getElementById('hpToPreviewBtn').onclick = () => {
         syncStage1Fields();
+        if (!validateStage1DateTime()) return;
         h.stage = 2;
         render();
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1416,6 +1879,7 @@
       document.getElementById('hpBackPreviewBtn').onclick = () => { h.stage = 2; render(); };
       document.getElementById('hpDoneEditBtn').onclick = () => { h.stage = 1; render(); };
       document.getElementById('hpCreateNewBtn').onclick = () => {
+        const defDate = today.formatIso();
         state.horoscope = {
           stage: 1,
           name: '',
@@ -1423,8 +1887,13 @@
           motherName: '',
           gotra: '',
           genderId: 'UNSPECIFIED',
-          birthDateIso: today.formatIso(),
+          birthDateIso: defDate,
+          dateText: isoToDisplayDate(defDate),
+          dateTouched: false,
           birthTime: '06:30',
+          timeText: '06:30',
+          timePeriod: 'AM',
+          timeTouched: false,
           birthPlace: state.location,
           includeAstrologer: hasAstroProfile(state.astrologerProfile),
           useParchment: true
@@ -1450,107 +1919,204 @@
     showToast._timer = setTimeout(() => el.classList.remove('show'), 2200);
   }
 
+  let activeWaMessage = '';
+  function openWaPreviewModal(messageText) {
+    const modal = document.getElementById('waPreviewModal');
+    if (!modal) return;
+    activeWaMessage = messageText;
+    const bubble = document.getElementById('waBubbleContent');
+    if (bubble) {
+      bubble.className = `wa-bubble ${fontClass()}`;
+      bubble.innerHTML = renderWhatsAppMarkdownSafe(messageText);
+    }
+    const shareLink = document.getElementById('waModalShareLink');
+    if (shareLink) {
+      shareLink.href = `https://api.whatsapp.com/send?text=${encodeURIComponent(messageText)}`;
+    }
+    modal.classList.remove('hidden');
+  }
+
   function renderDailyPanchanga() {
     const view = document.getElementById('dailyPanchangaView');
     if (!view || !DP) return;
+    const fCls = fontClass();
     const dpState = state.dailyPanchanga;
     const dateObj = E.CivilDate.fromIso(dpState.dateIso);
     const loc = state.location || E.LOCATION_PRESETS[0];
-    const cacheKey = `${dateObj.formatIso()}|${loc.name}|${loc.latitude}|${loc.longitude}|${loc.tzOffsetHours}|${state.ayanamshaId}`;
-    const res = DP.generate(dateObj, loc, state.ayanamshaId);
-    if (dpState.lastKey !== cacheKey) {
-      dpState.lastKey = cacheKey;
-      dpState.customText = null;
-    }
-    const activeText = dpState.customText !== null ? dpState.customText : res.text;
-    const isEdited = dpState.customText !== null && dpState.customText !== res.text;
-    const waHref = `https://wa.me/?text=${encodeURIComponent(activeText)}`;
+    const res = DP.generate(dateObj, loc, state.ayanamshaId, state.lang);
+    const waHref = `https://api.whatsapp.com/send?text=${encodeURIComponent(res.text)}`;
+    const sankalpaText = dpState.sankalpaFull ? res.sankalpaFull : res.sankalpaCompact;
+    const hrsU = unitLbl('hrs', 'hrs');
+    const minsU = unitLbl('mins', 'mins');
+    const segU = unitLbl('seg', 'Part');
+    const endsLbl = ui('dpEndsAt', 'Ends');
+    const remGvLbl = ui('dpRemGv', 'Ghati-Vighati');
+    const dinaH = Math.floor(res.dinamanaHours || 0);
+    const dinaM = Math.round(((res.dinamanaHours || 0) - dinaH) * 60);
+    const durmuhurthas = Array.isArray(res.durmuhurthas) ? res.durmuhurthas : [];
 
     view.innerHTML = `
-      <div class="card">
-        <div class="dp-controls">
-          <div>
-            <h2 class="font-kn" style="margin:0;font-size:1.3rem">ದೈನಂದಿನ ಪಂಚಾಂಗ <span class="muted" style="font-size:0.86rem;font-weight:600">· Daily Panchanga</span></h2>
-            <p class="muted" style="margin:4px 0 0">WhatsApp-ready traditional Kannada Panchanga with Sooryodaya-based Dinamana/8 timings.</p>
+      <div class="dp-shell ${fCls}">
+        <div class="dp-header-card">
+          <div class="row between" style="gap:10px;flex-wrap:wrap;align-items:flex-start">
+            <div>
+              <h2 style="margin:0;font-size:1.3rem;color:#FCD34D">${esc(ui('dpTitle', 'Daily Panchanga'))}</h2>
+              <p class="muted" style="margin:4px 0 0">${esc(ui('dpSubtitle', 'Traditional Sooryodaya-based Dinamana/8 Panchanga & Sankalpa.'))}</p>
+            </div>
+            <button type="button" id="dpChangeLocBtn" class="dp-loc-chip" aria-label="${esc(ui('dpChangeLocation', 'Change Location'))}">
+              <span aria-hidden="true">📍</span>
+              <span>${esc(res.locationName)}</span>
+            </button>
           </div>
-          <div class="dp-date-group">
-            <button type="button" id="dpPrevDayBtn" class="btn-outline" aria-label="Previous Day">‹ Prev</button>
-            <label class="field" style="margin:0">Date
-              <input type="date" id="dpDateInput" class="input" value="${esc(dateObj.formatIso())}" />
-            </label>
-            <button type="button" id="dpTodayBtn" class="btn-chip">Today</button>
-            <button type="button" id="dpNextDayBtn" class="btn-outline" aria-label="Next Day">Next ›</button>
-          </div>
-        </div>
-
-        <div class="dp-meta-grid">
-          <div class="dp-meta-tile">
-            <div class="dp-meta-label">Location</div>
-            <div class="dp-meta-val">${esc(res.locationName)}</div>
-          </div>
-          <div class="dp-meta-tile">
-            <div class="dp-meta-label">ಸೂ-ಉ / ಸೂ-ಅ</div>
-            <div class="dp-meta-val">${esc(res.sunriseLabel)} / ${esc(res.sunsetLabel)}</div>
-          </div>
-          <div class="dp-meta-tile dp-kala" style="background-color:#1E120F;border:1px solid rgba(245,158,11,0.3);color:#FFF8EC;">
-            <div class="dp-meta-label" style="color:#FCD34D;opacity:1;">ರಾಹುಕಾಲ (Seg ${res.rahu.segmentNumber}/8)</div>
-            <div class="dp-meta-val" style="color:#FFF8EC;-webkit-text-fill-color:#FFF8EC;opacity:1;">${esc(res.rahu.startLabel)} - ${esc(res.rahu.endLabel)}</div>
-          </div>
-          <div class="dp-meta-tile dp-kala" style="background-color:#1E120F;border:1px solid rgba(245,158,11,0.3);color:#FFF8EC;">
-            <div class="dp-meta-label" style="color:#FCD34D;opacity:1;">ಯಮಗಂಡಕಾಲ (Seg ${res.yamaganda.segmentNumber}/8)</div>
-            <div class="dp-meta-val" style="color:#FFF8EC;-webkit-text-fill-color:#FFF8EC;opacity:1;">${esc(res.yamaganda.startLabel)} - ${esc(res.yamaganda.endLabel)}</div>
-          </div>
-          <div class="dp-meta-tile dp-kala" style="background-color:#1E120F;border:1px solid rgba(245,158,11,0.3);color:#FFF8EC;">
-            <div class="dp-meta-label" style="color:#FCD34D;opacity:1;">ಗುಳಿಕಕಾಲ (Seg ${res.gulika.segmentNumber}/8)</div>
-            <div class="dp-meta-val" style="color:#FFF8EC;-webkit-text-fill-color:#FFF8EC;opacity:1;">${esc(res.gulika.startLabel)} - ${esc(res.gulika.endLabel)}</div>
-          </div>
-          <div class="dp-meta-tile">
-            <div class="dp-meta-label">Shaka / Kali</div>
-            <div class="dp-meta-val">${res.gataShali}-${res.vartamanaShali} / ${res.gataKali}-${res.vartamanaKali}</div>
+          <div class="dp-controls-row">
+            <div class="dp-date-group">
+              <button type="button" id="dpPrevDayBtn" class="btn-outline" aria-label="${esc(ui('dpPrev', 'Prev'))}">${esc(ui('dpPrev', '‹ Prev'))}</button>
+              <input type="date" id="dpDateInput" class="input" aria-label="${esc(ui('dpDate', 'Date'))}" value="${esc(dateObj.formatIso())}" />
+              <button type="button" id="dpTodayBtn" class="btn-chip">${esc(ui('dpToday', 'Today'))}</button>
+              <button type="button" id="dpNextDayBtn" class="btn-outline" aria-label="${esc(ui('dpNext', 'Next'))}">${esc(ui('dpNext', 'Next ›'))}</button>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="card">
-        <div class="row between" style="flex-wrap:wrap;gap:8px">
-          <div>
-            <h3 style="margin:0">WhatsApp-Ready Panchanga Preview</h3>
-            <span class="muted" style="font-size:0.8rem">All <code>_italic_</code> underscores and symbols are preserved. You may edit freely before copying.</span>
+        <!-- Prominent Sankalpa for the Day Card -->
+        <section class="dp-sankalpa-card" aria-label="${esc(ui('dpSankalpaTitle', 'Sankalpa for the Day'))}">
+          <div class="dp-sankalpa-head">
+            <h3 class="dp-sankalpa-title">${esc(ui('dpSankalpaTitle', 'Sankalpa for the Day'))}</h3>
+            <div class="dp-sankalpa-tools">
+              <div class="dp-toggle-group" role="group" aria-label="${esc(ui('dpSankalpaTitle', 'Sankalpa for the Day'))}">
+                <button type="button" id="dpSankalpaCompactBtn" class="dp-toggle-btn ${!dpState.sankalpaFull ? 'active' : ''}">${esc(ui('dpSankalpaCompact', 'Compact'))}</button>
+                <button type="button" id="dpSankalpaFullBtn" class="dp-toggle-btn ${dpState.sankalpaFull ? 'active' : ''}">${esc(ui('dpSankalpaFull', 'Full Traditional'))}</button>
+              </div>
+              <button type="button" id="dpCopySankalpaBtn" class="dp-icon-copy-btn" aria-label="${esc(ui('dpCopySankalpa', 'Copy Sankalpa'))}" title="${esc(ui('dpCopySankalpa', 'Copy Sankalpa'))}">
+                ${COPY_SVG}
+                <span>${esc(ui('dpCopySankalpa', 'Copy Sankalpa'))}</span>
+              </button>
+            </div>
           </div>
-          ${isEdited ? '<button type="button" id="dpResetBtn" class="btn-outline">Reset Text</button>' : ''}
-        </div>
+          <p class="dp-sankalpa-text" id="dpSankalpaText">${esc(sankalpaText)}</p>
+        </section>
 
-        <textarea id="dpOutputTextarea" class="dp-textarea" spellcheck="false" aria-label="Daily Panchanga WhatsApp message" style="background-color:#1E120F;color:#FFF8EC;-webkit-text-fill-color:#FFF8EC;border:1px solid rgba(245,158,11,0.3);opacity:1;">${esc(activeText)}</textarea>
+        <!-- Sooryodaya / Sooryasta & Era Card -->
+        <section class="dp-section-card">
+          <h3 class="dp-section-title">${esc(ui('dpSunCardTitle', 'Sooryodaya & Sooryasta'))}</h3>
+          <div class="dp-anga-grid">
+            <div class="dp-dark-tile">
+              <div class="dp-tile-label">${esc(kalaLbl('SUNRISE', 'Sooryodaya'))}</div>
+              <div class="dp-tile-val">${esc(res.sunriseLabel)}</div>
+            </div>
+            <div class="dp-dark-tile">
+              <div class="dp-tile-label">${esc(kalaLbl('SUNSET', 'Sooryasta'))}</div>
+              <div class="dp-tile-val">${esc(res.sunsetLabel)}</div>
+            </div>
+            <div class="dp-dark-tile">
+              <div class="dp-tile-label">${esc(kalaLbl('DINAMANA', 'Dinamana'))}</div>
+              <div class="dp-tile-val">${dinaH} ${esc(hrsU)} ${dinaM} ${esc(minsU)}</div>
+            </div>
+            <div class="dp-dark-tile">
+              <div class="dp-tile-label">${esc(ui('dpShakaKali', 'Shalivahana Shaka / Kali Yuga'))}</div>
+              <div class="dp-tile-val">${res.gataShali}–${res.vartamanaShali} / ${res.gataKali}–${res.vartamanaKali}</div>
+            </div>
+          </div>
+        </section>
 
-        <div class="dp-actions">
-          <button type="button" id="dpCopyBtn" class="btn-primary" style="min-height:48px">Copy for WhatsApp</button>
-          <a id="dpShareLink" class="btn-whatsapp" href="${esc(waHref)}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
-          <button type="button" id="dpChangeLocBtn" class="btn-outline" style="min-height:48px">Change Location (${esc(res.locationName)})</button>
+        <!-- Pancha Angas Card -->
+        <section class="dp-section-card">
+          <h3 class="dp-section-title">${esc(ui('dpAngasTitle', 'Pancha Angas'))}</h3>
+          <div class="dp-anga-grid">
+            <div class="dp-dark-tile">
+              <div class="dp-tile-label">${esc(JI ? JI.UI[state.lang].colTithi : 'Tithi')}</div>
+              <div class="dp-tile-val">${esc(res.paksha)} ${esc(res.tithi)}</div>
+              <div class="dp-tile-sub">${esc(endsLbl)}: ${esc(res.tithiEndLabel)}</div>
+            </div>
+            <div class="dp-dark-tile">
+              <div class="dp-tile-label">${esc(JI ? JI.UI[state.lang].vara : 'Vara')}</div>
+              <div class="dp-tile-val">${esc(res.vara)}</div>
+              <div class="dp-tile-sub">${esc(res.masa)} · ${esc(res.ayana)}</div>
+            </div>
+            <div class="dp-dark-tile">
+              <div class="dp-tile-label">${esc(JI ? JI.UI[state.lang].colNakshatra : 'Nakshatra')}</div>
+              <div class="dp-tile-val">${esc(res.nakshatra)}</div>
+              <div class="dp-tile-sub">${esc(endsLbl)}: ${esc(res.nakshatraEndLabel)}</div>
+            </div>
+            <div class="dp-dark-tile">
+              <div class="dp-tile-label">${esc(JI ? (JI.UI[state.lang].colYogaKarana || 'Yoga').split('/')[0].trim() : 'Yoga')}</div>
+              <div class="dp-tile-val">${esc(res.yoga)}</div>
+              <div class="dp-tile-sub">${esc(remGvLbl)}: ${esc(res.yogaGv)}</div>
+            </div>
+            <div class="dp-dark-tile">
+              <div class="dp-tile-label">${esc(JI ? (JI.UI[state.lang].colYogaKarana || 'Karana').split('/')[1]?.trim() || 'Karana' : 'Karana')}</div>
+              <div class="dp-tile-val">${esc(res.karana)}</div>
+              <div class="dp-tile-sub">${esc(remGvLbl)}: ${esc(res.karanaGv)}</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Rahu / Yamaganda / Gulika / Abhijit / Durmuhurtha -->
+        <section class="dp-section-card">
+          <h3 class="dp-section-title">${esc(ui('dpKalasTitle', 'Inauspicious & Special Kalas'))}</h3>
+          <div class="dp-anga-grid">
+            <div class="dp-dark-tile dp-tile-warn">
+              <div class="dp-tile-label">${esc(kalaLbl('RAHU', 'Rahu Kala'))} (${esc(segU)} ${res.rahu.segmentNumber}/8)</div>
+              <div class="dp-tile-val">${esc(res.rahu.startLabel)} – ${esc(res.rahu.endLabel)}</div>
+            </div>
+            <div class="dp-dark-tile dp-tile-warn">
+              <div class="dp-tile-label">${esc(kalaLbl('YAMAGANDA', 'Yamaganda Kala'))} (${esc(segU)} ${res.yamaganda.segmentNumber}/8)</div>
+              <div class="dp-tile-val">${esc(res.yamaganda.startLabel)} – ${esc(res.yamaganda.endLabel)}</div>
+            </div>
+            <div class="dp-dark-tile dp-tile-warn">
+              <div class="dp-tile-label">${esc(kalaLbl('GULIKA', 'Gulika Kala'))} (${esc(segU)} ${res.gulika.segmentNumber}/8)</div>
+              <div class="dp-tile-val">${esc(res.gulika.startLabel)} – ${esc(res.gulika.endLabel)}</div>
+            </div>
+            ${res.abhijit ? `
+            <div class="dp-dark-tile dp-tile-good">
+              <div class="dp-tile-label">${esc(kalaLbl('ABHIJIT', 'Abhijit Muhurtha'))}</div>
+              <div class="dp-tile-val">${esc(res.abhijit.startLabel)} – ${esc(res.abhijit.endLabel)}</div>
+            </div>` : ''}
+            ${durmuhurthas.map((dm, i) => `
+            <div class="dp-dark-tile dp-tile-warn">
+              <div class="dp-tile-label">${esc(kalaLbl('DURMUHURTHA', 'Durmuhurtha'))}${durmuhurthas.length > 1 ? ` ${i + 1}` : ''}</div>
+              <div class="dp-tile-val">${esc(dm.startLabel)} – ${esc(dm.endLabel)}</div>
+            </div>`).join('')}
+            <div class="dp-dark-tile">
+              <div class="dp-tile-label">${esc(kalaLbl('VARJYAM', 'Varjyam'))}</div>
+              <div class="dp-tile-val">${esc(res.vishamGv)}</div>
+            </div>
+            <div class="dp-dark-tile dp-tile-good">
+              <div class="dp-tile-label">${esc(kalaLbl('AMRITA', 'Amrita Kala'))}</div>
+              <div class="dp-tile-val">${esc(res.amritaGv)}</div>
+            </div>
+            <div class="dp-dark-tile">
+              <div class="dp-tile-label">${esc(kalaLbl('LAGNA_SHESHA', 'Lagna Shesha'))}</div>
+              <div class="dp-tile-val">${esc(res.lagnaSheshaGv)}</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Clean 2-Button WhatsApp Share Controls (No raw textarea) -->
+        <div class="dp-share-bar">
+          <button type="button" id="dpPreviewWaBtn" class="dp-btn-preview">
+            <span aria-hidden="true">👁</span>
+            <span>${esc(ui('dpPreviewWaBtn', 'Preview WhatsApp Share'))}</span>
+          </button>
+          <a id="dpShareWaBtn" class="dp-btn-wa-primary" href="${esc(waHref)}" target="_blank" rel="noopener noreferrer">
+            ${WA_SVG_ICON}
+            <span>${esc(ui('dpShareWaBtn', 'Share to WhatsApp'))}</span>
+          </a>
         </div>
       </div>
     `;
 
-    const textarea = document.getElementById('dpOutputTextarea');
-    const shareLink = document.getElementById('dpShareLink');
-    if (textarea) {
-      textarea.oninput = () => {
-        dpState.customText = textarea.value;
-        if (shareLink) shareLink.href = `https://wa.me/?text=${encodeURIComponent(textarea.value)}`;
-      };
-    }
     const dateInput = document.getElementById('dpDateInput');
     if (dateInput) {
       dateInput.onchange = () => {
         if (dateInput.value) {
           dpState.dateIso = dateInput.value;
-          dpState.customText = null;
           renderDailyPanchanga();
         }
       };
     }
     const shiftDate = (days) => {
       dpState.dateIso = E.CivilDate.fromIso(dpState.dateIso).plusDays(days).formatIso();
-      dpState.customText = null;
       renderDailyPanchanga();
     };
     const prevBtn = document.getElementById('dpPrevDayBtn');
@@ -1560,40 +2126,24 @@
     const todayBtn = document.getElementById('dpTodayBtn');
     if (todayBtn) todayBtn.onclick = () => {
       dpState.dateIso = E.CivilDate.today(loc.tzOffsetHours || 5.5).formatIso();
-      dpState.customText = null;
       renderDailyPanchanga();
-    };
-    const resetBtn = document.getElementById('dpResetBtn');
-    if (resetBtn) resetBtn.onclick = () => {
-      dpState.customText = null;
-      renderDailyPanchanga();
-    };
-    const copyBtn = document.getElementById('dpCopyBtn');
-    if (copyBtn) copyBtn.onclick = async () => {
-      const txt = textarea ? textarea.value : activeText;
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(txt);
-        } else {
-          const tmp = document.createElement('textarea');
-          tmp.value = txt;
-          tmp.style.position = 'fixed';
-          tmp.style.opacity = '0';
-          document.body.appendChild(tmp);
-          tmp.select();
-          document.execCommand('copy');
-          document.body.removeChild(tmp);
-        }
-        showToast('Copied!');
-      } catch (err) {
-        showToast('Copy failed — please select and copy manually.');
-      }
     };
     const changeLocBtn = document.getElementById('dpChangeLocBtn');
     if (changeLocBtn) changeLocBtn.onclick = () => {
       const locBtn = document.getElementById('locationBtn');
       if (locBtn) locBtn.click();
     };
+    const compBtn = document.getElementById('dpSankalpaCompactBtn');
+    if (compBtn) compBtn.onclick = () => { dpState.sankalpaFull = false; renderDailyPanchanga(); };
+    const fullBtn = document.getElementById('dpSankalpaFullBtn');
+    if (fullBtn) fullBtn.onclick = () => { dpState.sankalpaFull = true; renderDailyPanchanga(); };
+    const copySankBtn = document.getElementById('dpCopySankalpaBtn');
+    if (copySankBtn) copySankBtn.onclick = async () => {
+      const ok = await copyTextToClipboard(sankalpaText);
+      showToast(ok ? ui('dpCopied', 'Copied!') : ui('dpCopyFailed', 'Copy failed — please copy manually.'));
+    };
+    const previewWaBtn = document.getElementById('dpPreviewWaBtn');
+    if (previewWaBtn) previewWaBtn.onclick = () => openWaPreviewModal(res.text);
   }
 
   function render() {
@@ -1713,6 +2263,18 @@
     state.meta.includeAstrologer = hasDetails;
     closeAstroModal();
     render();
+  };
+
+  // WhatsApp Preview Modal
+  const waModalEl = document.getElementById('waPreviewModal');
+  const closeWaModal = () => { if (waModalEl) waModalEl.classList.add('hidden'); };
+  const waCloseTop = document.getElementById('waCloseTop');
+  if (waCloseTop) waCloseTop.onclick = closeWaModal;
+  if (waModalEl) waModalEl.onclick = (ev) => { if (ev.target === waModalEl) closeWaModal(); };
+  const waCopyTextBtn = document.getElementById('waCopyTextBtn');
+  if (waCopyTextBtn) waCopyTextBtn.onclick = async () => {
+    const ok = await copyTextToClipboard(activeWaMessage);
+    showToast(ok ? ui('dpCopied', 'Copied!') : ui('dpCopyFailed', 'Copy failed — please copy manually.'));
   };
 
   // Location Modal

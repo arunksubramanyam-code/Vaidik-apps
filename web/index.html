@@ -158,12 +158,31 @@
     </div>
   </div>
 
+  <!-- WhatsApp Share Preview Modal -->
+  <div id="waPreviewModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="waPreviewTitle">
+    <div class="modal-card wa-modal-card">
+      <div class="row between">
+        <h3 id="waPreviewTitle" style="margin:0">WhatsApp Share Preview</h3>
+        <button type="button" id="waCloseTop" class="btn-outline" style="min-width:44px;padding:6px 10px" aria-label="Close">✕</button>
+      </div>
+      <p id="waMetaNote" class="muted" style="margin:0;font-size:0.78rem"></p>
+      <div class="wa-chat-canvas">
+        <div class="wa-bubble" id="waBubbleContent"></div>
+      </div>
+      <div class="modal-actions wa-modal-actions">
+        <button type="button" id="waCopyTextBtn" class="btn-outline" style="min-height:48px">Copy Text</button>
+        <a id="waModalShareLink" class="btn-whatsapp" href="#" target="_blank" rel="noopener noreferrer">Share to WhatsApp</a>
+      </div>
+    </div>
+  </div>
+
   <script src="./ephemeris.js"></script>
   <script src="./vedic.js"></script>
   <script src="./shastric-filter.js"></script>
   <script src="./avakahada.js"></script>
   <script src="./profiles.js"></script>
   <script src="./i18n-jyotisha.js"></script>
+  <script src="./i18n-extended.js"></script>
   <script src="./i18n.js"></script>
   <script src="./pitru-dosha.js"></script>
   <script src="./janma-patrika.js"></script>

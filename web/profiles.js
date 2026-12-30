@@ -340,18 +340,46 @@
   }
 
   function formatSwastishreeSankalpa(lang, win) {
+    const JI = root.ArunodayaJyotishaI18n;
+    const l = JI ? JI.normLang(lang) : (lang || 'en');
     const profile = profileById(win.profileId);
     const fp = win.fullPanchanga;
     const dow = win.date.dayOfWeek();
     const rIdx = Math.max(0, Math.min(11, win.lagnaRashi.number - 1));
     const pakIsShukla = win.tithi.paksha.displayName === 'Shukla';
-    if (lang === 'kn') {
-      return `ಸ್ವಸ್ತಿ ಶ್ರೀ ವಿಜಯಾಭ್ಯುದಯ ಶಾಲಿವಾಹನ ಶಕ ${fp.shakaYear}, ${fp.samvatsaraKn} ನಾಮ ಸಂವತ್ಸರೇ, ${fp.ayanaKn}, ${fp.rituKn} ಋತೌ, ${fp.masaKn} ಮಾಸೇ, ${pakIsShukla ? 'ಶುಕ್ಲ' : 'ಕೃಷ್ಣ'} ಪಕ್ಷೇ, ${win.tithi.name} (${win.tithi.pakshaNumber}) ತಿಥೌ, ${VARAS_KN[dow]}, ${win.nakshatra.displayName} ನಕ್ಷತ್ರೇ, ${fp.yoga.kn} ಯೋಗೇ, ${fp.karana.kn} ಕರಣೇ, ಶುಭ ${RASHI_KN[rIdx]} ಲಗ್ನೇ (${win.timeRangeText} ${win.location.tzLabel}) — ${profile.kn} (${win.panchaka.kn}).`;
+    const nakIdx = Math.max(0, (win.nakshatra.number || 1) - 1);
+    const samvIdx = ((fp.shakaYear + 11) % 60 + 60) % 60;
+
+    const samv = JI && JI.samvatsara ? JI.samvatsara(samvIdx, l) : fp.samvatsaraEn;
+    const ayana = JI ? JI.ayana(Boolean(fp.isUttarayana), false, l) : fp.ayanaEn;
+    const ritu = JI ? JI.ritu(fp.rituEn, l) : fp.rituEn;
+    const masa = JI ? JI.masa(fp.masaEn, l) : fp.masaEn;
+    const paksha = JI ? JI.paksha(pakIsShukla, l) : win.tithi.paksha.displayName;
+    const tithi = JI ? JI.tithi(win.tithi, l) : win.tithi.name;
+    const vara = JI && JI.varaFull ? JI.varaFull(dow, l) : VARAS_EN[dow];
+    const nak = JI ? JI.nakshatra(nakIdx, l)[0] : win.nakshatra.displayName;
+    const yoga = JI ? JI.yoga(Math.max(0, (fp.yoga.number || 1) - 1), l) : fp.yoga.en;
+    const karana = JI ? JI.karana(fp.karana.en, l) : fp.karana.en;
+    const lagnaR = JI ? JI.rashi(rIdx, l) : win.lagnaRashi.sanskritName;
+    const profName = JI ? JI.profileName(win.profileId, l) : profile.en;
+    const panName = JI ? JI.panchakaName(win.panchaka.key || 'SHUBHA', l) : win.panchaka.en;
+
+    if (l === 'kn') {
+      return `ಸ್ವಸ್ತಿ ಶ್ರೀ ವಿಜಯಾಭ್ಯುದಯ ಶಾಲಿವಾಹನ ಶಕ ${fp.shakaYear}, ${samv} ನಾಮ ಸಂವತ್ಸರೇ, ${ayana}, ${ritu} ಋತೌ, ${masa} ಮಾಸೇ, ${paksha} ಪಕ್ಷೇ, ${tithi} (${win.tithi.pakshaNumber}) ತಿಥೌ, ${vara}, ${nak} ನಕ್ಷತ್ರೇ, ${yoga} ಯೋಗೇ, ${karana} ಕರಣೇ, ಶುಭ ${lagnaR} ಲಗ್ನೇ (${win.timeRangeText} ${win.location.tzLabel}) — ${profName} (${panName}).`;
     }
-    if (lang === 'sa') {
-      return `स्वस्ति श्री विजयाभ्युदय शालिवाहन शक ${fp.shakaYear}, ${fp.samvatsaraSa} नाम संवत्सरे, ${fp.ayanaSa}, ${fp.rituSa} ऋतौ, ${fp.masaSa} मासे, ${pakIsShukla ? 'शुक्ल' : 'कृष्ण'} पक्षे, ${win.tithi.name} (${win.tithi.pakshaNumber}) तिथौ, ${VARAS_SA[dow]}, ${win.nakshatra.displayName} नक्षत्रे, ${fp.yoga.sa} योगे, ${fp.karana.sa} करणे, शुभ ${RASHI_SA[rIdx]} लग्ने (${win.timeRangeText} ${win.location.tzLabel}) — ${profile.sa} (${win.panchaka.sa})।`;
+    if (l === 'hi') {
+      return `स्वस्ति श्री विजयाभ्युदय शालिवाहन शक ${fp.shakaYear}, ${samv} नाम संवत्सरे, ${ayana}, ${ritu} ऋतौ, ${masa} मासे, ${paksha} पक्षे, ${tithi} (${win.tithi.pakshaNumber}) तिथौ, ${vara}, ${nak} नक्षत्रे, ${yoga} योगे, ${karana} करणे, शुभ ${lagnaR} लग्ने (${win.timeRangeText} ${win.location.tzLabel}) — ${profName} (${panName})।`;
     }
-    return `Swasti Shri Vijayabhyudaya Shalivahana Shaka ${fp.shakaYear}, ${fp.samvatsaraEn} Nama Samvatsare, ${fp.ayanaEn}, ${fp.rituEn} Ritu, ${fp.masaEn} Mase, ${win.tithi.paksha.displayName} Pakshe, ${win.tithi.name} (${win.tithi.pakshaNumber}) Tithau, ${VARAS_EN[dow]} Vasare, ${win.nakshatra.displayName} Nakshatre, ${fp.yoga.en} Yoge, ${fp.karana.en} Karane, Shubha ${win.lagnaRashi.sanskritName} Lagne (${win.timeRangeText} ${win.location.tzLabel}) — ${profile.en} (${win.representativeLagnaD60.name} D60, ${win.panchaka.en}).`;
+    if (l === 'te') {
+      return `స్వస్తి శ్రీ విజయాభ్యుదయ శాలివాహన శక ${fp.shakaYear}, ${samv} నామ సంవత్సరే, ${ayana}, ${ritu} ఋతౌ, ${masa} మాసే, ${paksha} పక్షే, ${tithi} (${win.tithi.pakshaNumber}) తిథౌ, ${vara}, ${nak} నక్షత్రే, ${yoga} యోగే, ${karana} కరణే, శుభ ${lagnaR} లగ్నే (${win.timeRangeText} ${win.location.tzLabel}) — ${profName} (${panName}).`;
+    }
+    if (l === 'ta') {
+      return `ஸ்வஸ்தி ஸ்ரீ விஜயாப்யுதய சாலிவாஹன சகம் ${fp.shakaYear}, ${samv} நாம சம்வத்ஸரே, ${ayana}, ${ritu} ருதௌ, ${masa} மாஸே, ${paksha} பக்ஷே, ${tithi} (${win.tithi.pakshaNumber}) திதௌ, ${vara}, ${nak} நக்ஷத்ரே, ${yoga} யோகே, ${karana} கரணே, சுப ${lagnaR} லக்னே (${win.timeRangeText} ${win.location.tzLabel}) — ${profName} (${panName}).`;
+    }
+    if (l === 'sa') {
+      return `स्वस्ति श्री विजयाभ्युदय शालिवाहन शके ${fp.shakaYear}, ${samv} नाम संवत्सरे, ${ayana}, ${ritu} ऋतौ, ${masa} मासे, ${paksha} पक्षे, ${tithi} (${win.tithi.pakshaNumber}) तिथौ, ${vara}, ${nak} नक्षत्रे, ${yoga} योगे, ${karana} करणे, शुभ ${lagnaR} लग्ने (${win.timeRangeText} ${win.location.tzLabel}) — ${profName} (${panName})।`;
+    }
+    return `Swasti Shri Vijayabhyudaya Shalivahana Shaka ${fp.shakaYear}, ${samv} Nama Samvatsare, ${ayana}, ${ritu} Ritu, ${masa} Mase, ${paksha} Pakshe, ${tithi} (${win.tithi.pakshaNumber}) Tithau, ${vara}, ${nak} Nakshatre, ${yoga} Yoge, ${karana} Karane, Shubha ${lagnaR} Lagne (${win.timeRangeText} ${win.location.tzLabel}) — ${profName} (${win.representativeLagnaD60.name} D60, ${panName}).`;
   }
 
   function evaluateYajamanaReadiness(participants, refDate, location, ayanamshaId) {

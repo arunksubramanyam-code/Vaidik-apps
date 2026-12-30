@@ -117,10 +117,34 @@
     return `${pad2(ghatis)}-${pad2(vighatis)}`;
   }
 
+  function formatTimePrefixForLang(hour24, lang) {
+    const JI = root.ArunodayaJyotishaI18n;
+    const key = (hour24 >= 6 && hour24 < 12) ? 'MORNING'
+      : (hour24 >= 12 && hour24 < 16) ? 'NOON'
+        : (hour24 >= 16 && hour24 < 19) ? 'EVENING'
+          : (hour24 >= 19 && hour24 < 24) ? 'NIGHT' : 'PREDAWN';
+    if (JI && typeof JI.timePrefix === 'function') return JI.timePrefix(key, lang);
+    return kannadaTimePrefix(hour24);
+  }
+
+  function formatLocalizedClockWithPrefix(localHours, lang) {
+    const totalMin = ((Math.round(localHours * 60) % 1440) + 1440) % 1440;
+    const h24 = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    const l = lang || 'kn';
+    if (l === 'en') {
+      const suffix = h24 < 12 ? 'AM' : 'PM';
+      return `${h12}:${pad2(m)} ${suffix}`;
+    }
+    return `${formatTimePrefixForLang(h24, l)} ${h12}-${pad2(m)}`;
+  }
+
   function computeKalaWindows(sunriseHours, sunsetHours, weekday0Sun) {
     const dow = ((weekday0Sun % 7) + 7) % 7;
     const dinamana = Math.max(0, sunsetHours - sunriseHours);
     const segment = dinamana / 8.0;
+    const muhurtha = dinamana / 15.0; // Classical 15 daytime Muhurthas
     const windowFor = (n) => {
       const start = sunriseHours + (n - 1) * segment;
       const end = sunriseHours + n * segment;
@@ -132,12 +156,36 @@
         endLabel: formatHours12Hyphen(end)
       };
     };
+    const muhurthaWindow = (m1to15) => {
+      const start = sunriseHours + (m1to15 - 1) * muhurtha;
+      const end = sunriseHours + m1to15 * muhurtha;
+      return {
+        muhurthaNumber: m1to15,
+        startHours: start,
+        endHours: end,
+        startLabel: formatHours12Hyphen(start),
+        endLabel: formatHours12Hyphen(end)
+      };
+    };
+    // Classical South Indian daytime Durmuhurtha slot(s) (1-indexed out of 15 Muhurthas)
+    const DURMUHURTHA_BY_DOW = {
+      0: [14],        // Sun
+      1: [9, 12],     // Mon
+      2: [4],         // Tue (daytime slot)
+      3: [8],         // Wed
+      4: [6, 12],     // Thu
+      5: [4, 9],      // Fri
+      6: [1, 2]       // Sat
+    };
+    const durmuhurthas = (DURMUHURTHA_BY_DOW[dow] || [8]).map(muhurthaWindow);
     return {
       dinamanaHours: dinamana,
       segmentHours: segment,
       rahu: windowFor(RAHU_SEGMENT[dow]),
       yamaganda: windowFor(YAMAGANDA_SEGMENT[dow]),
-      gulika: windowFor(GULIKA_SEGMENT[dow])
+      gulika: windowFor(GULIKA_SEGMENT[dow]),
+      abhijit: muhurthaWindow(8), // 8th daytime Muhurtha (solar noon)
+      durmuhurthas
     };
   }
 
@@ -184,39 +232,142 @@
     return TITHIS_KN[Math.max(0, Math.min(14, pakshaNum - 1))];
   }
 
-  function buildWhatsAppText(p) {
+  function buildWhatsAppText(p, lang) {
+    const l = lang || p.lang || 'kn';
+    if (l === 'kn') {
+      return [
+        '🔯ಶ್ರೀಮಾತಾ🔯',
+        '🕉 ಶ್ರೀ ಶುಭಮಸ್ತು 🕉',
+        '_ಮಂಗಳಂದಿಶತುಮೇ ವಿನಾಯಕೋ_',
+        '_ಮಂಗಳಂದಿಶತುಮೇ ಸರಸ್ವತೀ |_',
+        '_ಮಂಗಳಂದಿಶತುಮೇ ಮಹೇಶ್ವರೋ_',
+        '_ಮಂಗಳಂದಿಶತುಮೇ ಮಹೇಶ್ವರೀ ||_',
+        '',
+        '_ತಿಥಿವಾರಂ ಚ ನಕ್ಷತ್ರಂ_',
+        '_ಯೋಗಂ ಚ ಕರಣಂ ತಥಾ |_',
+        '_ಏತತ್ಪಂಚ ಶುಭಂ ಚೈವ_',
+        '_ಪಂಚಾಂಗಂ ಶುದ್ಧಿ ಮದ್ಭವೇತ್ ||_',
+        '',
+        `_${p.locationName}_`,
+        `ಸೂ-ಉ (*${p.sunriseLabel}*)`,
+        `ಸೂ-ಅ (*${p.sunsetLabel}*)`,
+        '',
+        `ಶ್ರೀ ಮನ್ನೃಪ ಶಾಲಿವಾಹನ ಶಕವರ್ಷ ಗತಶಾಲಿ (${p.gataShali}) ವರ್ತಮಾನಶಾಲಿ (${p.vartamanaShali}) ಗತಕಲಿ (${p.gataKali}) ವರ್ತಮಾನಕಲಿ (${p.vartamanaKali}) ಸ್ವಸ್ತಿ ಶ್ರೀಮತು ಶ್ರೀ ${p.samvatsaraKn} ನಾಮ ಸಂವತ್ಸರ ${p.ayanaKn} ${p.rituKn} ಋತು ${p.masaKn} ಮಾಸ ${p.pakshaKn} ಪಕ್ಷ *${p.tithiKn} (${p.tithiEndLabel})* *${p.varaKn}* *${p.nakshatraKn} (${p.nakshatraEndLabel})* *${p.yogaKn} (${p.yogaGv})* *${p.karanaKn} (${p.karanaGv})* *ವಿಷಂ (${p.vishamGv})* *ಅಮೃ (${p.amritaGv})* *ಲ, ಶಿ (${p.lagnaSheshaGv})*`,
+        '',
+        '_ತಿಥೇಶ್ಚಶ್ರಿಯಮಾಪ್ನೋತಿ ವಾರಾದಾಯುಷ್ಯವರ್ಧನಂ | ನಕ್ಷತ್ರಾಧ್ಧರತೇಪಾಪಂ ಯೋಗಾದ್ರೋಗನಿವಾರಣಂ | ಕರಣಾತ್ಕಾರ್ಯಸಿದ್ಧಿಶ್ಚ ಪಂಚಾಂಗ ಫಲಮುತ್ತಮಂ || ಏತೇಷಾಂ ಶ್ರವಣಾನ್ನಿತ್ಯಂ ಗಂಗಾಸ್ನಾನಫಲಂ ಲಭೇತ್ ||_',
+        '',
+        `_ರಾಹುಕಾಲ *${p.rahu.startLabel} - ${p.rahu.endLabel}*,_`,
+        `_ಯಮಗಂಡಕಾಲ *${p.yamaganda.startLabel} - ${p.yamaganda.endLabel}*,_`,
+        `_ಗುಳಿಕಕಾಲ *${p.gulika.startLabel} - ${p.gulika.endLabel}*,_`,
+        '',
+        '_ಸರ್ವಾಬಾಧಾ ವಿನಿರ್ಮುಕ್ತೋ ಧನಧಾನ್ಯ ಸಮನ್ವಿತಃ | ಮನುಷ್ಯೋಮತ್ಪ್ರಸಾದೇನ ಭವಿಷ್ಯತಿ ನ ಸಂಶಯಃ ||_',
+        '',
+        '_|| ಕಲ್ಯಾಣಮಸ್ತು ||_'
+      ].join('\n');
+    }
+    const JI = root.ArunodayaJyotishaI18n;
+    const k = (id) => JI ? JI.kala(id, l) : id;
+    if (l === 'hi' || l === 'sa') {
+      const endLine = l === 'sa' ? '_|| कल्याणमस्तु ||_' : '_|| कल्याणमस्तु ||_';
+      const titleLine = l === 'sa' ? '🕉 श्री शुभमस्तु 🕉' : '🕉 श्री शुभमस्तु 🕉';
+      const shloka1 = [
+        '_मङ्गलं दिशतु मे विनायको_',
+        '_मङ्गलं दिशतु मे सरस्वती |_',
+        '_मङ्गलं दिशतु मे महेश्वरो_',
+        '_मङ्गलं दिशतु मे महेश्वरी ||_'
+      ].join('\n');
+      return [
+        '🔯 श्रीमाता 🔯',
+        titleLine,
+        shloka1,
+        '',
+        `_${p.locationName}_ · ${p.dateIso}`,
+        `${k('SUNRISE_SHORT')} (*${p.sunriseLabel}*) · ${k('SUNSET_SHORT')} (*${p.sunsetLabel}*)`,
+        '',
+        `शालिवाहन शक: (${p.gataShali}-${p.vartamanaShali}) | कलियुग: (${p.gataKali}-${p.vartamanaKali})`,
+        `${p.samvatsara} नाम संवत्सर, ${p.ayana}, ${p.ritu} ऋतु, ${p.masa} मास, ${p.paksha} पक्ष`,
+        `*${p.tithi} (${p.tithiEndLabel})* · *${p.vara}* · *${p.nakshatra} (${p.nakshatraEndLabel})* · *${p.yoga} (${p.yogaGv})* · *${p.karana} (${p.karanaGv})*`,
+        `*${k('VARJYAM')} (${p.vishamGv})* · *${k('AMRITA')} (${p.amritaGv})* · *${k('LAGNA_SHESHA')} (${p.lagnaSheshaGv})*`,
+        '',
+        `_${k('RAHU')} *${p.rahu.startLabel} - ${p.rahu.endLabel}*,_`,
+        `_${k('YAMAGANDA')} *${p.yamaganda.startLabel} - ${p.yamaganda.endLabel}*,_`,
+        `_${k('GULIKA')} *${p.gulika.startLabel} - ${p.gulika.endLabel}*,_`,
+        '',
+        '_तिथेश्च श्रियमाप्नोति वारादायुष्यवर्धनम् | नक्षत्राद्धरते पापं योगाद्रोगनिवारणम् | करणात्कार्यसिद्धिश्‍च पञ्चाङ्गफलमुत्तमम् ||_',
+        '',
+        endLine
+      ].join('\n');
+    }
+    if (l === 'te') {
+      return [
+        '🔯 శ్రీమాతా 🔯',
+        '🕉 శ్రీ శుభమస్తు 🕉',
+        '_మంగళం దిశతు మే వినాయకో_',
+        '_మంగళం దిశతు మే సరస్వతీ |_',
+        '',
+        `_${p.locationName}_ · ${p.dateIso}`,
+        `${k('SUNRISE_SHORT')} (*${p.sunriseLabel}*) · ${k('SUNSET_SHORT')} (*${p.sunsetLabel}*)`,
+        '',
+        `శాలివాహన శకం (${p.gataShali}-${p.vartamanaShali}) | కలియుగం (${p.gataKali}-${p.vartamanaKali})`,
+        `${p.samvatsara} నామ సంవత్సరం, ${p.ayana}, ${p.ritu} ఋతువు, ${p.masa} మాసం, ${p.paksha} పక్షం`,
+        `*${p.tithi} (${p.tithiEndLabel})* · *${p.vara}* · *${p.nakshatra} (${p.nakshatraEndLabel})* · *${p.yoga} (${p.yogaGv})* · *${p.karana} (${p.karanaGv})*`,
+        `*${k('VARJYAM')} (${p.vishamGv})* · *${k('AMRITA')} (${p.amritaGv})* · *${k('LAGNA_SHESHA')} (${p.lagnaSheshaGv})*`,
+        '',
+        `_${k('RAHU')} *${p.rahu.startLabel} - ${p.rahu.endLabel}*,_`,
+        `_${k('YAMAGANDA')} *${p.yamaganda.startLabel} - ${p.yamaganda.endLabel}*,_`,
+        `_${k('GULIKA')} *${p.gulika.startLabel} - ${p.gulika.endLabel}*,_`,
+        '',
+        '_|| కళ్యాణమస్తు ||_'
+      ].join('\n');
+    }
+    if (l === 'ta') {
+      return [
+        '🔯 ஸ்ரீமாதா 🔯',
+        '🕉 ஸ்ரீ சுபமஸ்து 🕉',
+        '_மங்களம் திசது மே விநாயகோ_',
+        '_மங்களம் திசது மே சரஸ்வதீ |_',
+        '',
+        `_${p.locationName}_ · ${p.dateIso}`,
+        `${k('SUNRISE_SHORT')} (*${p.sunriseLabel}*) · ${k('SUNSET_SHORT')} (*${p.sunsetLabel}*)`,
+        '',
+        `சாலிவாஹன சகம் (${p.gataShali}-${p.vartamanaShali}) | கலியுகம் (${p.gataKali}-${p.vartamanaKali})`,
+        `${p.samvatsara} நாம சம்வத்ஸரம், ${p.ayana}, ${p.ritu} ருது, ${p.masa} மாதம், ${p.paksha} பக்ஷம்`,
+        `*${p.tithi} (${p.tithiEndLabel})* · *${p.vara}* · *${p.nakshatra} (${p.nakshatraEndLabel})* · *${p.yoga} (${p.yogaGv})* · *${p.karana} (${p.karanaGv})*`,
+        `*${k('VARJYAM')} (${p.vishamGv})* · *${k('AMRITA')} (${p.amritaGv})* · *${k('LAGNA_SHESHA')} (${p.lagnaSheshaGv})*`,
+        '',
+        `_${k('RAHU')} *${p.rahu.startLabel} - ${p.rahu.endLabel}*,_`,
+        `_${k('YAMAGANDA')} *${p.yamaganda.startLabel} - ${p.yamaganda.endLabel}*,_`,
+        `_${k('GULIKA')} *${p.gulika.startLabel} - ${p.gulika.endLabel}*,_`,
+        '',
+        '_|| கல்யாணமஸ்து ||_'
+      ].join('\n');
+    }
+    // English (consistent classical transliteration)
     return [
-      '🔯ಶ್ರೀಮಾತಾ🔯',
-      '🕉 ಶ್ರೀ ಶುಭಮಸ್ತು 🕉',
-      '_ಮಂಗಳಂದಿಶತುಮೇ ವಿನಾಯಕೋ_ ',
-      '_ಮಂಗಳಂದಿಶತುಮೇ ಸರಸ್ವತೀ |_',
-      '_ಮಂಗಳಂದಿಶತುಮೇ ಮಹೇಶ್ವರೋ_ ',
-      '_ಮಂಗಳಂದಿಶತುಮೇ ಮಹೇಶ್ವರೀ ||_',
+      'Shree Mata',
+      'Shree Shubhamastu',
+      '_Mangalam dishatu me Vinayako_',
+      '_Mangalam dishatu me Saraswati |_',
       '',
-      '_ತಿಥಿವಾರಂ ಚ ನಕ್ಷತ್ರಂ_',
-      '_ಯೋಗಂ ಚ  ಕರಣಂ ತಥಾ_|',
-      '_ಏತತ್ಪಂಚ ಶುಭಂ ಚೈವ_',
-      '_ಪಂಚಾಂಗಂ ಶುದ್ಧಿ ಮದ್ಭವೇತ್_||',
+      `_${p.locationName}_ · ${p.dateIso}`,
+      `${k('SUNRISE')} (*${p.sunriseLabel}*) · ${k('SUNSET')} (*${p.sunsetLabel}*)`,
       '',
-      `_${p.locationName}_`,
-      `ಸೂ-ಉ (*${p.sunriseLabel}*)`,
-      `ಸೂ-ಅ (*${p.sunsetLabel}*)`,
+      `Shalivahana Shaka: (${p.gataShali}-${p.vartamanaShali}) | Kali Yuga: (${p.gataKali}-${p.vartamanaKali})`,
+      `${p.samvatsara} Nama Samvatsara, ${p.ayana}, ${p.ritu} Ritu, ${p.masa} Masa, ${p.paksha} Paksha`,
+      `*${p.tithi} (${p.tithiEndLabel})* · *${p.vara}* · *${p.nakshatra} (${p.nakshatraEndLabel})* · *${p.yoga} (${p.yogaGv})* · *${p.karana} (${p.karanaGv})*`,
+      `*${k('VARJYAM')} (${p.vishamGv})* · *${k('AMRITA')} (${p.amritaGv})* · *${k('LAGNA_SHESHA')} (${p.lagnaSheshaGv})*`,
       '',
-      `ಶ್ರೀ ಮನ್ನೃಪ ಶಾಲಿವಾಹನ ಶಕವರ್ಷ ಗತಶಾಲಿ (${p.gataShali}) ವರ್ತಮಾನಶಾಲಿ (${p.vartamanaShali}) ಗತಕಲಿ (${p.gataKali}) ವರ್ತಮಾನಕಲಿ (${p.vartamanaKali}) ಸ್ವಸ್ತಿ ಶ್ರೀಮತು ಶ್ರೀ ${p.samvatsaraKn} ನಾಮ ಸಂವತ್ಸರ ${p.ayanaKn} ${p.rituKn} ಋತು ${p.masaKn} ಮಾಸ ${p.pakshaKn} ಪಕ್ಷ *${p.tithiKn} (${p.tithiEndLabel})* *${p.varaKn}* *${p.nakshatraKn} (${p.nakshatraEndLabel})* *${p.yogaKn} (${p.yogaGv})* *${p.karanaKn} (${p.karanaGv})* *ವಿಷಂ (${p.vishamGv})* *ಅಮೃ (${p.amritaGv})* *ಲ, ಶಿ (${p.lagnaSheshaGv})*`,
+      `_${k('RAHU')}: *${p.rahu.startLabel} - ${p.rahu.endLabel}*,_`,
+      `_${k('YAMAGANDA')}: *${p.yamaganda.startLabel} - ${p.yamaganda.endLabel}*,_`,
+      `_${k('GULIKA')}: *${p.gulika.startLabel} - ${p.gulika.endLabel}*,_`,
       '',
-      '_ತಿಥೇಶ್ಚಶ್ರಿಯಮಾಪ್ನೋತಿ ವಾರಾದಾಯುಷ್ಯವರ್ಧನಂ | ನಕ್ಷತ್ರಾಧ್ಧರತೇಪಾಪಂ ಯೋಗಾದ್ರೋಗನಿವಾರಣಂ | ಕರಣಾತ್ಕಾರ್ಯಸಿದ್ಧಿಶ್ಚ ಪಂಚಾಂಗ ಫಲಮುತ್ತಮಂ || ಏತೇಷಾಂ ಶ್ರವಣಾನ್ನಿತ್ಯಂ ಗಂಗಾಸ್ನಾನಫಲಂ ಲಭೇತ್ ||_ ',
-      '',
-      `_ರಾಹುಕಾಲ *${p.rahu.startLabel} - ${p.rahu.endLabel}*,_`,
-      `_ಯಮಗಂಡಕಾಲ *${p.yamaganda.startLabel} - ${p.yamaganda.endLabel}*,_  `,
-      `_ಗುಳಿಕಕಾಲ *${p.gulika.startLabel} - ${p.gulika.endLabel}*,_`,
-      '',
-      '_ಸರ್ವಾಬಾಧಾ ವಿನಿರ್ಮುಕ್ತೋ ಧನಧಾನ್ಯ ಸಮನ್ವಿತಃ |_ _ಮನುಷ್ಯೋಮತ್ಪ್ರಸಾದೇನ ಭವಿಷ್ಯತಿ ನ ಸಂಶಯಃ ||_',
-      '',
-      '_|| ಕಲ್ಯಾಣಮಸ್ತು ||_'
+      '_|| Kalyanamasthu ||_'
     ].join('\n');
   }
 
-  function generate(date, location, ayanamshaId) {
+  function generate(date, location, ayanamshaId, lang) {
+    const JI = root.ArunodayaJyotishaI18n;
+    const activeLang = JI ? JI.normLang(lang || 'kn') : (lang || 'kn');
     const loc = location || E.LOCATION_PRESETS[0];
     const ayan = ayanamshaId || 'LAHIRI';
     const d = (date && typeof date.year === 'number')
@@ -251,7 +402,6 @@
     } else if (d.month >= 5) {
       gataShali = d.year - 78;
     } else {
-      // In March or April: Ugadi has started if the lunar month is Chaitra (0) or Vaishakha (1)
       gataShali = (masaIdx === 0 || masaIdx === 1) ? d.year - 78 : d.year - 79;
     }
     const vartamanaShali = gataShali + 1;
@@ -281,7 +431,8 @@
     const tithiKn = tithiKnByAbs(tithiAbs);
     const jdTithiEnd = findBoundaryJd(jdSunrise, 1, 1.5, 1.0, tithiIndexFn);
     const tithiEndLocalHours = (jdTithiEnd - jd0hLocalUt) * 24.0;
-    const tithiEndLabel = formatKannadaClockWithPrefix(tithiEndLocalHours);
+    const tithiEndLabelKn = formatKannadaClockWithPrefix(tithiEndLocalHours);
+    const tithiEndLabel = formatLocalizedClockWithPrefix(tithiEndLocalHours, activeLang);
 
     // Nakshatra at Sunrise + End Time + Varjyam/Amrita
     const nakSpan = 360.0 / 27.0;
@@ -291,7 +442,8 @@
     const jdNakStart = findBoundaryJd(jdSunrise, -1, 1.5, 1.0, nakIndexFn);
     const jdNakEnd = findBoundaryJd(jdSunrise, 1, 1.5, 1.0, nakIndexFn);
     const nakEndLocalHours = (jdNakEnd - jd0hLocalUt) * 24.0;
-    const nakshatraEndLabel = formatKannadaClockWithPrefix(nakEndLocalHours);
+    const nakshatraEndLabelKn = formatKannadaClockWithPrefix(nakEndLocalHours);
+    const nakshatraEndLabel = formatLocalizedClockWithPrefix(nakEndLocalHours, activeLang);
 
     // Yoga at Sunrise + Ghati-Vighati remaining
     const yogaIndexFn = (jd) => {
@@ -315,7 +467,7 @@
     const karanaRemHours = Math.max(0, (jdKaranaEnd - jdSunrise) * 24.0);
     const karanaGv = formatGhatiVighati(karanaRemHours);
 
-    // Varjyam (ವಿಷಂ) & Amrita Kala (ಅಮೃ) in Ghati-Vighati from Sunrise
+    // Varjyam & Amrita Kala in Ghati-Vighati from Sunrise
     const nakDurDays = Math.max(0.5, jdNakEnd - jdNakStart);
     const nextNakIdx0 = (nakIdx0 + 1) % 27;
     const jdNextNakEnd = findBoundaryJd(jdNakEnd + 0.002, 1, 1.5, 1.0, nakIndexFn);
@@ -333,7 +485,7 @@
     const vishamGv = formatGhatiVighati(resolveGhatiOffsetHours(VARJYAM_START_GHATI));
     const amritaGv = formatGhatiVighati(resolveGhatiOffsetHours(AMRITA_START_GHATI));
 
-    // Lagna Shesha (ಲ, ಶಿ) at Sunrise in Ghati-Vighati
+    // Lagna Shesha at Sunrise in Ghati-Vighati
     const lagnaSignIndexFn = (jd) => {
       const ch = E.computePlacidusChart(snapAt(jd), loc.latitude, loc.longitude);
       return Math.max(0, Math.min(11, Math.floor(norm360(ch.ascendantSidereal) / 30.0)));
@@ -342,10 +494,23 @@
     const lagnaSheshaHours = Math.max(0, (jdLagnaEnd - jdSunrise) * 24.0);
     const lagnaSheshaGv = formatGhatiVighati(lagnaSheshaHours);
 
-    // Exact Sooryodaya-based Rahu, Yamaganda, Gulika Kala (Dinamana / 8)
+    // Exact Sooryodaya-based Rahu, Yamaganda, Gulika, Abhijit & Durmuhurtha
     const kalas = computeKalaWindows(sunrise, sunset, dow);
 
+    // Localized names via centralized ArunodayaJyotishaI18n (zero English leaks in Indic modes)
+    const samvatsara = JI && JI.samvatsara ? JI.samvatsara(samvIdx, activeLang) : samvatsaraKn;
+    const ayana = JI ? JI.ayana(isUttarayana, false, activeLang) : ayanaKn;
+    const ritu = JI ? (JI.RITUS[activeLang] || JI.RITUS.en)[rituIdx] : rituKn;
+    const masa = JI ? (JI.MASAS[activeLang] || JI.MASAS.en)[masaIdx] : masaKn;
+    const paksha = JI ? JI.paksha(isShukla, activeLang) : pakshaKn;
+    const tithi = JI && JI.tithiByAbs ? JI.tithiByAbs(tithiAbs, activeLang) : tithiKn;
+    const vara = JI && JI.varaFull ? JI.varaFull(dow, activeLang) : varaKn;
+    const nakshatra = JI ? JI.nakshatra(nakIdx0, activeLang)[0] : nakshatraKn;
+    const yoga = JI ? JI.yoga(yogaIdx0, activeLang) : yogaKn;
+    const karana = JI && JI.karanaByHalf ? JI.karanaByHalf(karanaIdx0 + 1, activeLang) : karanaKn;
+
     const payload = {
+      lang: activeLang,
       dateIso: d.formatIso(),
       locationName: loc.name || 'Bengaluru',
       sunriseHours: sunrise,
@@ -356,16 +521,28 @@
       vartamanaShali,
       gataKali,
       vartamanaKali,
+      samvatsara,
+      ayana,
+      ritu,
+      masa,
+      paksha,
+      tithi,
+      vara,
+      nakshatra,
+      yoga,
+      karana,
       samvatsaraKn,
       ayanaKn,
       rituKn,
       masaKn,
       pakshaKn,
       tithiKn,
-      tithiEndLabel,
+      tithiEndLabel: activeLang === 'kn' ? tithiEndLabelKn : tithiEndLabel,
+      tithiEndLabelKn,
       varaKn,
       nakshatraKn,
-      nakshatraEndLabel,
+      nakshatraEndLabel: activeLang === 'kn' ? nakshatraEndLabelKn : nakshatraEndLabel,
+      nakshatraEndLabelKn,
       yogaKn,
       yogaGv,
       karanaKn,
@@ -377,10 +554,18 @@
       segmentHours: kalas.segmentHours,
       rahu: kalas.rahu,
       yamaganda: kalas.yamaganda,
-      gulika: kalas.gulika
+      gulika: kalas.gulika,
+      abhijit: kalas.abhijit,
+      durmuhurthas: kalas.durmuhurthas
     };
 
-    payload.text = buildWhatsAppText(payload);
+    payload.sankalpaCompact = JI && JI.buildSankalpaCompact
+      ? JI.buildSankalpaCompact(payload, activeLang)
+      : `${samvatsara} nama samvatsare, ${ayana} ayane, ${ritu} ritau, ${masa} mase, ${paksha} pakshe, ${tithi} tithau, ${vara} vasare, ${nakshatra} nakshatre, ${yoga} yoge, ${karana} karane`;
+    payload.sankalpaFull = JI && JI.buildSankalpaFull
+      ? JI.buildSankalpaFull(payload, activeLang)
+      : payload.sankalpaCompact;
+    payload.text = buildWhatsAppText(payload, activeLang);
     return payload;
   }
 
@@ -389,6 +574,7 @@
     computeKalaWindows,
     formatHours12Hyphen,
     formatKannadaClockWithPrefix,
+    formatLocalizedClockWithPrefix,
     kannadaTimePrefix,
     formatGhatiVighati,
     buildWhatsAppText

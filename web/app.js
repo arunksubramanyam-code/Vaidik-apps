@@ -1132,7 +1132,7 @@
           </div>
           <div class="grid-2" style="margin-top:12px">
             <label class="field ${fCls}">${esc(tr.hpBirthDate || 'Birth Date')}
-              <input type="date" class="input" id="hpBirthDate" value="${esc(h.birthDateIso)}" />
+              <input type="date" class="input" id="hpBirthDate" min="1900-01-01" max="2100-12-31" value="${esc(h.birthDateIso)}" />
             </label>
             <label class="field ${fCls}">${esc(tr.hpBirthTime || 'Birth Time')}
               <input type="time" class="input" step="60" id="hpBirthTime" value="${esc(h.birthTime)}" />
@@ -1255,7 +1255,21 @@
 
     el.innerHTML = stageBar + bodyHtml;
 
+    const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+    const TIME_RE = /^\d{2}:\d{2}$/;
+    const syncStage1Fields = () => {
+      if (stage !== 1) return;
+      const read = (id) => document.getElementById(id);
+      const nEl = read('hpName'); if (nEl) h.name = nEl.value;
+      const gEl = read('hpGotra'); if (gEl) h.gotra = gEl.value;
+      const fEl = read('hpFather'); if (fEl) h.fatherName = fEl.value;
+      const mEl = read('hpMother'); if (mEl) h.motherName = mEl.value;
+      const dEl = read('hpBirthDate'); if (dEl && ISO_DATE_RE.test(dEl.value)) h.birthDateIso = dEl.value;
+      const tEl = read('hpBirthTime'); if (tEl && TIME_RE.test(tEl.value)) h.birthTime = tEl.value;
+    };
+
     el.querySelectorAll('[data-hp-stage]').forEach((btn) => btn.onclick = () => {
+      syncStage1Fields();
       h.stage = Number(btn.dataset.hpStage);
       render();
     });
@@ -1274,9 +1288,21 @@
       const hpEditAstro = document.getElementById('hpEditAstroBtn');
       if (hpEditAstro) hpEditAstro.onclick = () => openAstroProfileModal();
       const bDate = document.getElementById('hpBirthDate');
-      if (bDate) bDate.onchange = () => { if (bDate.value) h.birthDateIso = bDate.value; };
+      if (bDate) {
+        const commitDate = () => {
+          if (ISO_DATE_RE.test(bDate.value)) h.birthDateIso = bDate.value;
+        };
+        bDate.oninput = commitDate;
+        bDate.onchange = commitDate;
+      }
       const bTime = document.getElementById('hpBirthTime');
-      if (bTime) bTime.onchange = () => { if (bTime.value) h.birthTime = bTime.value; };
+      if (bTime) {
+        const commitTime = () => {
+          if (TIME_RE.test(bTime.value)) h.birthTime = bTime.value;
+        };
+        bTime.oninput = commitTime;
+        bTime.onchange = commitTime;
+      }
 
       const pSearch = document.getElementById('hpPlaceSearch');
       const pResults = document.getElementById('hpPlaceResults');
@@ -1359,10 +1385,12 @@
         if (node) node.oninput = applyManualPlace;
       });
       el.querySelectorAll('[data-hp-gender]').forEach((btn) => btn.onclick = () => {
+        syncStage1Fields();
         h.genderId = btn.dataset.hpGender;
         render();
       });
       document.getElementById('hpToPreviewBtn').onclick = () => {
+        syncStage1Fields();
         h.stage = 2;
         render();
         window.scrollTo({ top: 0, behavior: 'smooth' });

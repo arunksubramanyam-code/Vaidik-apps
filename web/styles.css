@@ -214,6 +214,7 @@ html, body {
   padding: 4px 2px;
   cursor: pointer;
   max-width: 158px;
+  color-scheme: dark;
 }
 .lang-select option {
   background: #3E1211;
@@ -353,7 +354,7 @@ html, body {
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 10px; min-width: 0; }
 .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: 8px; min-width: 0; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 0.78rem; font-weight: 600; color: var(--muted); min-width: 0; }
-.input, select {
+.input, select:not(.lang-select) {
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -364,7 +365,31 @@ html, body {
   font-family: var(--font-ui);
   background: #FFFDFB;
   color: var(--ink);
+  color-scheme: light;
   min-height: 44px;
+}
+input[type="date"].input,
+input[type="time"].input {
+  background-color: #FFFDFB;
+  color: var(--ink);
+  -webkit-text-fill-color: var(--ink);
+  color-scheme: light;
+  cursor: text;
+  position: relative;
+  z-index: 1;
+}
+input[type="date"].input::-webkit-calendar-picker-indicator,
+input[type="time"].input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.9;
+  filter: none;
+  padding: 4px;
+  border-radius: 6px;
+}
+input[type="date"].input::-webkit-calendar-picker-indicator:hover,
+input[type="time"].input::-webkit-calendar-picker-indicator:hover {
+  background: rgba(107, 25, 22, 0.1);
+  opacity: 1;
 }
 
 .btn-primary { background: var(--maroon); color: #FFF6EA; border: none; border-radius: 10px; padding: 10px 16px; font-size: 0.9rem; font-weight: 600; cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }

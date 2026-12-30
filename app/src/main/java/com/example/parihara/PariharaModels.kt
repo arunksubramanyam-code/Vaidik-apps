@@ -71,10 +71,31 @@ data class PrescribedTextItem(
     val category: String = "General",
     val language: String = "en",
     val textContent: String = "",
+    val sourceContent: String = "",
+    val sourceScript: String = "",
+    val customContent: String? = null,
     val repetitions: String = "",
     val durationDays: String = "",
     val notes: String = ""
-)
+) {
+    val rawSourceContent: String
+        get() = sourceContent.ifEmpty { textContent }
+
+    val effectiveSourceScript: String
+        get() = sourceScript.ifEmpty { language }
+
+    fun resolvedText(targetAppLang: String): String =
+        customContent ?: ScriptConverter.convertPariharaText(rawSourceContent, effectiveSourceScript, targetAppLang)
+
+    fun conversionBadge(targetAppLang: String): String {
+        if (customContent != null) return ""
+        val detected = ScriptConverter.detectSourceScript(rawSourceContent)
+        val src = detected ?: ScriptConverter.normalizeScriptCode(effectiveSourceScript)
+        val tgt = ScriptConverter.normalizeScriptCode(targetAppLang).ifEmpty { "iso15919" }
+        if (src.isEmpty() || src == "iso15919" || src == tgt) return ""
+        return "${ScriptConverter.scriptShortLabel(src)} → ${ScriptConverter.scriptShortLabel(tgt)}"
+    }
+}
 
 data class AttachedPdfItem(
     val uid: String = UUID.randomUUID().toString(),

@@ -580,6 +580,7 @@ class PariharaViewModel : ViewModel() {
                 )
             }
         } else {
+            val srcScript = item.language.ifBlank { ScriptConverter.detectSourceScript(item.textContent) ?: "en" }
             _uiState.update {
                 it.copy(
                     prescribedTextItems = it.prescribedTextItems + PrescribedTextItem(
@@ -587,7 +588,10 @@ class PariharaViewModel : ViewModel() {
                         title = item.title,
                         category = item.category,
                         language = item.language,
-                        textContent = item.textContent
+                        textContent = item.textContent,
+                        sourceContent = item.textContent,
+                        sourceScript = srcScript,
+                        customContent = null
                     ),
                     statusMessage = "Inserted text remedy: ${item.title}",
                     statusIsError = false
@@ -602,7 +606,10 @@ class PariharaViewModel : ViewModel() {
                 prescribedTextItems = it.prescribedTextItems + PrescribedTextItem(
                     title = "Custom Parihara",
                     category = "General",
-                    language = defaultLanguage
+                    language = defaultLanguage,
+                    sourceScript = defaultLanguage,
+                    sourceContent = "",
+                    customContent = ""
                 )
             )
         }
@@ -611,6 +618,16 @@ class PariharaViewModel : ViewModel() {
     fun updateTextItem(updated: PrescribedTextItem) {
         _uiState.update { s ->
             s.copy(prescribedTextItems = s.prescribedTextItems.map { if (it.uid == updated.uid) updated else it })
+        }
+    }
+
+    fun resetTextItemToAppLanguage(uid: String) {
+        _uiState.update { s ->
+            s.copy(
+                prescribedTextItems = s.prescribedTextItems.map {
+                    if (it.uid == uid) it.copy(customContent = null, textContent = it.rawSourceContent) else it
+                }
+            )
         }
     }
 

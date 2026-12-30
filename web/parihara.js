@@ -19,6 +19,12 @@ import {
   resolveFinalCategory,
   generateTemplateCsv
 } from './parihara-csv.js';
+import {
+  convertPariharaText,
+  detectSourceScript,
+  normalizeScriptCode,
+  scriptShortLabel
+} from './script-converter.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyBzblW3NqaskodiGma_8SmGvHIJ28XpYoA",
@@ -248,6 +254,30 @@ function readAstroProfile() {
 function langLabel(code) {
   const found = LANGUAGES.find((l) => l.code === code);
   return found ? found.label.split(' ')[0] : String(code || 'en').toUpperCase();
+}
+
+function getActiveAppLang() {
+  return (window.ArunodayaAppBridge && typeof window.ArunodayaAppBridge.getLang === 'function')
+    ? window.ArunodayaAppBridge.getLang()
+    : 'en';
+}
+
+function getPrescribedDisplayText(item, appLang) {
+  if (!item) return '';
+  if (item.customContent !== null && item.customContent !== undefined) {
+    return item.customContent;
+  }
+  const raw = item.sourceContent !== undefined ? item.sourceContent : (item.text_content || '');
+  const srcScript = item.sourceScript || item.language || detectSourceScript(raw) || 'en';
+  return convertPariharaText(raw, srcScript, appLang);
+}
+
+function getConversionBadgeText(sourceContent, sourceScript, appLang) {
+  const detected = detectSourceScript(sourceContent);
+  const srcNorm = detected || normalizeScriptCode(sourceScript);
+  const tgtNorm = normalizeScriptCode(appLang) || 'iso15919';
+  if (!srcNorm || srcNorm === 'iso15919' || srcNorm === tgtNorm) return '';
+  return `${scriptShortLabel(srcNorm)} → ${scriptShortLabel(tgtNorm)}`;
 }
 
 function getAllCategories() {
@@ -784,13 +814,18 @@ function insertRepositoryItem(item) {
       : `Attached PDF: ${item.title}`;
     state.pdfStatusTone = 'ok';
   } else {
+    const rawContent = item.text_content || '';
+    const srcScript = item.language || detectSourceScript(rawContent) || 'en';
     state.prescription.textItems.push({
       uid: nextUid(),
       sourceId: item.id,
       title: item.title,
       category: item.category,
       language: item.language,
-      text_content: item.text_content,
+      sourceScript: srcScript,
+      sourceContent: rawContent,
+      customContent: null,
+      text_content: rawContent,
       repetitions: '',
       durationDays: '',
       notes: ''
@@ -802,12 +837,16 @@ function insertRepositoryItem(item) {
 }
 
 function addCustomTextRemedy() {
+  const activeLang = getActiveAppLang();
   state.prescription.textItems.push({
     uid: nextUid(),
     sourceId: null,
     title: 'Custom Parihara',
     category: 'General',
-    language: (window.ArunodayaAppBridge && window.ArunodayaAppBridge.getLang()) || 'en',
+    language: activeLang,
+    sourceScript: activeLang,
+    sourceContent: '',
+    customContent: '',
     text_content: '',
     repetitions: '',
     durationDays: '',
@@ -1087,6 +1126,7 @@ async function renderCoverPagesAsPngBytes() {
   ctx.stroke();
   y += 28;
 
+  const activeLang = getActiveAppLang();
   if (!rx.textItems.length) {
     ctx.fillStyle = '#62534A';
     ctx.font = canvasFontStack(false, 21);
@@ -1095,7 +1135,8 @@ async function renderCoverPagesAsPngBytes() {
   } else {
     rx.textItems.forEach((item, idx) => {
       ctx.font = canvasFontStack(false, 21);
-      const bodyLines = wrapCanvasText(ctx, item.text_content || '', contentW - 36);
+      const resolvedText = getPrescribedDisplayText(item, activeLang);
+      const bodyLines = wrapCanvasText(ctx, resolvedText, contentW - 36);
       const metaParts = [];
       if (item.category) metaParts.push(item.category);
       if (item.repetitions && item.repetitions.trim()) metaParts.push(`Count: ${item.repetitions.trim()}`);
@@ -1681,6 +1722,7 @@ function renderView(container) {
   }
 
   const rx = state.prescription;
+  const activeLang = getActiveAppLang();
   const astro = readAstroProfile();
   const hasAstro = Boolean(astro && (astro.name || astro.title || astro.phone || astro.city));
   const filtered = filterRepository(state.repository, state.searchQuery, state.categoryFilter);
@@ -1694,29 +1736,45 @@ function renderView(container) {
     : state.repoError
       ? `<div class="parihara-alert is-error">${esc(state.repoError)}</div>`
       : filtered.length
-        ? filtered.map((item) => `
+        ? filtered.map((item) => {
+          const previewConverted = item.type === 'text' && item.text_content
+            ? convertPariharaText(item.text_content, item.language, activeLang)
+            : '';
+          const convBadge = item.type === 'text'
+            ? getConversionBadgeText(item.text_content, item.language, activeLang)
+            : '';
+          return `
           <div class="parihara-item">
             <div class="parihara-item-main">
               <div class="row" style="gap:6px;flex-wrap:wrap">
                 <strong>${esc(item.title)}</strong>
                 <span class="badge ${item.type === 'pdf' ? 'badge-warn' : 'badge-ok'}">${item.type === 'pdf' ? 'PDF' : 'Text'}</span>
+                ${convBadge ? `<span class="tag-chip">${esc(convBadge)}</span>` : ''}
               </div>
               <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">
                 <span class="tag-chip">${esc(item.category)}</span>
                 <span class="tag-chip">${esc(langLabel(item.language))}</span>
                 ${item.tags.map((t) => `<span class="tag-chip tag-muted">#${esc(t)}</span>`).join('')}
               </div>
-              ${item.type === 'text' && item.text_content ? `<p class="parihara-snippet">${esc(item.text_content.slice(0, 140))}${item.text_content.length > 140 ? '…' : ''}</p>` : ''}
+              ${previewConverted ? `<p class="parihara-snippet">${esc(previewConverted.slice(0, 140))}${previewConverted.length > 140 ? '…' : ''}</p>` : ''}
             </div>
             <div class="parihara-item-actions">
               ${item.type === 'pdf' && isSafePdfUrl(item.pdf_url) ? `<button type="button" class="btn-outline parihara-sm-btn" data-rx-preview="${esc(item.pdf_url)}">Preview</button>` : ''}
               <button type="button" class="btn-primary parihara-sm-btn" data-rx-insert="${esc(item.id)}">Insert</button>
             </div>
           </div>
-        `).join('')
+        `;
+        }).join('')
         : '<p class="muted">No matching remedies found. Try another search or add a new Parihara.</p>';
 
-  const textItemsHtml = rx.textItems.map((it, idx) => `
+  const textItemsHtml = rx.textItems.map((it, idx) => {
+    const isManual = it.customContent !== null && it.customContent !== undefined;
+    const rawSrc = it.sourceContent !== undefined ? it.sourceContent : (it.text_content || '');
+    const srcScript = it.sourceScript || it.language || 'en';
+    const displayText = getPrescribedDisplayText(it, activeLang);
+    const convBadge = !isManual ? getConversionBadgeText(rawSrc, srcScript, activeLang) : '';
+    const canReset = Boolean(rawSrc);
+    return `
     <div class="prescribed-card" data-rx-text-card="${esc(it.uid)}">
       <div class="row between" style="gap:8px;align-items:flex-start">
         <input type="text" class="input prescribed-title-input" data-rx-tfield="title" data-rx-uid="${esc(it.uid)}" value="${esc(it.title)}" aria-label="Remedy title" />
@@ -1734,14 +1792,23 @@ function renderView(container) {
           <input type="text" class="input" data-rx-tfield="durationDays" data-rx-uid="${esc(it.uid)}" value="${esc(it.durationDays)}" placeholder="e.g. 48 days / 9 Saturdays" />
         </label>
       </div>
-      <label class="field" style="margin-top:8px">Remedy Instructions
-        <textarea class="input parihara-textarea" rows="3" data-rx-tfield="text_content" data-rx-uid="${esc(it.uid)}">${esc(it.text_content)}</textarea>
-      </label>
+      <div class="field" style="margin-top:8px">
+        <div class="row between" style="gap:8px;align-items:center">
+          <span class="row" style="gap:6px;flex-wrap:wrap">
+            <span>Remedy Instructions</span>
+            ${convBadge ? `<span class="tag-chip">${esc(convBadge)}</span>` : ''}
+            <span class="tag-chip tag-muted ${isManual && canReset ? '' : 'hidden'}" data-rx-custom-badge="${esc(it.uid)}">Custom edit</span>
+          </span>
+          ${canReset ? `<button type="button" class="link-btn ${isManual ? '' : 'hidden'}" data-rx-treset="${esc(it.uid)}">Reset to app language</button>` : ''}
+        </div>
+        <textarea class="input parihara-textarea" rows="3" data-rx-tfield="text_content" data-rx-uid="${esc(it.uid)}" aria-label="Remedy Instructions">${esc(displayText)}</textarea>
+      </div>
       <label class="field" style="margin-top:6px">Custom Note for Prichaka (optional)
         <input type="text" class="input" data-rx-tfield="notes" data-rx-uid="${esc(it.uid)}" value="${esc(it.notes)}" placeholder="e.g. Light sesame lamp facing west after sunset" />
       </label>
     </div>
-  `).join('');
+  `;
+  }).join('');
 
   const pdfItemsHtml = rx.pdfItems.map((p, idx) => `
     <div class="pdf-attach-row">
@@ -2050,7 +2117,28 @@ function bindViewEvents(container) {
       const uid = el.dataset.rxUid;
       const field = el.dataset.rxTfield;
       const item = state.prescription.textItems.find((t) => t.uid === uid);
-      if (item && field) item[field] = el.value;
+      if (!item || !field) return;
+      if (field === 'text_content') {
+        item.customContent = el.value;
+        item.text_content = el.value;
+        const resetBtn = container.querySelector(`[data-rx-treset="${CSS.escape(uid)}"]`);
+        if (resetBtn) resetBtn.classList.remove('hidden');
+        const customBadge = container.querySelector(`[data-rx-custom-badge="${CSS.escape(uid)}"]`);
+        if (customBadge) customBadge.classList.remove('hidden');
+      } else {
+        item[field] = el.value;
+      }
+    };
+  });
+
+  container.querySelectorAll('[data-rx-treset]').forEach((btn) => {
+    btn.onclick = () => {
+      const uid = btn.dataset.rxTreset;
+      const item = state.prescription.textItems.find((t) => t.uid === uid);
+      if (item) {
+        item.customContent = null;
+        renderView(container);
+      }
     };
   });
 
@@ -2236,7 +2324,10 @@ window.ArunodayaParihara = {
     parseTags,
     filterRepository,
     sanitizeFilename,
-    esc
+    esc,
+    convertPariharaText,
+    detectSourceScript,
+    getPrescribedDisplayText
   }
 };
 

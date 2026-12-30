@@ -422,8 +422,11 @@ fun PariharaScreen(
                             }
                         }
                         if (item.type == PariharaType.TEXT && item.textContent.isNotBlank()) {
+                            val convertedSnippet = remember(item.textContent, item.language, language.code) {
+                                ScriptConverter.convertPariharaText(item.textContent, item.language, language.code)
+                            }
                             Text(
-                                text = item.textContent.take(140) + if (item.textContent.length > 140) "…" else "",
+                                text = convertedSnippet.take(140) + if (convertedSnippet.length > 140) "…" else "",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -535,12 +538,55 @@ fun PariharaScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                        val displayedText = rxItem.resolvedText(language.code)
+                        val isCustomEdit = rxItem.customContent != null
+                        val convBadge = rxItem.conversionBadge(language.code)
+                        val canReset = rxItem.rawSourceContent.isNotBlank()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (convBadge.isNotBlank()) {
+                                    Text(
+                                        text = convBadge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                } else if (isCustomEdit && canReset) {
+                                    Text(
+                                        text = "Custom edit",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (isCustomEdit && canReset) {
+                                TextButton(
+                                    onClick = { viewModel.resetTextItemToAppLanguage(rxItem.uid) },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("parihara_reset_lang_${idx}")
+                                ) {
+                                    Text("Reset to app language", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
                         OutlinedTextField(
-                            value = rxItem.textContent,
-                            onValueChange = { viewModel.updateTextItem(rxItem.copy(textContent = it)) },
+                            value = displayedText,
+                            onValueChange = {
+                                viewModel.updateTextItem(rxItem.copy(customContent = it, textContent = it))
+                            },
                             label = { Text("Remedy Instructions") },
                             minLines = 2,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("parihara_rx_text_${idx}")
                         )
                         OutlinedTextField(
                             value = rxItem.notes,

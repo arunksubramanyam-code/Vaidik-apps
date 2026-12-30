@@ -204,7 +204,7 @@ object PariharaPdfExporter {
                         if (item.durationDays.isNotBlank()) add("Duration: ${item.durationDays.trim()}")
                     }
                     val mLayout = if (metaParts.isNotEmpty()) buildLayout(metaParts.joinToString("  ·  "), metaPaint, contentWidth - 14) else null
-                    val bLayout = buildLayout(item.textContent.trim(), bodyPaint, contentWidth - 18)
+                    val bLayout = buildLayout(item.resolvedText(language.code).trim(), bodyPaint, contentWidth - 18)
                     val nLayout = if (item.notes.isNotBlank()) buildLayout("Note: ${item.notes.trim()}", notePaint, contentWidth - 18) else null
 
                     val needed = tLayout.height + (mLayout?.height ?: 0) + bLayout.height + (nLayout?.height ?: 0) + 26

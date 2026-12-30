@@ -1181,8 +1181,28 @@
       `;
     } else if (stage === 2) {
       const data = buildHoroscopeData();
+      const pd = data.pitruDosha;
+      const pitruBannerHtml = (pd && pd.detected) ? (() => {
+        const isStrong = pd.severity === 'STRONG';
+        const hasMultiple = Array.isArray(pd.reasons) && pd.reasons.length > 1;
+        const expanded = Boolean(h.pitruExpanded);
+        return `
+          <div class="pitru-alert ${isStrong ? 'pitru-strong' : 'pitru-amber'} no-print no-pdf print:hidden" role="alert" data-ui-only="true">
+            <div class="pitru-alert-head">
+              <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+                <span class="pitru-badge">Pitru Dosha Detected — ${esc(pd.severityLabel)}</span>
+                <span class="pitru-ui-tag">UI Preview Only · Excluded from PDF</span>
+              </div>
+              ${hasMultiple ? `<button type="button" id="pitruToggleBtn" class="pitru-toggle-btn" aria-expanded="${expanded}">${expanded ? 'Hide Details' : `Details (${pd.reasons.length})`}</button>` : ''}
+            </div>
+            <p class="pitru-summary">${esc(pd.summary)}</p>
+            ${hasMultiple && expanded ? `<ul class="pitru-reasons">${pd.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+          </div>
+        `;
+      })() : '';
       bodyHtml = `
         <div class="card no-print">
+          ${pitruBannerHtml}
           <div class="row between">
             <div>
               <h2 class="${fCls}">${esc(tr.hpPreviewHeading || 'Preview Horoscope')}</h2>
@@ -1348,6 +1368,8 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
       };
     } else if (stage === 2) {
+      const pitruToggleBtn = document.getElementById('pitruToggleBtn');
+      if (pitruToggleBtn) pitruToggleBtn.onclick = () => { h.pitruExpanded = !h.pitruExpanded; render(); };
       document.getElementById('hpBgParchment').onclick = () => { h.useParchment = true; render(); };
       document.getElementById('hpBgWhite').onclick = () => { h.useParchment = false; render(); };
       const hpPrevInc = document.getElementById('hpPreviewIncludeAstro');

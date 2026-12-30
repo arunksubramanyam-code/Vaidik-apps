@@ -373,6 +373,7 @@
         pada: pPada,
         rashiNumber: pRashiNum,
         navamshaNumber: pNavNum,
+        longitudeDeg: normalize360(pLon),
         isRetrograde: retro,
         isCombust: combust,
         markerKn,
@@ -508,6 +509,13 @@
       astrologerName,
       astrologerTitle,
       astrologerContact,
+      pitruDosha: (typeof root.evaluatePitruDosha === 'function')
+        ? root.evaluatePitruDosha({
+            lagnaRashiNumber: lagnaRashi.number,
+            longitudesDeg: Object.fromEntries(planetRows.map((row) => [row.planetId, row.longitudeDeg])),
+            rashiNumbers: Object.fromEntries(planetRows.map((row) => [row.planetId, row.rashiNumber]))
+          })
+        : null,
       safeBaseName,
       safePdfFileName: `${safeBaseName}.pdf`
     };

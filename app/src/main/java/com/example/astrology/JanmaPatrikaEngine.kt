@@ -82,7 +82,8 @@ data class PlanetPatrikaRow(
     val rashiNumber: Int,    // 1..12 (D1)
     val navamshaNumber: Int, // 1..12 (D9)
     val isRetrograde: Boolean = false,
-    val isCombust: Boolean = false
+    val isCombust: Boolean = false,
+    val longitudeDeg: Double = 0.0
 ) {
     fun markerKn(): String = when {
         isRetrograde && isCombust -> "(ವ,ಅ)"
@@ -150,7 +151,8 @@ data class JanmaPatrikaData(
     val astrologerTitle: String = "",
     val astrologerContact: String = "",
     val samvatsaraEn: String = "",
-    val samvatsaraSa: String = ""
+    val samvatsaraSa: String = "",
+    val pitruDosha: PitruDoshaResult = PitruDoshaResult.NONE
 ) {
     fun safePdfFileName(): String {
         val cleaned = name.trim()
@@ -496,7 +498,8 @@ object JanmaPatrikaEngine {
                 rashiNumber = pRashiNum,
                 navamshaNumber = pNavNum,
                 isRetrograde = retro,
-                isCombust = combust
+                isCombust = combust,
+                longitudeDeg = normalize360(pLon)
             )
         }
 
@@ -567,7 +570,12 @@ object JanmaPatrikaEngine {
             astrologerTitle = astrologerTitle.trim(),
             astrologerContact = astrologerContact.trim(),
             samvatsaraEn = fullPanchanga.samvatsaraEn,
-            samvatsaraSa = fullPanchanga.samvatsaraSa
+            samvatsaraSa = fullPanchanga.samvatsaraSa,
+            pitruDosha = PitruDoshaEngine.evaluatePitruDosha(
+                lagnaRashiNumber = lagnaRashi.number,
+                longitudesDeg = rows.associate { it.planet to it.longitudeDeg },
+                rashiNumbers = rows.associate { it.planet to it.rashiNumber }
+            )
         )
     }
 }

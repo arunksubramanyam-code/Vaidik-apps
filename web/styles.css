@@ -970,7 +970,7 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
     padding: 0;
     overflow: visible;
   }
-  .no-print { display: none !important; }
+  .no-print, .no-pdf, .print-hidden, .print\:hidden { display: none !important; }
   .container { max-width: 100%; min-height: 0; padding: 0; overflow: visible; }
   .view { display: none !important; }
   #step4View { display: flex !important; }
@@ -1437,6 +1437,90 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
 }
 .dp-toast.show {
   opacity: 1;
+}
+
+/* UI-Only Pitru Dosha Alert Banner (strictly excluded from print/PDF) */
+.pitru-alert {
+  background-color: #1E120F;
+  color: #FFF8EC;
+  color-scheme: dark;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pitru-alert.pitru-strong {
+  border-color: rgba(220, 38, 38, 0.55);
+  background-color: #241111;
+}
+.pitru-alert-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pitru-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  background: rgba(245, 158, 11, 0.18);
+  color: #FCD34D;
+  border: 1px solid rgba(245, 158, 11, 0.38);
+}
+.pitru-alert.pitru-strong .pitru-badge {
+  background: rgba(185, 28, 28, 0.25);
+  color: #FCA5A5;
+  border-color: rgba(220, 38, 38, 0.48);
+}
+.pitru-ui-tag {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: rgba(255, 248, 236, 0.65);
+  letter-spacing: 0.02em;
+}
+.pitru-summary {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: #FFF8EC;
+  -webkit-text-fill-color: #FFF8EC;
+}
+.pitru-toggle-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 248, 236, 0.22);
+  color: #FCD34D;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 36px;
+}
+.pitru-alert.pitru-strong .pitru-toggle-btn {
+  color: #FCA5A5;
+  border-color: rgba(252, 165, 165, 0.3);
+}
+.pitru-reasons {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.83rem;
+  line-height: 1.5;
+  color: rgba(255, 248, 236, 0.92);
+}
+.pitru-reasons li {
+  margin-bottom: 4px;
+}
+.pitru-reasons li:last-child {
+  margin-bottom: 0;
 }
 
 

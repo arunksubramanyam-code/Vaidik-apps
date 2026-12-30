@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -36,6 +37,8 @@ import com.example.astrology.AstrologerProfile
 import com.example.astrology.ChildGender
 import com.example.astrology.JanmaPatrikaData
 import com.example.astrology.JanmaPatrikaEngine
+import com.example.astrology.PitruDoshaResult
+import com.example.astrology.PitruDoshaSeverity
 import com.example.ephemeris.AyanamshaType
 import com.example.ephemeris.CivilDate
 import com.example.ephemeris.GeoLocation
@@ -615,6 +618,12 @@ private fun HoroscopePreviewStage(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // UI-only Pitru Dosha Practitioner Alert (strictly excluded from all PDF exports)
+        val pd = data?.pitruDosha
+        if (pd != null && pd.detected) {
+            PitruDoshaAlertBanner(result = pd)
+        }
+
         // Background Theme Toggle
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -708,6 +717,105 @@ private fun HoroscopePreviewStage(
                     Icon(Icons.Outlined.Download, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text("Download PDF", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PitruDoshaAlertBanner(
+    result: PitruDoshaResult,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember(result) { mutableStateOf(false) }
+    val isStrong = result.severity == PitruDoshaSeverity.STRONG
+    val containerColor = if (isStrong) Color(0xFF241111) else Color(0xFF1E120F)
+    val borderColor = if (isStrong) Color(0x8CDC2626) else Color(0x6BF59E0B)
+    val badgeBg = if (isStrong) Color(0x40B91C1C) else Color(0x2EF59E0B)
+    val badgeBorder = if (isStrong) Color(0x7ADC2626) else Color(0x61F59E0B)
+    val accentColor = if (isStrong) Color(0xFFFCA5A5) else Color(0xFFFCD34D)
+    val hasMultiple = result.reasons.size > 1
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("pitru_dosha_alert_banner"),
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = badgeBg,
+                        border = BorderStroke(1.dp, badgeBorder)
+                    ) {
+                        Text(
+                            text = "Pitru Dosha Detected — ${result.severity.label}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = accentColor,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = "UI only",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xA6FFF8EC),
+                        maxLines = 1
+                    )
+                }
+
+                if (hasMultiple) {
+                    TextButton(
+                        onClick = { expanded = !expanded },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("pitru_dosha_toggle_button")
+                    ) {
+                        Text(
+                            text = if (expanded) "Hide" else "Details (${result.reasons.size})",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = accentColor
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = result.summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFFFF8EC)
+            )
+
+            AnimatedVisibility(visible = hasMultiple && expanded) {
+                Column(
+                    modifier = Modifier.padding(top = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    result.reasons.forEach { reason ->
+                        Text(
+                            text = "• $reason",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xEBFFF8EC)
+                        )
+                    }
                 }
             }
         }

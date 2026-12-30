@@ -1,7 +1,8 @@
-const CACHE_NAME = 'arunodaya-studio-pwa-v23';
+const CACHE_NAME = 'arunodaya-studio-pwa-v24';
 const ASSETS = [
   './',
   './index.html',
+  './privacy.html',
   './styles.css',
   './ephemeris.js',
   './vedic.js',

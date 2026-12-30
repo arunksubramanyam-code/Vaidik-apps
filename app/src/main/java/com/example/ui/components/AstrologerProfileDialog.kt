@@ -41,6 +41,7 @@ fun AstrologerProfileDialog(
     var title by remember(current) { mutableStateOf(current.title) }
     var phone by remember(current) { mutableStateOf(current.phone) }
     var city by remember(current) { mutableStateOf(current.city) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -187,6 +188,28 @@ fun AstrologerProfileDialog(
                         }
                     }
                 }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(top = 6.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TextButton(
+                        onClick = { showPrivacyDialog = true },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("privacy_policy_link_button")
+                    ) {
+                        Text(
+                            text = "Privacy Policy",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
@@ -234,6 +257,76 @@ fun AstrologerProfileDialog(
             }
         }
     )
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.PrivacyTip,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Privacy Policy – Arunodaya Darpana",
+                    style = MaterialTheme.typography.titleMedium
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Effective Date: December 30, 2026 · Developer: Arun Kumar S",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Data Collection & Local Processing",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Birth dates, birth times, locations, and horoscope/Panchanga inputs are processed locally on your device to calculate astrological charts and Muhurthas. They are not sold or shared with third parties.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = "Practitioner Sign-In (Optional)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Authorized practitioners who optionally sign in with Google (via Firebase Authentication) have their email verified against an allowlist solely to access the Parihara & Prescription module.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = "Data Deletion & Contact",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "You can clear local app data anytime from your device settings, or email contact@arunodayadarpana.com to request deletion of any practitioner account data.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showPrivacyDialog = false },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("privacy_policy_close_button")
+                ) {
+                    Text("Close")
+                }
+            }
+        )
+    }
 }
 
 /**

@@ -28,6 +28,15 @@ object PariharaConstants {
         "sa" to "संस्कृतम् (Sanskrit)"
     )
 
+    fun allCategories(repository: List<PariharaItem>): List<String> {
+        val set = LinkedHashSet<String>(CATEGORIES)
+        repository.forEach { item ->
+            val trimmed = item.category.trim()
+            if (trimmed.isNotEmpty()) set.add(trimmed)
+        }
+        return set.toList()
+    }
+
     fun languageShortLabel(code: String): String {
         val found = LANGUAGES.firstOrNull { it.first.equals(code, ignoreCase = true) }
         return found?.second?.substringBefore(' ') ?: code.uppercase(Locale.ROOT)

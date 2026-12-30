@@ -51,6 +51,15 @@ fun PariharaScreen(
     var showLocationPicker by remember { mutableStateOf(false) }
     var showHourMenu by remember { mutableStateOf(false) }
     var showMinMenu by remember { mutableStateOf(false) }
+    val allCategories = remember(state.repository) { PariharaConstants.allCategories(state.repository) }
+
+    LaunchedEffect(state.csvImport.toastMessage) {
+        val msg = state.csvImport.toastMessage
+        if (msg.isNotBlank()) {
+            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+            viewModel.clearCsvToast()
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -332,7 +341,7 @@ fun PariharaScreen(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        (listOf("ALL") + PariharaConstants.CATEGORIES).forEach { cat ->
+                        (listOf("ALL") + allCategories).forEach { cat ->
                             FilterChip(
                                 selected = state.categoryFilter == cat,
                                 onClick = { viewModel.updateCategoryFilter(cat) },
@@ -747,7 +756,20 @@ fun PariharaScreen(
             onSave = { entry, onSaved -> viewModel.saveRepositoryEntry(context, entry, onSaved) },
             onDelete = { id -> viewModel.deleteRepositoryEntry(context, id) },
             onRefresh = { viewModel.loadRepository(context) },
-            onClearFeedback = viewModel::clearManageFeedback
+            onClearFeedback = viewModel::clearManageFeedback,
+            onImportCsvUri = { uri -> viewModel.openCsvFromUri(context, uri) }
+        )
+    }
+
+    if (state.csvImport.isPreviewOpen) {
+        PariharaCsvPreviewDialog(
+            csv = state.csvImport,
+            repository = state.repository,
+            onDismiss = viewModel::dismissCsvPreview,
+            onCategoryMapChange = viewModel::updateCsvCategoryMapping,
+            onMergeToggle = viewModel::updateCsvMergeExisting,
+            onToggleShowAll = viewModel::toggleCsvShowAllRows,
+            onCommitImport = { viewModel.commitCsvImport(context) }
         )
     }
 }

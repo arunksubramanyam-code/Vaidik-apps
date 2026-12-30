@@ -107,7 +107,7 @@ const state = {
   pdfStatus: '',
   pdfStatusTone: 'muted',
   csvImport: {
-    stripOpen: false,
+    stripOpen: true,
     open: false,
     fileName: '',
     loading: false,

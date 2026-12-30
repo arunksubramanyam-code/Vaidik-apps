@@ -2,6 +2,8 @@ package com.example.parihara
 
 import android.app.Activity
 import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.astrology.AstrologerProfile
@@ -13,14 +15,31 @@ import com.example.ephemeris.AyanamshaType
 import com.example.ephemeris.CivilDate
 import com.example.ephemeris.GeoLocation
 import com.example.ui.OnePageHoroscopeFormState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+data class CsvImportUiState(
+    val isPreviewOpen: Boolean = false,
+    val fileName: String = "",
+    val isParsing: Boolean = false,
+    val error: String = "",
+    val parseErrors: List<String> = emptyList(),
+    val preview: CsvPreviewData? = null,
+    val categoryMap: Map<String, String> = emptyMap(),
+    val mergeExisting: Boolean = true,
+    val showAllRows: Boolean = false,
+    val isImporting: Boolean = false,
+    val progressText: String = "",
+    val toastMessage: String = ""
+)
 
 data class PariharaUiState(
     val isAuthorized: Boolean = false,
@@ -60,7 +79,9 @@ data class PariharaUiState(
     // Export
     val isGeneratingPdf: Boolean = false,
     val statusMessage: String = "",
-    val statusIsError: Boolean = false
+    val statusIsError: Boolean = false,
+    // Bulk CSV Import
+    val csvImport: CsvImportUiState = CsvImportUiState()
 ) {
     val hasBirthDetails: Boolean
         get() = birthDateIso.isNotBlank() && birthPlace != null
@@ -243,6 +264,197 @@ class PariharaViewModel : ViewModel() {
                 .onFailure { err ->
                     _uiState.update { it.copy(manageError = err.message ?: "Failed to delete Parihara.") }
                 }
+        }
+    }
+
+    // --- Bulk CSV Import ---
+
+    private fun resolveDisplayName(context: Context, uri: Uri): String {
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: (uri.lastPathSegment ?: "remedies.csv")
+    }
+
+    fun openCsvFromUri(context: Context, uri: Uri) {
+        if (!_uiState.value.isAuthorized) return
+        val fileName = resolveDisplayName(context, uri)
+        val knownCategories = PariharaConstants.allCategories(_uiState.value.repository)
+        _uiState.update {
+            it.copy(
+                csvImport = CsvImportUiState(
+                    isPreviewOpen = true,
+                    fileName = fileName,
+                    isParsing = true
+                )
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val rawText = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: throw IllegalStateException("Could not open the selected CSV file.")
+                }
+                val parsed = withContext(Dispatchers.Default) { PariharaCsv.parseCsv(rawText) }
+                val missingCols = listOf("title", "content").filter { it !in parsed.fields }
+                if (missingCols.isNotEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            csvImport = it.csvImport.copy(
+                                isParsing = false,
+                                parseErrors = parsed.parseErrors,
+                                error = "Missing required column(s): ${missingCols.joinToString(", ")}. Expected: id,title,category,language,type,tags,content"
+                            )
+                        )
+                    }
+                    return@launch
+                }
+                if (parsed.rows.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            csvImport = it.csvImport.copy(
+                                isParsing = false,
+                                parseErrors = parsed.parseErrors,
+                                error = "No remedy rows found in this CSV file."
+                            )
+                        )
+                    }
+                    return@launch
+                }
+                val preview = withContext(Dispatchers.Default) {
+                    PariharaCsv.validateAndBuildPreview(parsed.rows, knownCategories)
+                }
+                val defaultMap = preview.unmappedCategories.associateWith { PariharaCsv.KEEP_CATEGORY_TOKEN }
+                _uiState.update {
+                    it.copy(
+                        csvImport = it.csvImport.copy(
+                            isParsing = false,
+                            parseErrors = parsed.parseErrors,
+                            preview = preview,
+                            categoryMap = defaultMap,
+                            error = ""
+                        )
+                    )
+                }
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        csvImport = it.csvImport.copy(
+                            isParsing = false,
+                            error = t.message ?: "Unable to read CSV file."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateCsvCategoryMapping(rawCategory: String, choice: String) {
+        _uiState.update { s ->
+            s.copy(
+                csvImport = s.csvImport.copy(
+                    categoryMap = s.csvImport.categoryMap + (rawCategory to choice)
+                )
+            )
+        }
+    }
+
+    fun updateCsvMergeExisting(enabled: Boolean) {
+        _uiState.update { it.copy(csvImport = it.csvImport.copy(mergeExisting = enabled)) }
+    }
+
+    fun toggleCsvShowAllRows() {
+        _uiState.update { it.copy(csvImport = it.csvImport.copy(showAllRows = !it.csvImport.showAllRows)) }
+    }
+
+    fun dismissCsvPreview() {
+        if (_uiState.value.csvImport.isImporting) return
+        _uiState.update { it.copy(csvImport = it.csvImport.copy(isPreviewOpen = false)) }
+    }
+
+    fun clearCsvToast() {
+        _uiState.update { it.copy(csvImport = it.csvImport.copy(toastMessage = "")) }
+    }
+
+    fun commitCsvImport(context: Context) {
+        val s = _uiState.value
+        val csv = s.csvImport
+        val preview = csv.preview ?: return
+        if (!s.isAuthorized || s.practitionerEmail.isBlank() || csv.isImporting) return
+
+        val existingIds = s.repository.map { it.id }.toSet()
+        val targets = mutableListOf<Pair<CsvPreviewRow, Boolean>>()
+        var skippedCount = 0
+        for (row in preview.rows) {
+            if (!row.isValid) {
+                skippedCount += 1
+                continue
+            }
+            val isExisting = row.id.isNotEmpty() && row.id in existingIds
+            if (isExisting && !csv.mergeExisting) {
+                skippedCount += 1
+                continue
+            }
+            targets.add(row to isExisting)
+        }
+        if (targets.isEmpty()) {
+            _uiState.update {
+                it.copy(csvImport = it.csvImport.copy(error = "No valid remedies are ready to import."))
+            }
+            return
+        }
+
+        val totalBatches = (targets.size + PariharaCsv.BATCH_LIMIT - 1) / PariharaCsv.BATCH_LIMIT
+        _uiState.update {
+            it.copy(
+                csvImport = it.csvImport.copy(
+                    isImporting = true,
+                    error = "",
+                    progressText = "Preparing ${targets.size} remedies ($totalBatches batch${if (totalBatches > 1) "es" else ""})…"
+                )
+            )
+        }
+
+        viewModelScope.launch {
+            val result = PariharaFirebase.batchImportEntries(
+                context = context,
+                targets = targets,
+                categoryMap = csv.categoryMap,
+                mergeExisting = csv.mergeExisting,
+                practitionerEmail = s.practitionerEmail,
+                onProgress = { batchIdx, total, done ->
+                    _uiState.update {
+                        it.copy(
+                            csvImport = it.csvImport.copy(
+                                progressText = "Importing batch $batchIdx of $total ($done/${targets.size})…"
+                            )
+                        )
+                    }
+                }
+            )
+
+            loadRepository(context)
+            if (result.failedBatches > 0) {
+                _uiState.update {
+                    it.copy(
+                        csvImport = it.csvImport.copy(
+                            isImporting = false,
+                            progressText = "",
+                            error = "Imported/Updated ${result.importedCount} remedies, but ${result.failedBatches} batch(es) failed: ${result.lastError}",
+                            toastMessage = "Imported/Updated ${result.importedCount}, Skipped $skippedCount (${result.failedBatches} batch error)"
+                        )
+                    )
+                }
+            } else {
+                val summary = "Imported/Updated ${result.importedCount}, Skipped $skippedCount"
+                _uiState.update {
+                    it.copy(
+                        manageSuccess = summary,
+                        csvImport = CsvImportUiState(toastMessage = summary)
+                    )
+                }
+            }
         }
     }
 

@@ -18,6 +18,7 @@ import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.tasks.await
 import java.util.Locale
 
@@ -271,5 +272,69 @@ object PariharaFirebase {
             .document(docId)
             .delete()
             .await()
+    }
+
+    data class BatchImportResult(
+        val importedCount: Int,
+        val failedBatches: Int,
+        val lastError: String
+    )
+
+    suspend fun batchImportEntries(
+        context: Context,
+        targets: List<Pair<CsvPreviewRow, Boolean>>, // (row, isExistingDoc)
+        categoryMap: Map<String, String>,
+        mergeExisting: Boolean,
+        practitionerEmail: String,
+        onProgress: (batchIndex: Int, totalBatches: Int, doneSoFar: Int) -> Unit
+    ): BatchImportResult {
+        val normalizedEmail = practitionerEmail.trim().lowercase(Locale.ROOT)
+        require(normalizedEmail.isNotBlank()) { PariharaConstants.RESTRICTED_MESSAGE }
+        if (targets.isEmpty()) return BatchImportResult(0, 0, "")
+
+        val db = firestore(context)
+        val col = db.collection(PariharaConstants.COLLECTION_REPOSITORY)
+        val chunks = targets.chunked(PariharaCsv.BATCH_LIMIT)
+        var importedCount = 0
+        var failedBatches = 0
+        var lastError = ""
+
+        chunks.forEachIndexed { idx, chunk ->
+            onProgress(idx + 1, chunks.size, importedCount)
+            try {
+                val batch = db.batch()
+                chunk.forEach { (row, isExisting) ->
+                    val payload = hashMapOf<String, Any>(
+                        "title" to row.title,
+                        "category" to PariharaCsv.resolveFinalCategory(row, categoryMap),
+                        "tags" to row.tags,
+                        "language" to row.language,
+                        "type" to row.type.wireValue,
+                        "text_content" to if (row.type == PariharaType.TEXT) row.content else "",
+                        "pdf_url" to if (row.type == PariharaType.PDF) row.content else "",
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                        "updatedBy" to normalizedEmail
+                    )
+                    if (!isExisting) {
+                        payload["createdAt"] = FieldValue.serverTimestamp()
+                        payload["createdBy"] = normalizedEmail
+                    }
+                    val docRef = col.document(row.id)
+                    if (mergeExisting) {
+                        batch.set(docRef, payload, SetOptions.merge())
+                    } else {
+                        batch.set(docRef, payload)
+                    }
+                }
+                batch.commit().await()
+                importedCount += chunk.size
+            } catch (t: Throwable) {
+                failedBatches += 1
+                lastError = t.message ?: "Batch commit failed."
+                Log.w(TAG, "CSV batch ${idx + 1} failed", t)
+            }
+        }
+
+        return BatchImportResult(importedCount, failedBatches, lastError)
     }
 }

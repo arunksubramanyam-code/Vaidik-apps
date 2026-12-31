@@ -458,15 +458,22 @@ fun PariharaManageDialog(
                 }
 
                 // Saved entries list
+                val savedCounts = remember(state.repository) { PariharaHelpers.countRemedyTypes(state.repository) }
+                var savedTypeFilter by remember { mutableStateOf("ALL") }
+                val savedFiltered = remember(state.repository, savedTypeFilter) {
+                    PariharaHelpers.filterRepository(state.repository, "", "ALL", savedTypeFilter)
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Saved Remedies (${state.repository.size})",
+                        text = "Saved Remedies (${savedCounts.all} · ${savedCounts.text} Text, ${savedCounts.pdf} PDF)",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
                     )
                     TextButton(
                         onClick = onRefresh,
@@ -478,22 +485,45 @@ fun PariharaManageDialog(
                     }
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "ALL" to "All (${savedCounts.all})",
+                        "text" to "Text (${savedCounts.text})",
+                        "pdf" to "PDF (${savedCounts.pdf})"
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = savedTypeFilter == key,
+                            onClick = { savedTypeFilter = key },
+                            label = { Text(label) },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        )
+                    }
+                }
+
                 if (state.isLoadingRepo) {
                     Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
-                } else if (state.repository.isEmpty()) {
+                } else if (savedFiltered.isEmpty()) {
                     Text(
-                        text = "No Parihara entries yet. Add your first remedy above.",
+                        text = "No matching Parihara entries for this filter.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    state.repository.forEach { item ->
+                    savedFiltered.forEach { item ->
+                        val itemIsPdf = PariharaHelpers.isPdfRemedy(item)
+                        val resolvedPdfUrl = if (itemIsPdf) PariharaHelpers.getPdfUrl(item) else ""
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(
+                                if (itemIsPdf) 1.5.dp else 1.dp,
+                                if (itemIsPdf) Color(0xFF991B1B) else MaterialTheme.colorScheme.outlineVariant
+                            ),
                             color = MaterialTheme.colorScheme.surface
                         ) {
                             Row(
@@ -504,25 +534,58 @@ fun PariharaManageDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(
-                                        text = item.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(5.dp),
+                                            color = if (itemIsPdf) Color(0xFF991B1B) else MaterialTheme.colorScheme.primaryContainer
+                                        ) {
+                                            Text(
+                                                text = if (itemIsPdf) "PDF" else "TEXT",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (itemIsPdf) Color(0xFFFFF8EC) else MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = item.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text(
-                                            text = "${item.type.label} · ${item.category} · ${PariharaConstants.languageShortLabel(item.language)}",
+                                            text = "${item.category} · ${PariharaConstants.languageShortLabel(item.language)}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
                                 Row {
+                                    if (itemIsPdf && PariharaHelpers.isSafePdfUrl(resolvedPdfUrl)) {
+                                        IconButton(
+                                            onClick = {
+                                                runCatching {
+                                                    context.startActivity(
+                                                        android.content.Intent(
+                                                            android.content.Intent.ACTION_VIEW,
+                                                            android.net.Uri.parse(resolvedPdfUrl)
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        ) {
+                                            Icon(Icons.Outlined.OpenInNew, contentDescription = "Open PDF ${item.title}")
+                                        }
+                                    }
                                     IconButton(
                                         onClick = {
                                             manageMode = "single"
@@ -530,10 +593,10 @@ fun PariharaManageDialog(
                                             title = item.title
                                             category = item.category.trim().ifEmpty { "General" }
                                             language = item.language
-                                            type = item.type
+                                            type = if (itemIsPdf) PariharaType.PDF else PariharaType.TEXT
                                             tagsInput = item.tags.joinToString(", ")
                                             textContent = item.textContent
-                                            pdfUrl = item.pdfUrl
+                                            pdfUrl = resolvedPdfUrl
                                             onClearFeedback()
                                         }
                                     ) {

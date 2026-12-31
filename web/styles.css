@@ -2682,3 +2682,74 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   border: 1px solid #DECBB5;
   flex-shrink: 0;
 }
+
+/* ===== PDF Filter Pills, PDF Badge, DOB Live Hints & Order Arrow ===== */
+.rx-type-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rx-type-pill {
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(77, 21, 20, 0.25);
+  background: #FAF3E6;
+  color: var(--maroon, #4D1514);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rx-type-pill.is-active {
+  background: #4D1514;
+  border-color: #4D1514;
+  color: #FFF8EC;
+}
+
+.pdf-type-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #991B1B;
+  color: #FFF8EC;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.parihara-item.is-pdf-item {
+  border-left: 3px solid #991B1B;
+}
+
+.dob-hint {
+  display: block;
+  min-height: 16px;
+  margin-top: 3px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.dob-hint.is-ok {
+  color: #166534;
+}
+
+.dob-hint.is-err {
+  color: #B91C1C;
+}
+
+.rx-include-row.is-disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.rx-order-arrow {
+  color: #9A7A4B;
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+

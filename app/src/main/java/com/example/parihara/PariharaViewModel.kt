@@ -54,6 +54,7 @@ data class PariharaUiState(
     val repository: List<PariharaItem> = emptyList(),
     val searchQuery: String = "",
     val categoryFilter: String = "ALL",
+    val typeFilter: String = "ALL", // "ALL" | "text" | "pdf"
     // Workspace Tab ("builder" or "history")
     val workspaceTab: String = "builder",
     // Case Management Form
@@ -63,8 +64,10 @@ data class PariharaUiState(
     val slugOverride: String = "",
     val dobDisplay: String = "",
     val dobIso: String = "",
+    val dobError: String = "",
     val phoneLast4: String = "",
-    val visitDateDisplay: String = CaseId.isoToDdMmYyyy(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())),
+    val visitDateDisplay: String = DateParser.isoToDobDisplay(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())),
+    val visitDateError: String = "",
     val caseStatus: CaseStatus = CaseStatus.ACTIVE,
     val amendReason: String = "",
     val parentCaseId: String = "",
@@ -82,6 +85,8 @@ data class PariharaUiState(
     val attachedPdfItems: List<AttachedPdfItem> = emptyList(),
     // Optional Birth Chart Link for One-Page Horoscope & Ashtakavarga
     val birthDateIso: String = "",
+    val birthDateDisplay: String = "",
+    val birthDateError: String = "",
     val birthHour: Int = 6,
     val birthMinute: Int = 30,
     val birthPlace: GeoLocation? = null,
@@ -106,8 +111,11 @@ data class PariharaUiState(
     val hasBirthDetails: Boolean
         get() = birthDateIso.isNotBlank() && birthPlace != null
 
+    val typeCounts: PariharaHelpers.RemedyTypeCounts
+        get() = PariharaHelpers.countRemedyTypes(repository)
+
     val filteredRepository: List<PariharaItem>
-        get() = PariharaHelpers.filterRepository(repository, searchQuery, categoryFilter)
+        get() = PariharaHelpers.filterRepository(repository, searchQuery, categoryFilter, typeFilter)
 
     val effectiveRawSlug: String
         get() = if (slugOverride.isNotBlank()) {
@@ -118,7 +126,8 @@ data class PariharaUiState(
 
     val previewCaseDisplayId: String
         get() {
-            val visitIso = CaseId.parseDdMmYyyyToIso(visitDateDisplay).ifEmpty { consultationDate }
+            val visitParsed = DateParser.parseFlexibleDate(visitDateDisplay, rejectFuture = false)
+            val visitIso = if (visitParsed.valid) visitParsed.iso else consultationDate
             val revYm = CaseId.isoToYm(visitIso)
             val lc = loadedCase
             return if (lc != null && lc.id.isNotBlank()) {
@@ -529,20 +538,58 @@ class PariharaViewModel : ViewModel() {
 
     fun updateSearchQuery(q: String) { _uiState.update { it.copy(searchQuery = q) } }
     fun updateCategoryFilter(cat: String) { _uiState.update { it.copy(categoryFilter = cat) } }
+    fun updateTypeFilter(type: String) { _uiState.update { it.copy(typeFilter = type) } }
     fun updatePrichakaName(v: String) { _uiState.update { it.copy(prichakaName = v) } }
     fun updatePrucchakaName(v: String) { _uiState.update { it.copy(prucchakaName = v) } }
     fun updateSlugOverride(v: String) { _uiState.update { it.copy(slugOverride = v) } }
-    fun updateDobDisplay(v: String) { _uiState.update { it.copy(dobDisplay = v, dobIso = CaseId.parseDdMmYyyyToIso(v)) } }
-    fun updatePhoneLast4(v: String) { _uiState.update { it.copy(phoneLast4 = CaseId.sanitizePhoneLast4(v)) } }
-    fun updateVisitDateDisplay(v: String) {
-        val parsed = CaseId.parseDdMmYyyyToIso(v)
-        _uiState.update { it.copy(visitDateDisplay = v, consultationDate = parsed.ifEmpty { it.consultationDate }) }
+
+    fun updateDobDisplay(v: String, defaultLocation: GeoLocation? = null) {
+        val parsed = DateParser.parseFlexibleDate(v, rejectFuture = true)
+        _uiState.update { s ->
+            val syncBirth = parsed.valid && s.birthDateDisplay.isBlank()
+            s.copy(
+                dobDisplay = v,
+                dobIso = if (parsed.valid) parsed.iso else "",
+                dobError = if (parsed.empty || parsed.valid) "" else parsed.error,
+                birthDateIso = if (syncBirth) parsed.iso else s.birthDateIso,
+                birthPlace = if (syncBirth && s.birthPlace == null && defaultLocation != null) defaultLocation else s.birthPlace
+            )
+        }
     }
+
+    fun normalizeDobOnBlur() {
+        val s = _uiState.value
+        val parsed = DateParser.parseFlexibleDate(s.dobDisplay, rejectFuture = true)
+        if (parsed.valid) {
+            _uiState.update { it.copy(dobDisplay = parsed.slashDisplay, dobIso = parsed.iso, dobError = "") }
+        }
+    }
+
+    fun updatePhoneLast4(v: String) { _uiState.update { it.copy(phoneLast4 = CaseId.sanitizePhoneLast4(v)) } }
+
+    fun updateVisitDateDisplay(v: String) {
+        val parsed = DateParser.parseFlexibleDate(v, rejectFuture = false)
+        _uiState.update {
+            it.copy(
+                visitDateDisplay = v,
+                consultationDate = if (parsed.valid) parsed.iso else it.consultationDate,
+                visitDateError = if (parsed.empty || parsed.valid) "" else parsed.error
+            )
+        }
+    }
+
+    fun normalizeVisitDateOnBlur() {
+        val parsed = DateParser.parseFlexibleDate(_uiState.value.visitDateDisplay, rejectFuture = false)
+        if (parsed.valid) {
+            _uiState.update { it.copy(visitDateDisplay = parsed.slashDisplay, consultationDate = parsed.iso, visitDateError = "") }
+        }
+    }
+
     fun updateCaseStatus(st: CaseStatus) { _uiState.update { it.copy(caseStatus = st) } }
     fun updateAmendReason(v: String) { _uiState.update { it.copy(amendReason = v) } }
     fun updateSaveOnPdfExport(v: Boolean) { _uiState.update { it.copy(saveOnPdfExport = v) } }
     fun updateNakshatraRashi(v: String) { _uiState.update { it.copy(nakshatraRashi = v) } }
-    fun updateConsultationDate(v: String) { _uiState.update { it.copy(consultationDate = v, visitDateDisplay = CaseId.isoToDdMmYyyy(v)) } }
+    fun updateConsultationDate(v: String) { _uiState.update { it.copy(consultationDate = v, visitDateDisplay = DateParser.isoToDobDisplay(v), visitDateError = "") } }
     fun updateIncludeAstrologer(v: Boolean) { _uiState.update { it.copy(includeAstrologer = v) } }
     fun updateGeneralNotes(v: String) { _uiState.update { it.copy(generalNotes = v) } }
     fun updateIncludeHoroscope(v: Boolean) { _uiState.update { it.copy(includeHoroscope = v) } }
@@ -596,7 +643,8 @@ class PariharaViewModel : ViewModel() {
                 parentCaseId = "",
                 slugOverride = "",
                 consultationDate = todayIso,
-                visitDateDisplay = CaseId.isoToDdMmYyyy(todayIso),
+                visitDateDisplay = DateParser.isoToDobDisplay(todayIso),
+                visitDateError = "",
                 statusMessage = "Detached. Saving will create a fresh V01 case.",
                 statusIsError = false
             )
@@ -607,10 +655,11 @@ class PariharaViewModel : ViewModel() {
         val s = _uiState.value
         val displayId = s.loadedCase?.latestDisplayId.orEmpty()
         val items = PariharaCaseRepository.buildRevisionItemsSnapshot(s.prescribedTextItems, s.attachedPdfItems)
+        val visitParsed = DateParser.parseFlexibleDate(s.visitDateDisplay, rejectFuture = false)
         val msg = CaseMessageBuilder.buildWhatsAppSummary(
             displayId = displayId,
             yajamanaName = s.prichakaName.trim(),
-            visitDateIso = CaseId.parseDdMmYyyyToIso(s.visitDateDisplay).ifEmpty { s.consultationDate },
+            visitDateIso = if (visitParsed.valid) visitParsed.iso else s.consultationDate,
             nakshatraRashi = s.nakshatraRashi,
             items = items,
             generalNotes = s.generalNotes
@@ -624,11 +673,16 @@ class PariharaViewModel : ViewModel() {
 
     private suspend fun executeSaveCase(context: Context, deliveredLanguage: String): SavedCaseResult {
         val s = _uiState.value
-        require(s.dobDisplay.isBlank() || CaseId.parseDdMmYyyyToIso(s.dobDisplay).isNotEmpty()) {
-            "Enter DOB as DD/MM/YYYY (e.g. 14/08/1988) or leave blank."
+        val dobParsed = DateParser.parseFlexibleDate(s.dobDisplay, rejectFuture = true)
+        require(s.dobDisplay.isBlank() || dobParsed.valid) {
+            dobParsed.error.ifBlank { DateParser.INVALID_HINT }
         }
-        val visitIso = CaseId.parseDdMmYyyyToIso(s.visitDateDisplay).ifEmpty { s.consultationDate }
-        val dobIso = CaseId.parseDdMmYyyyToIso(s.dobDisplay)
+        val visitParsed = DateParser.parseFlexibleDate(s.visitDateDisplay, rejectFuture = false)
+        require(s.visitDateDisplay.isBlank() || visitParsed.valid) {
+            "Invalid Visit Date — try 25/Dec/2026, 25:dec:26, or 251226."
+        }
+        val visitIso = if (visitParsed.valid) visitParsed.iso else s.consultationDate
+        val dobIso = if (dobParsed.valid) dobParsed.iso else ""
         val saved = PariharaCaseRepository.saveCaseRevision(
             context = context,
             practitionerEmail = s.practitionerEmail,
@@ -675,8 +729,11 @@ class PariharaViewModel : ViewModel() {
                 amendReason = "",
                 parentCaseId = "",
                 consultationDate = visitIso,
-                visitDateDisplay = CaseId.isoToDdMmYyyy(visitIso),
-                dobIso = dobIso
+                visitDateDisplay = DateParser.isoToDobDisplay(visitIso),
+                visitDateError = "",
+                dobIso = dobIso,
+                dobDisplay = if (dobIso.isNotBlank()) DateParser.isoToDobDisplay(dobIso) else "",
+                dobError = ""
             )
         }
         return saved
@@ -829,12 +886,17 @@ class PariharaViewModel : ViewModel() {
                 prichakaName = header.yajamanaName,
                 prucchakaName = header.prucchakaName,
                 dobIso = header.dob,
-                dobDisplay = if (header.dob.isNotBlank()) CaseId.isoToDdMmYyyy(header.dob) else "",
+                dobDisplay = if (header.dob.isNotBlank()) DateParser.isoToDobDisplay(header.dob) else "",
+                dobError = "",
+                birthDateIso = if (header.dob.isNotBlank()) header.dob else s.birthDateIso,
+                birthDateDisplay = if (header.dob.isNotBlank()) DateParser.isoToDobDisplay(header.dob) else s.birthDateDisplay,
+                birthDateError = "",
                 phoneLast4 = header.phoneLast4,
                 caseStatus = if (cloneAsNew) CaseStatus.ACTIVE else header.status,
                 amendReason = "",
                 consultationDate = todayIso,
-                visitDateDisplay = CaseId.isoToDdMmYyyy(todayIso),
+                visitDateDisplay = DateParser.isoToDobDisplay(todayIso),
+                visitDateError = "",
                 nakshatraRashi = rev.nakshatraRashi.ifBlank { header.nakshatraRashi },
                 generalNotes = rev.notes,
                 prescribedTextItems = textItems,
@@ -935,16 +997,35 @@ class PariharaViewModel : ViewModel() {
         }
     }
 
-    fun updateBirthDateIso(iso: String, defaultLocation: GeoLocation) {
+    fun updateBirthDateDisplay(raw: String, defaultLocation: GeoLocation) {
+        val parsed = DateParser.parseFlexibleDate(raw, rejectFuture = true)
         _uiState.update { s ->
             val loc = s.birthPlace ?: defaultLocation
-            val autoHp = iso.isNotBlank()
             s.copy(
-                birthDateIso = iso,
-                birthPlace = if (iso.isNotBlank()) loc else s.birthPlace,
-                includeHoroscope = if (autoHp) true else s.includeHoroscope
+                birthDateDisplay = raw,
+                birthDateIso = if (parsed.valid) parsed.iso else "",
+                birthDateError = if (parsed.empty || parsed.valid) "" else parsed.error,
+                birthPlace = if (parsed.valid) loc else s.birthPlace
             )
         }
+    }
+
+    fun normalizeBirthDateOnBlur(defaultLocation: GeoLocation) {
+        val parsed = DateParser.parseFlexibleDate(_uiState.value.birthDateDisplay, rejectFuture = true)
+        if (parsed.valid) {
+            _uiState.update { s ->
+                s.copy(
+                    birthDateDisplay = parsed.slashDisplay,
+                    birthDateIso = parsed.iso,
+                    birthDateError = "",
+                    birthPlace = s.birthPlace ?: defaultLocation
+                )
+            }
+        }
+    }
+
+    fun updateBirthDateIso(iso: String, defaultLocation: GeoLocation) {
+        updateBirthDateDisplay(iso, defaultLocation)
     }
 
     fun updateBirthTime(hour: Int, minute: Int) {
@@ -989,6 +1070,11 @@ class PariharaViewModel : ViewModel() {
                 prichakaName = if (form.name.isNotBlank()) form.name.trim() else s.prichakaName,
                 nakshatraRashi = if (nakSummary.isNotBlank()) nakSummary else s.nakshatraRashi,
                 birthDateIso = dateIso,
+                birthDateDisplay = DateParser.isoToDobDisplay(dateIso),
+                birthDateError = "",
+                dobIso = s.dobIso.ifBlank { dateIso },
+                dobDisplay = s.dobDisplay.ifBlank { DateParser.isoToDobDisplay(dateIso) },
+                dobError = if (s.dobDisplay.isBlank()) "" else s.dobError,
                 birthHour = form.birthHour.coerceIn(0, 23),
                 birthMinute = form.birthMinute.coerceIn(0, 59),
                 birthPlace = form.birthPlace,
@@ -998,7 +1084,7 @@ class PariharaViewModel : ViewModel() {
                 gender = form.gender,
                 useParchment = form.useParchment,
                 includeHoroscope = true,
-                statusMessage = "Loaded birth chart (${dateIso} · %02d:%02d · ${form.birthPlace.name}). One-Page Horoscope enabled."
+                statusMessage = "Loaded birth chart (${DateParser.isoToDobReadable(dateIso)} · %02d:%02d · ${form.birthPlace.name}). One-Page Horoscope enabled."
                     .format(Locale.US, form.birthHour, form.birthMinute),
                 statusIsError = false
             )
@@ -1016,8 +1102,9 @@ class PariharaViewModel : ViewModel() {
     }
 
     fun insertItem(item: PariharaItem) {
-        if (item.type == PariharaType.PDF) {
-            if (!PariharaHelpers.isSafePdfUrl(item.pdfUrl)) {
+        if (PariharaHelpers.isPdfRemedy(item)) {
+            val resolvedUrl = PariharaHelpers.getPdfUrl(item)
+            if (!PariharaHelpers.isSafePdfUrl(resolvedUrl)) {
                 _uiState.update {
                     it.copy(
                         statusMessage = "Skipped \"${item.title}\" because its link is not a valid public HTTPS URL.",
@@ -1038,7 +1125,7 @@ class PariharaViewModel : ViewModel() {
                         title = item.title,
                         category = item.category,
                         language = item.language,
-                        pdfUrl = item.pdfUrl
+                        pdfUrl = resolvedUrl
                     ),
                     statusMessage = "Attached PDF: ${item.title}",
                     statusIsError = false
@@ -1138,15 +1225,15 @@ class PariharaViewModel : ViewModel() {
         val s = _uiState.value
         if (!s.isAuthorized || s.isGeneratingPdf) return
 
-        val wantHoroscope = s.includeHoroscope
-        val wantAshtakavarga = s.includeAshtakavarga
         val parsedBirthDate = if (s.birthDateIso.isNotBlank()) parseCivilDate(s.birthDateIso) else null
         val hasValidBirth = parsedBirthDate != null && s.birthPlace != null
+        val wantHoroscope = s.includeHoroscope && hasValidBirth
+        val wantAshtakavarga = s.includeAshtakavarga && hasValidBirth
 
-        if ((wantHoroscope || wantAshtakavarga) && !hasValidBirth) {
+        if ((s.includeHoroscope || s.includeAshtakavarga) && !hasValidBirth) {
             _uiState.update {
                 it.copy(
-                    statusMessage = "Load from Active Horoscope or enter a valid Birth Date (YYYY-MM-DD) and Location first.",
+                    statusMessage = "Load from Active Horoscope or enter a valid Birth Date and Location first.",
                     statusIsError = true
                 )
             }
@@ -1172,11 +1259,16 @@ class PariharaViewModel : ViewModel() {
             )
         }
         viewModelScope.launch {
+            val warnings = mutableListOf<String>()
             runCatching {
+                // Decoupled Case Log save: Firestore errors NEVER block PDF download
                 var exportedDisplayId = s.loadedCase?.latestDisplayId.orEmpty()
                 if (s.saveOnPdfExport && s.prichakaName.isNotBlank() && hasRxContent) {
-                    val saved = executeSaveCase(context, language.code)
-                    exportedDisplayId = saved.displayId
+                    runCatching { executeSaveCase(context, language.code) }
+                        .onSuccess { saved -> exportedDisplayId = saved.displayId }
+                        .onFailure { saveErr ->
+                            warnings.add("Case Log save skipped (${saveErr.message ?: "write failed"})")
+                        }
                 }
 
                 val patrikaData = if ((wantHoroscope || wantAshtakavarga) && parsedBirthDate != null && s.birthPlace != null) {
@@ -1199,11 +1291,12 @@ class PariharaViewModel : ViewModel() {
                     )
                 } else null
 
+                val visitParsed = DateParser.parseFlexibleDate(s.visitDateDisplay, rejectFuture = false)
                 PariharaPdfExporter.generateUnifiedPdf(
                     context = context,
                     prichakaName = s.prichakaName,
                     nakshatraRashi = s.nakshatraRashi,
-                    consultationDate = CaseId.parseDdMmYyyyToIso(s.visitDateDisplay).ifEmpty { s.consultationDate },
+                    consultationDate = if (visitParsed.valid) visitParsed.iso else s.consultationDate,
                     astrologerProfile = astrologerProfile,
                     includeAstrologer = s.includeAstrologer,
                     textItems = s.prescribedTextItems,
@@ -1217,14 +1310,15 @@ class PariharaViewModel : ViewModel() {
                     caseDisplayId = exportedDisplayId
                 )
             }.onSuccess { result ->
-                val warning = if (result.failedAttachments.isNotEmpty()) {
-                    " Could not merge: ${result.failedAttachments.joinToString("; ")}."
-                } else ""
+                if (result.failedAttachments.isNotEmpty()) {
+                    warnings.add("Could not merge (links added on last page): ${result.failedAttachments.joinToString("; ")}")
+                }
+                val warnText = if (warnings.isNotEmpty()) " ⚠ ${warnings.joinToString(" · ")}" else ""
                 _uiState.update {
                     it.copy(
                         isGeneratingPdf = false,
-                        statusMessage = "Created ${result.file.name} (${result.pageCount} pages).$warning",
-                        statusIsError = result.failedAttachments.isNotEmpty()
+                        statusMessage = "Created ${result.file.name} (${result.pageCount} pages).$warnText",
+                        statusIsError = warnings.isNotEmpty()
                     )
                 }
                 PariharaPdfExporter.sharePdf(context, result.file)

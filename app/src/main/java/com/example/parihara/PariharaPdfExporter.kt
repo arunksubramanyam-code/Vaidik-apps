@@ -93,53 +93,9 @@ object PariharaPdfExporter {
         var pageNum = 0
 
         try {
-            // 1. One-Page Horoscope (if checked)
-            if (includeHoroscope && patrikaData != null) {
-                val bmp = com.example.pdf.JanmaPatrikaPdfRenderer.renderBitmap(
-                    context = context,
-                    data = patrikaData,
-                    useParchment = useParchment,
-                    targetWidthPx = 1785,
-                    language = language
-                )
-                try {
-                    val info = PdfDocument.PageInfo.Builder(A4_WIDTH, A4_HEIGHT, ++pageNum).create()
-                    val hpPage = pdfDoc.startPage(info)
-                    val hpCanvas = hpPage.canvas
-                    hpCanvas.drawColor(if (useParchment) Color.rgb(250, 246, 238) else Color.WHITE)
-                    val marginPt = 10f / 25.4f * 72f
-                    val printableW = A4_WIDTH - 2f * marginPt
-                    val printableH = A4_HEIGHT - 2f * marginPt
-                    val sc = minOf(printableW / bmp.width.toFloat(), printableH / bmp.height.toFloat())
-                    val dw = bmp.width * sc
-                    val dh = bmp.height * sc
-                    val left = (A4_WIDTH - dw) / 2f
-                    val top = (A4_HEIGHT - dh) / 2f
-                    hpCanvas.drawBitmap(bmp, null, RectF(left, top, left + dw, top + dh), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-                    pdfDoc.finishPage(hpPage)
-                } finally {
-                    bmp.recycle()
-                }
-            }
+            val failedLinkEntries = mutableListOf<Triple<String, String, String>>()
 
-            // 2. Ashtakavarga Page (SAV & BAV) (if checked)
-            if (includeAshtakavarga && patrikaData != null) {
-                val avData = com.example.astrology.AshtakavargaEngine.calculate(patrikaData)
-                val info = PdfDocument.PageInfo.Builder(A4_WIDTH, A4_HEIGHT, ++pageNum).create()
-                val avPage = pdfDoc.startPage(info)
-                AshtakavargaPdfRenderer.drawPage(
-                    context = context,
-                    canvas = avPage.canvas,
-                    data = patrikaData,
-                    av = avData,
-                    useParchment = useParchment,
-                    language = language,
-                    pageLabel = "Ashtakavarga · SAV ${avData.savTotal}"
-                )
-                pdfDoc.finishPage(avPage)
-            }
-
-            // 3. Parihara Prescription & Text Remedies
+            // 1. Prescribed Parihara (ALWAYS FIRST)
             val contentWidth = (A4_WIDTH - MARGIN_X * 2).toInt()
             var page = startPage(pdfDoc, ++pageNum, caseDisplayId)
             var canvas = page.canvas
@@ -275,11 +231,59 @@ object PariharaPdfExporter {
 
             pdfDoc.finishPage(page)
 
-            // Download & merge attached PDFs safely via PdfRenderer
+            // 2. Single-Page Horoscope (if checked & birth details present)
+            if (includeHoroscope && patrikaData != null) {
+                val bmp = com.example.pdf.JanmaPatrikaPdfRenderer.renderBitmap(
+                    context = context,
+                    data = patrikaData,
+                    useParchment = useParchment,
+                    targetWidthPx = 1785,
+                    language = language
+                )
+                try {
+                    val info = PdfDocument.PageInfo.Builder(A4_WIDTH, A4_HEIGHT, ++pageNum).create()
+                    val hpPage = pdfDoc.startPage(info)
+                    val hpCanvas = hpPage.canvas
+                    hpCanvas.drawColor(if (useParchment) Color.rgb(250, 246, 238) else Color.WHITE)
+                    val marginPt = 10f / 25.4f * 72f
+                    val printableW = A4_WIDTH - 2f * marginPt
+                    val printableH = A4_HEIGHT - 2f * marginPt
+                    val sc = minOf(printableW / bmp.width.toFloat(), printableH / bmp.height.toFloat())
+                    val dw = bmp.width * sc
+                    val dh = bmp.height * sc
+                    val left = (A4_WIDTH - dw) / 2f
+                    val top = (A4_HEIGHT - dh) / 2f
+                    hpCanvas.drawBitmap(bmp, null, RectF(left, top, left + dw, top + dh), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                    pdfDoc.finishPage(hpPage)
+                } finally {
+                    bmp.recycle()
+                }
+            }
+
+            // 3. Ashtakavarga (SAV & BAV) (if checked & birth details present)
+            if (includeAshtakavarga && patrikaData != null) {
+                val avData = com.example.astrology.AshtakavargaEngine.calculate(patrikaData)
+                val info = PdfDocument.PageInfo.Builder(A4_WIDTH, A4_HEIGHT, ++pageNum).create()
+                val avPage = pdfDoc.startPage(info)
+                AshtakavargaPdfRenderer.drawPage(
+                    context = context,
+                    canvas = avPage.canvas,
+                    data = patrikaData,
+                    av = avData,
+                    useParchment = useParchment,
+                    language = language,
+                    pageLabel = "Ashtakavarga · SAV ${avData.savTotal}"
+                )
+                pdfDoc.finishPage(avPage)
+            }
+
+            // 4. Download & merge attached PDFs safely via PdfRenderer
             var appendedTotal = 0
             for (att in pdfItems) {
                 if (appendedTotal >= MAX_ATTACHED_PAGES) {
-                    failedAttachments.add("${att.title} (page limit reached)")
+                    val reason = "page limit reached"
+                    failedAttachments.add("${att.title} ($reason)")
+                    failedLinkEntries.add(Triple(att.title, att.pdfUrl, reason))
                     continue
                 }
                 try {
@@ -322,8 +326,14 @@ object PariharaPdfExporter {
                         }
                     }
                 } catch (t: Throwable) {
-                    failedAttachments.add("${att.title} (${t.message ?: "fetch failed"})")
+                    val reason = t.message ?: "fetch / CORS failed"
+                    failedAttachments.add("${att.title} ($reason)")
+                    failedLinkEntries.add(Triple(att.title, att.pdfUrl, reason))
                 }
+            }
+
+            if (failedLinkEntries.isNotEmpty()) {
+                appendFallbackLinksPage(pdfDoc, failedLinkEntries, { ++pageNum }, caseDisplayId)
             }
 
             FileOutputStream(outFile).use { fos -> pdfDoc.writeTo(fos) }
@@ -332,6 +342,66 @@ object PariharaPdfExporter {
             pdfDoc.close()
             tempFiles.forEach { runCatching { it.delete() } }
         }
+    }
+
+    private fun appendFallbackLinksPage(
+        pdfDoc: PdfDocument,
+        entries: List<Triple<String, String, String>>,
+        nextPageNum: () -> Int,
+        caseDisplayId: String
+    ) {
+        val contentWidth = (A4_WIDTH - MARGIN_X * 2 - 20f).toInt()
+        var p = startPage(pdfDoc, nextPageNum(), caseDisplayId)
+        var c = p.canvas
+        var y = 58f
+        val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_MAROON; textSize = 15f; typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }
+        val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_MUTED; textSize = 9.5f }
+        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_MAROON; textSize = 11f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val urlPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(20, 86, 166); textSize = 9f }
+        val notePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(140, 64, 14); textSize = 8.8f }
+
+        fun drawHeaderBlock() {
+            c.drawText("Attached PDF Links", MARGIN_X, y, headingPaint)
+            y += 14f
+            val subLayout = buildLayout(
+                "The following external PDF document(s) could not be merged automatically. Open or copy each URL below to download directly:",
+                subPaint,
+                (A4_WIDTH - MARGIN_X * 2).toInt()
+            )
+            drawLayout(c, subLayout, MARGIN_X, y)
+            y += subLayout.height + 16f
+        }
+
+        drawHeaderBlock()
+
+        entries.forEachIndexed { idx, (title, url, reason) ->
+            val tLayout = buildLayout("${idx + 1}. $title", titlePaint, contentWidth)
+            val rLayout = buildLayout("Note: $reason", notePaint, contentWidth)
+            val uLayout = buildLayout(url.ifBlank { "No URL provided" }, urlPaint, contentWidth)
+            val boxH = tLayout.height + rLayout.height + uLayout.height + 24f
+            if (y + boxH > BOTTOM_LIMIT) {
+                pdfDoc.finishPage(p)
+                p = startPage(pdfDoc, nextPageNum(), caseDisplayId)
+                c = p.canvas
+                y = 58f
+                drawHeaderBlock()
+            }
+            val rect = RectF(MARGIN_X, y, A4_WIDTH - MARGIN_X, y + boxH)
+            c.drawRect(rect, Paint().apply { color = COLOR_WARM_BG })
+            c.drawRect(rect, Paint().apply { color = COLOR_BORDER; style = Paint.Style.STROKE; strokeWidth = 0.8f })
+            var innerY = y + 8f
+            drawLayout(c, tLayout, MARGIN_X + 10f, innerY)
+            innerY += tLayout.height + 3f
+            drawLayout(c, rLayout, MARGIN_X + 10f, innerY)
+            innerY += rLayout.height + 4f
+            drawLayout(c, uLayout, MARGIN_X + 10f, innerY)
+            y += boxH + 10f
+        }
+        pdfDoc.finishPage(p)
     }
 
     private fun downloadSafePdf(context: Context, initialUrl: String): File {

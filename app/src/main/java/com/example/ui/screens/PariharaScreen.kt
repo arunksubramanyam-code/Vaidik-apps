@@ -16,6 +16,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -234,21 +236,50 @@ fun PariharaScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        var visitFocused by remember { mutableStateOf(false) }
+                        var dobFocused by remember { mutableStateOf(false) }
                         OutlinedTextField(
                             value = state.visitDateDisplay,
                             onValueChange = viewModel::updateVisitDateDisplay,
-                            label = { Text("Visit (DD/MM/YYYY)") },
-                            placeholder = { Text("DD/MM/YYYY") },
+                            label = { Text("Visit Date") },
+                            placeholder = { Text("25/Dec/2026") },
                             singleLine = true,
-                            modifier = Modifier.weight(1f).testTag("parihara_date_input")
+                            isError = state.visitDateError.isNotBlank(),
+                            supportingText = {
+                                val parsedVisit = DateParser.parseFlexibleDate(state.visitDateDisplay, rejectFuture = false)
+                                when {
+                                    state.visitDateError.isNotBlank() -> Text(state.visitDateError, color = MaterialTheme.colorScheme.error)
+                                    parsedVisit.valid -> Text("Parsed: ${parsedVisit.display}", color = Color(0xFF166534))
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .onFocusChanged { fs ->
+                                    if (visitFocused && !fs.isFocused) viewModel.normalizeVisitDateOnBlur()
+                                    visitFocused = fs.isFocused
+                                }
+                                .testTag("parihara_date_input")
                         )
                         OutlinedTextField(
                             value = state.dobDisplay,
-                            onValueChange = viewModel::updateDobDisplay,
-                            label = { Text("DOB (DD/MM/YYYY)") },
-                            placeholder = { Text("Optional") },
+                            onValueChange = { viewModel.updateDobDisplay(it, defaultLocation) },
+                            label = { Text("Date of Birth") },
+                            placeholder = { Text("25/Dec/1980") },
                             singleLine = true,
-                            modifier = Modifier.weight(1f).testTag("parihara_dob_input")
+                            isError = state.dobError.isNotBlank(),
+                            supportingText = {
+                                when {
+                                    state.dobError.isNotBlank() -> Text(state.dobError, color = MaterialTheme.colorScheme.error)
+                                    state.dobIso.isNotBlank() -> Text("Parsed: ${DateParser.isoToDobReadable(state.dobIso)}", color = Color(0xFF166534))
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .onFocusChanged { fs ->
+                                    if (dobFocused && !fs.isFocused) viewModel.normalizeDobOnBlur()
+                                    dobFocused = fs.isFocused
+                                }
+                                .testTag("parihara_dob_input")
                         )
                     }
                     Row(
@@ -352,13 +383,27 @@ fun PariharaScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                var birthFocused by remember { mutableStateOf(false) }
                                 OutlinedTextField(
-                                    value = state.birthDateIso,
-                                    onValueChange = { viewModel.updateBirthDateIso(it, defaultLocation) },
+                                    value = state.birthDateDisplay.ifEmpty { if (state.birthDateIso.isNotBlank()) DateParser.isoToDobDisplay(state.birthDateIso) else "" },
+                                    onValueChange = { viewModel.updateBirthDateDisplay(it, defaultLocation) },
                                     label = { Text("Birth Date") },
-                                    placeholder = { Text("YYYY-MM-DD") },
+                                    placeholder = { Text("25dec80") },
                                     singleLine = true,
-                                    modifier = Modifier.weight(1.25f).testTag("parihara_birth_date_input")
+                                    isError = state.birthDateError.isNotBlank(),
+                                    supportingText = {
+                                        when {
+                                            state.birthDateError.isNotBlank() -> Text(state.birthDateError, color = MaterialTheme.colorScheme.error)
+                                            state.birthDateIso.isNotBlank() -> Text("Parsed: ${DateParser.isoToDobReadable(state.birthDateIso)}", color = Color(0xFF166534))
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1.25f)
+                                        .onFocusChanged { fs ->
+                                            if (birthFocused && !fs.isFocused) viewModel.normalizeBirthDateOnBlur(defaultLocation)
+                                            birthFocused = fs.isFocused
+                                        }
+                                        .testTag("parihara_birth_date_input")
                                 )
                                 Box(modifier = Modifier.weight(0.75f)) {
                                     OutlinedButton(
@@ -471,6 +516,25 @@ fun PariharaScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    // Compact Type Filter Pills with live counts (All | Text | PDF)
+                    val counts = state.typeCounts
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "ALL" to "All (${counts.all})",
+                            "text" to "Text (${counts.text})",
+                            "pdf" to "PDF (${counts.pdf})"
+                        ).forEach { (key, label) ->
+                            FilterChip(
+                                selected = state.typeFilter == key,
+                                onClick = { viewModel.updateTypeFilter(key) },
+                                label = { Text(label, fontWeight = FontWeight.SemiBold) },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_type_filter_${key.lowercase(Locale.ROOT)}")
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = state.searchQuery,
                         onValueChange = viewModel::updateSearchQuery,
@@ -517,11 +581,16 @@ fun PariharaScreen(
         // Filtered search results
         if (!state.isLoadingRepo && state.repoError.isBlank()) {
             items(state.filteredRepository, key = { "repo_${it.id}" }) { item ->
+                val itemIsPdf = PariharaHelpers.isPdfRemedy(item)
+                val resolvedPdfUrl = if (itemIsPdf) PariharaHelpers.getPdfUrl(item) else ""
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    border = BorderStroke(
+                        if (itemIsPdf) 1.5.dp else 1.dp,
+                        if (itemIsPdf) Color(0xFF991B1B) else MaterialTheme.colorScheme.outlineVariant
+                    )
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -529,21 +598,27 @@ fun PariharaScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (itemIsPdf) Color(0xFF991B1B) else MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = if (itemIsPdf) "PDF" else "TEXT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (itemIsPdf) Color(0xFFFFF8EC) else MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
                             Text(
                                 text = item.title,
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.weight(1f)
-                            )
-                            AssistChip(
-                                onClick = {},
-                                enabled = false,
-                                label = { Text(item.type.label) },
-                                modifier = Modifier.heightIn(min = 32.dp)
                             )
                         }
                         FlowRow(
@@ -563,7 +638,7 @@ fun PariharaScreen(
                                 )
                             }
                         }
-                        if (item.type == PariharaType.TEXT && item.textContent.isNotBlank()) {
+                        if (!itemIsPdf && item.textContent.isNotBlank()) {
                             val convertedSnippet = remember(item.textContent, item.language, language.code) {
                                 ScriptConverter.convertPariharaText(item.textContent, item.language, language.code)
                             }
@@ -578,21 +653,21 @@ fun PariharaScreen(
                             horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (item.type == PariharaType.PDF && PariharaHelpers.isSafePdfUrl(item.pdfUrl)) {
+                            if (itemIsPdf && PariharaHelpers.isSafePdfUrl(resolvedPdfUrl)) {
                                 OutlinedButton(
                                     onClick = {
                                         runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.pdfUrl)))
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(resolvedPdfUrl)))
                                         }
                                     },
                                     modifier = Modifier.heightIn(min = 48.dp)
-                                ) { Text("Preview") }
+                                ) { Text("Open PDF") }
                                 Spacer(Modifier.width(8.dp))
                             }
                             Button(
                                 onClick = { viewModel.insertItem(item) },
                                 modifier = Modifier.heightIn(min = 48.dp)
-                            ) { Text("Insert") }
+                            ) { Text(if (itemIsPdf) "Add" else "Insert") }
                         }
                     }
                 }
@@ -865,17 +940,18 @@ fun PariharaScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(
-                                    checked = state.includeHoroscope,
+                                    checked = state.includeHoroscope && state.hasBirthDetails,
                                     onCheckedChange = viewModel::updateIncludeHoroscope,
+                                    enabled = state.hasBirthDetails,
                                     modifier = Modifier.testTag("parihara_include_horoscope_checkbox")
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Include One-Page Horoscope", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("Include Single-Page Horoscope", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                     Text(
                                         text = if (state.hasBirthDetails) {
-                                            "Ready: ${state.birthDateIso} · %02d:%02d · ${state.birthPlace?.name.orEmpty()}".format(Locale.US, state.birthHour, state.birthMinute)
+                                            "Ready: ${DateParser.isoToDobReadable(state.birthDateIso)} · %02d:%02d · ${state.birthPlace?.name.orEmpty()}".format(Locale.US, state.birthHour, state.birthMinute)
                                         } else {
-                                            "Auto-enabled when birth details are loaded or entered."
+                                            "Enter Birth Date, Time, and Place above (or load active horoscope) to enable."
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -887,14 +963,19 @@ fun PariharaScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(
-                                    checked = state.includeAshtakavarga,
+                                    checked = state.includeAshtakavarga && state.hasBirthDetails,
                                     onCheckedChange = viewModel::updateIncludeAshtakavarga,
+                                    enabled = state.hasBirthDetails,
                                     modifier = Modifier.testTag("parihara_include_ashtakavarga_checkbox")
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Include Ashtakavarga (SAV & BAV)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        text = "A4 page highlighting high (≥ 30) & low (< 25) houses + 7-planet BAV table.",
+                                        text = if (state.hasBirthDetails) {
+                                            "A4 page highlighting high (≥ 30) & low (< 25) houses + 7-planet BAV table."
+                                        } else {
+                                            "Enter Birth Date, Time, and Place above (or load active horoscope) to enable."
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -919,16 +1000,19 @@ fun PariharaScreen(
                                 }
                             }
                             val orderParts = buildList {
-                                if (state.includeHoroscope) add("1. Horoscope")
-                                if (state.includeAshtakavarga) add("Ashtakavarga")
-                                add("Prescription")
-                                if (state.attachedPdfItems.isNotEmpty()) add("${state.attachedPdfItems.size} PDF(s)")
-                            }
+                                add("Prescribed Parihara")
+                                if (state.includeHoroscope && state.hasBirthDetails) add("Horoscope")
+                                if (state.includeAshtakavarga && state.hasBirthDetails) add("Ashtakavarga")
+                                if (state.attachedPdfItems.isNotEmpty()) {
+                                    add("Attached PDF${if (state.attachedPdfItems.size > 1) "s" else ""} (${state.attachedPdfItems.size})")
+                                }
+                            }.mapIndexed { idx, label -> "${idx + 1}. $label" }
                             Text(
-                                text = "Merge order: ${orderParts.joinToString(" → ")}",
+                                text = "PDF Order: ${orderParts.joinToString(" → ")}",
                                 style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
+                                modifier = Modifier.padding(start = 12.dp, bottom = 4.dp).testTag("parihara_pdf_order_label")
                             )
                         }
                     }

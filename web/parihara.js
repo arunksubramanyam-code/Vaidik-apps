@@ -29,12 +29,16 @@ import {
   buildYajamanaSlug,
   formatBaseCaseKey,
   formatDisplayId,
-  isoToDdMmYyyy,
   isoToYm,
-  parseDdMmYyyyToIso,
   sanitizePart1Override,
   sanitizePhoneLast4
 } from './case-id.js';
+import {
+  parseFlexibleDate,
+  isoToDobDisplay,
+  isoToDobReadable,
+  todayLocalIso
+} from './date-parser.js';
 import {
   CASE_STATUSES,
   caseStatusLabel,
@@ -97,6 +101,8 @@ const state = {
   repository: [],
   searchQuery: '',
   categoryFilter: 'ALL',
+  typeFilter: 'ALL', // 'ALL' | 'text' | 'pdf'
+  drawerTypeFilter: 'ALL', // 'ALL' | 'text' | 'pdf'
   loadedCase: null, // header object when amending an existing case
   caseSaving: false,
   caseForm: {
@@ -105,9 +111,11 @@ const state = {
     slugOverride: '',
     dobDisplay: '',
     dobIso: '',
+    dobError: '',
     phoneLast4: '',
-    visitDateDisplay: isoToDdMmYyyy(new Date().toISOString().slice(0, 10)),
-    visitDateIso: new Date().toISOString().slice(0, 10),
+    visitDateDisplay: isoToDobDisplay(todayLocalIso()),
+    visitDateIso: todayLocalIso(),
+    visitDateError: '',
     status: 'active',
     amendReason: '',
     parentCaseId: '',
@@ -135,13 +143,15 @@ const state = {
   prescription: {
     prichakaName: '',
     nakshatraRashi: '',
-    consultationDate: new Date().toISOString().slice(0, 10),
+    consultationDate: todayLocalIso(),
     includeAstrologer: true,
     generalNotes: '',
     textItems: [], // { uid, sourceId, title, category, language, text_content, repetitions, durationDays, notes }
     pdfItems: [],  // { uid, sourceId, title, category, language, pdf_url }
     // Optional birth details link for One-Page Horoscope & Ashtakavarga
     birthDateIso: '',
+    birthDateDisplay: '',
+    birthDateError: '',
     birthTime: '06:30',
     birthPlace: null, // { name, latitude, longitude, tzOffsetHours, tzLabel }
     fatherName: '',
@@ -250,6 +260,47 @@ function isPrivateOrLoopbackHost(hostname) {
   return false;
 }
 
+const PDF_URL_EXT_RE = /^https?:\/\/.+\.pdf(\?.*)?$/i;
+const R2_URL_RE = /^https?:\/\/[^/]*\.(?:r2\.dev|r2\.cloudflarestorage\.com)\/.+/i;
+const HTTP_URL_RE = /^https?:\/\//i;
+
+function isPdfUrlLike(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return false;
+  return PDF_URL_EXT_RE.test(s) || R2_URL_RE.test(s);
+}
+
+function getPdfUrl(r) {
+  if (!r || typeof r !== 'object') return '';
+  const typeIsPdf = String(r.type ?? '').trim().toLowerCase() === 'pdf';
+  const candidates = [r.pdfUrl, r.fileUrl, r.url, r.pdf_url, r.content, r.text_content];
+  for (const c of candidates) {
+    const s = String(c ?? '').trim();
+    if (!s) continue;
+    if (isPdfUrlLike(s) || (typeIsPdf && HTTP_URL_RE.test(s))) {
+      return s;
+    }
+  }
+  return '';
+}
+
+function isPdfRemedy(r) {
+  if (!r || typeof r !== 'object') return false;
+  if (String(r.type ?? '').trim().toLowerCase() === 'pdf') return true;
+  return isPdfUrlLike(getPdfUrl(r));
+}
+
+function countRemedyTypes(items) {
+  const arr = Array.isArray(items) ? items : [];
+  let pdf = 0;
+  let text = 0;
+  for (const item of arr) {
+    if (isPdfRemedy(item)) pdf += 1;
+    else text += 1;
+  }
+  return { all: arr.length, text, pdf };
+}
+
 function isSafePdfUrl(raw) {
   const s = String(raw || '').trim();
   if (!s) return false;
@@ -275,10 +326,14 @@ function sanitizeFilename(rawName) {
   return cleaned ? `Parihara_${cleaned}.pdf` : 'Parihara_Prescription.pdf';
 }
 
-function filterRepository(items, queryText, categoryFilter) {
+function filterRepository(items, queryText, categoryFilter, typeFilter = 'ALL') {
   const q = String(queryText || '').trim().toLowerCase();
   const cat = String(categoryFilter || 'ALL');
+  const tf = String(typeFilter || 'ALL').toLowerCase();
   return (Array.isArray(items) ? items : []).filter((item) => {
+    const itemIsPdf = isPdfRemedy(item);
+    if (tf === 'pdf' && !itemIsPdf) return false;
+    if (tf === 'text' && itemIsPdf) return false;
     if (cat !== 'ALL' && item.category !== cat) return false;
     if (!q) return true;
     const title = String(item.title || '').toLowerCase();
@@ -725,15 +780,17 @@ async function loadRepository() {
     const list = [];
     snap.forEach((docSnap) => {
       const d = docSnap.data() || {};
+      const itemIsPdf = isPdfRemedy(d);
+      const resolvedPdfUrl = itemIsPdf ? getPdfUrl(d) : '';
       list.push({
         id: docSnap.id,
         title: String(d.title || 'Untitled Parihara'),
         category: CATEGORIES.includes(d.category) ? d.category : String(d.category || 'General'),
         tags: parseTags(d.tags),
         language: String(d.language || 'en'),
-        type: d.type === 'pdf' ? 'pdf' : 'text',
-        text_content: String(d.text_content || ''),
-        pdf_url: String(d.pdf_url || '')
+        type: itemIsPdf ? 'pdf' : 'text',
+        text_content: itemIsPdf ? '' : String(d.text_content ?? d.content ?? ''),
+        pdf_url: resolvedPdfUrl
       });
     });
     list.sort((a, b) => a.title.localeCompare(b.title));
@@ -862,8 +919,9 @@ function startEditingEntry(item) {
 
 function insertRepositoryItem(item) {
   if (!item) return;
-  if (item.type === 'pdf') {
-    if (!isSafePdfUrl(item.pdf_url)) {
+  if (isPdfRemedy(item)) {
+    const pdfUrl = getPdfUrl(item);
+    if (!isSafePdfUrl(pdfUrl)) {
       state.pdfStatus = `Skipped "${item.title}" because its link is not a valid https:// URL.`;
       state.pdfStatusTone = 'error';
       rerenderIfActive();
@@ -877,7 +935,7 @@ function insertRepositoryItem(item) {
         title: item.title,
         category: item.category,
         language: item.language,
-        pdf_url: item.pdf_url
+        pdf_url: pdfUrl
       });
     }
     state.pdfStatus = already
@@ -1146,7 +1204,7 @@ function drawCoverHeader(ctx, w, astro, rx, includeAstro) {
   ctx.fillText(state._pdfCaseDisplayId ? 'CASE ID & VISIT DATE' : 'VISIT DATE', boxX + boxW - 22, y + 29);
   ctx.fillStyle = '#201A17';
   ctx.font = canvasFontStack(true, 22);
-  ctx.fillText(isoToDdMmYyyy(rx.consultationDate || new Date().toISOString().slice(0, 10)), boxX + boxW - 22, y + 60);
+  ctx.fillText(isoToDobDisplay(rx.consultationDate || todayLocalIso()), boxX + boxW - 22, y + 60);
   if (state._pdfCaseDisplayId) {
     ctx.fillStyle = '#8B2320';
     ctx.font = canvasFontStack(true, 18);
@@ -1375,17 +1433,20 @@ function loadFromActiveHoroscope() {
   rx.motherName = h.motherName || '';
   rx.gotra = h.gotra || '';
   rx.genderId = h.genderId || 'UNSPECIFIED';
-  rx.birthDateIso = h.birthDateIso || new Date().toISOString().slice(0, 10);
+  rx.birthDateIso = h.birthDateIso || todayLocalIso();
+  rx.birthDateDisplay = isoToDobDisplay(rx.birthDateIso);
+  rx.birthDateError = '';
   if (rx.birthDateIso && !state.caseForm.dobIso) {
     state.caseForm.dobIso = rx.birthDateIso;
-    state.caseForm.dobDisplay = isoToDdMmYyyy(rx.birthDateIso);
+    state.caseForm.dobDisplay = isoToDobDisplay(rx.birthDateIso);
+    state.caseForm.dobError = '';
   }
   rx.birthTime = h.birthTime || '06:30';
   rx.birthPlace = h.birthPlace ? { ...h.birthPlace } : getEffectiveRxLocation(rx);
   rx.useParchment = h.useParchment !== false;
   // Auto-enable One-Page Horoscope when birth details are loaded
   rx.includeHoroscope = true;
-  state.pdfStatus = `Loaded birth chart for ${rx.prichakaName || 'Prichaka'} (${rx.birthDateIso} · ${rx.birthTime} · ${rx.birthPlace.name}). One-Page Horoscope enabled.`;
+  state.pdfStatus = `Loaded birth chart for ${rx.prichakaName || 'Prichaka'} (${isoToDobReadable(rx.birthDateIso) || rx.birthDateIso} · ${rx.birthTime} · ${rx.birthPlace.name}). One-Page Horoscope enabled.`;
   state.pdfStatusTone = 'ok';
   rerenderIfActive();
 }
@@ -1416,14 +1477,120 @@ function buildRxPatrikaData() {
   });
 }
 
+function sanitizePdfWinAnsi(str) {
+  return String(str || '').replace(/[^\x20-\x7E]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function wrapMonoText(text, maxChars) {
+  const s = String(text || '');
+  const out = [];
+  for (let i = 0; i < s.length; i += maxChars) {
+    out.push(s.slice(i, i + maxChars));
+  }
+  return out.length ? out : [''];
+}
+
+/**
+ * Appends a clean A4 "Attached PDF Links" fallback page with clickable URI link
+ * annotations when one or more remote R2 PDFs cannot be merged (e.g., CORS).
+ */
+async function appendFallbackPdfLinksPage(merged, pdfLib, failedItems) {
+  if (!failedItems || !failedItems.length) return;
+  const { StandardFonts, rgb, PDFName, PDFString } = pdfLib;
+  const A4_W = 595.28;
+  const A4_H = 841.89;
+  const font = await merged.embedFont(StandardFonts.Helvetica);
+  const fontBold = await merged.embedFont(StandardFonts.HelveticaBold);
+
+  const createPage = () => {
+    const p = merged.addPage([A4_W, A4_H]);
+    p.drawRectangle({ x: 24, y: 24, width: A4_W - 48, height: A4_H - 48, borderColor: rgb(0.3, 0.08, 0.08), borderWidth: 2 });
+    p.drawRectangle({ x: 30, y: 30, width: A4_W - 60, height: A4_H - 60, borderColor: rgb(0.78, 0.6, 0.23), borderWidth: 0.75 });
+    p.drawText('Attached PDF Links', { x: 48, y: A4_H - 68, size: 18, font: fontBold, color: rgb(0.3, 0.08, 0.08) });
+    p.drawText('These external PDF documents could not be merged automatically (CORS / network).', {
+      x: 48, y: A4_H - 88, size: 9.5, font, color: rgb(0.38, 0.32, 0.29)
+    });
+    p.drawText('Click any link below or copy the URL into your browser to view or download:', {
+      x: 48, y: A4_H - 102, size: 9.5, font, color: rgb(0.38, 0.32, 0.29)
+    });
+    return p;
+  };
+
+  let page = createPage();
+  let y = A4_H - 134;
+
+  for (let idx = 0; idx < failedItems.length; idx += 1) {
+    const fi = failedItems[idx];
+    const safeUrl = String(fi.url || '').trim();
+    const titleSafe = sanitizePdfWinAnsi(fi.title || 'Attached PDF');
+    const reasonSafe = sanitizePdfWinAnsi(fi.reason || 'Could not fetch PDF');
+    const urlLines = wrapMonoText(safeUrl, 74);
+    const blockH = 44 + urlLines.length * 13;
+
+    if (y - blockH < 64) {
+      page = createPage();
+      y = A4_H - 134;
+    }
+
+    page.drawRectangle({
+      x: 48,
+      y: y - blockH + 14,
+      width: A4_W - 96,
+      height: blockH - 6,
+      color: rgb(0.98, 0.95, 0.9),
+      borderColor: rgb(0.87, 0.8, 0.71),
+      borderWidth: 0.75
+    });
+
+    page.drawText(`${idx + 1}. ${titleSafe}`, {
+      x: 58, y: y - 4, size: 11, font: fontBold, color: rgb(0.3, 0.08, 0.08)
+    });
+    page.drawText(`Note: ${reasonSafe}`, {
+      x: 58, y: y - 18, size: 8.5, font, color: rgb(0.55, 0.25, 0.05)
+    });
+
+    const linkTop = y - 24;
+    let urlY = y - 34;
+    for (const uLine of urlLines) {
+      page.drawText(sanitizePdfWinAnsi(uLine), {
+        x: 58, y: urlY, size: 8.5, font, color: rgb(0.08, 0.34, 0.65)
+      });
+      urlY -= 13;
+    }
+
+    if (isSafePdfUrl(safeUrl)) {
+      const linkAnnot = merged.context.obj({
+        Type: 'Annot',
+        Subtype: 'Link',
+        Rect: [56, urlY + 10, A4_W - 56, linkTop],
+        Border: [0, 0, 0],
+        A: {
+          Type: 'Action',
+          S: 'URI',
+          URI: PDFString.of(safeUrl)
+        }
+      });
+      const annotRef = merged.context.register(linkAnnot);
+      const existingAnnots = page.node.lookup(PDFName.of('Annots'));
+      if (existingAnnots && typeof existingAnnots.push === 'function') {
+        existingAnnots.push(annotRef);
+      } else {
+        page.node.set(PDFName.of('Annots'), merged.context.obj([annotRef]));
+      }
+    }
+
+    y -= blockH + 10;
+  }
+}
+
 async function generatePrescriptionPdf() {
   if (!state.authorized || state.generatingPdf) return;
   const rx = state.prescription;
   const hasBirth = hasRxBirthDetails(rx);
-  const wantHoroscope = Boolean(rx.includeHoroscope);
-  const wantAshtakavarga = Boolean(rx.includeAshtakavarga);
+  const wantHoroscope = Boolean(rx.includeHoroscope) && hasBirth;
+  const wantAshtakavarga = Boolean(rx.includeAshtakavarga) && hasBirth;
 
-  if ((wantHoroscope || wantAshtakavarga) && !hasBirth) {
+  if ((rx.includeHoroscope || rx.includeAshtakavarga) && !hasBirth) {
     state.pdfStatus = 'Load from Active Horoscope or enter Birth Date, Time, and Location to include Horoscope / Ashtakavarga.';
     state.pdfStatusTone = 'error';
     rerenderIfActive();
@@ -1443,18 +1610,26 @@ async function generatePrescriptionPdf() {
   state.pdfStatusTone = 'muted';
   rerenderIfActive();
 
+  const warnings = [];
+
   try {
-    // Optionally save case revision before exporting PDF so the displayId is stamped
+    // Decoupled optional case snapshot save: Firestore errors NEVER block PDF download
     let exportedDisplayId = state.loadedCase ? state.loadedCase.latestDisplayId : '';
     const yajName = (state.caseForm.yajamanaName || rx.prichakaName || '').trim();
     if (state.caseForm.saveOnPdfExport && yajName && hasPrescriptionContent) {
       state.pdfStatus = 'Saving case snapshot...';
       rerenderIfActive();
-      const saved = await performSaveCase(true);
-      if (saved && saved.displayId) exportedDisplayId = saved.displayId;
+      try {
+        const saved = await performSaveCase(true);
+        if (saved && saved.displayId) exportedDisplayId = saved.displayId;
+      } catch (saveErr) {
+        warnings.push(`Case Log save skipped (${saveErr && saveErr.message ? saveErr.message : 'write failed'})`);
+      }
     }
+
     state._pdfCaseDisplayId = exportedDisplayId;
-    const [{ PDFDocument }] = await Promise.all([import(PDF_LIB_CDN)]);
+    const pdfLib = await import(PDF_LIB_CDN);
+    const { PDFDocument } = pdfLib;
     const merged = await PDFDocument.create();
     const A4_W = 595.28;
     const A4_H = 841.89;
@@ -1466,44 +1641,8 @@ async function generatePrescriptionPdf() {
       patrikaData = buildRxPatrikaData();
     }
 
-    // 1. One-Page Horoscope (if checked)
-    if (wantHoroscope && patrikaData) {
-      if (!avMod || typeof avMod.renderHoroscopeCanvas !== 'function') {
-        throw new Error('Horoscope canvas renderer is not loaded.');
-      }
-      state.pdfStatus = 'Rendering 1/4: One-Page Horoscope...';
-      rerenderIfActive();
-      const hpCanvas = await avMod.renderHoroscopeCanvas(patrikaData, {
-        lang: activeLang,
-        useParchment: rx.useParchment !== false
-      });
-      const hpPng = await canvasToPngBytes(hpCanvas);
-      const img = await merged.embedPng(hpPng);
-      const page = merged.addPage([A4_W, A4_H]);
-      page.drawImage(img, { x: 0, y: 0, width: A4_W, height: A4_H });
-    }
-
-    // 2. Ashtakavarga Page (SAV & BAV) (if checked)
-    if (wantAshtakavarga && patrikaData) {
-      if (!avMod || typeof avMod.calculateFromPatrika !== 'function' || typeof avMod.renderAshtakavargaCanvas !== 'function') {
-        throw new Error('Ashtakavarga module is not loaded.');
-      }
-      state.pdfStatus = 'Rendering 2/4: Ashtakavarga (SAV & BAV)...';
-      rerenderIfActive();
-      const avData = avMod.calculateFromPatrika(patrikaData);
-      const avCanvas = await avMod.renderAshtakavargaCanvas(patrikaData, avData, {
-        lang: activeLang,
-        useParchment: rx.useParchment !== false,
-        pageLabel: `Ashtakavarga · SAV ${avData.savTotal}`
-      });
-      const avPng = await canvasToPngBytes(avCanvas);
-      const img = await merged.embedPng(avPng);
-      const page = merged.addPage([A4_W, A4_H]);
-      page.drawImage(img, { x: 0, y: 0, width: A4_W, height: A4_H });
-    }
-
-    // 3. Parihara Prescription & Text Remedies
-    state.pdfStatus = 'Rendering 3/4: Parihara Prescription pages...';
+    // 1. Prescribed Parihara (ALWAYS FIRST)
+    state.pdfStatus = 'Rendering 1: Prescribed Parihara pages...';
     rerenderIfActive();
     const coverPngs = await renderCoverPagesAsPngBytes();
     for (const pngBytes of coverPngs) {
@@ -1512,27 +1651,77 @@ async function generatePrescriptionPdf() {
       page.drawImage(img, { x: 0, y: 0, width: A4_W, height: A4_H });
     }
 
-    // 4. Attached R2-hosted Parihara PDFs
+    // 2. Single-Page Horoscope (if checked & birth details present)
+    if (wantHoroscope && patrikaData) {
+      if (!avMod || typeof avMod.renderHoroscopeCanvas !== 'function') {
+        warnings.push('Horoscope canvas renderer not loaded');
+      } else {
+        state.pdfStatus = 'Rendering 2: Single-Page Horoscope...';
+        rerenderIfActive();
+        const hpCanvas = await avMod.renderHoroscopeCanvas(patrikaData, {
+          lang: activeLang,
+          useParchment: rx.useParchment !== false
+        });
+        const hpPng = await canvasToPngBytes(hpCanvas);
+        const img = await merged.embedPng(hpPng);
+        const page = merged.addPage([A4_W, A4_H]);
+        page.drawImage(img, { x: 0, y: 0, width: A4_W, height: A4_H });
+      }
+    }
+
+    // 3. Ashtakavarga (SAV & BAV) (if checked & birth details present)
+    if (wantAshtakavarga && patrikaData) {
+      if (!avMod || typeof avMod.calculateFromPatrika !== 'function' || typeof avMod.renderAshtakavargaCanvas !== 'function') {
+        warnings.push('Ashtakavarga module not loaded');
+      } else {
+        state.pdfStatus = 'Rendering 3: Ashtakavarga (SAV & BAV)...';
+        rerenderIfActive();
+        const avData = avMod.calculateFromPatrika(patrikaData);
+        const avCanvas = await avMod.renderAshtakavargaCanvas(patrikaData, avData, {
+          lang: activeLang,
+          useParchment: rx.useParchment !== false,
+          pageLabel: `Ashtakavarga · SAV ${avData.savTotal}`
+        });
+        const avPng = await canvasToPngBytes(avCanvas);
+        const img = await merged.embedPng(avPng);
+        const page = merged.addPage([A4_W, A4_H]);
+        page.drawImage(img, { x: 0, y: 0, width: A4_W, height: A4_H });
+      }
+    }
+
+    // 4. Selected Attached PDFs (merged via copyPages; fallback links page on CORS/fetch errors)
     const failedAttachments = [];
     for (let i = 0; i < rx.pdfItems.length; i += 1) {
       const att = rx.pdfItems[i];
-      if (!isSafePdfUrl(att.pdf_url)) {
-        failedAttachments.push(`${att.title} (invalid URL)`);
+      const pdfUrl = getPdfUrl(att);
+      if (!isSafePdfUrl(pdfUrl)) {
+        failedAttachments.push({ title: att.title, url: pdfUrl, reason: 'Invalid or non-HTTPS URL' });
         continue;
       }
-      state.pdfStatus = `Merging attached PDF ${i + 1} of ${rx.pdfItems.length}: ${att.title}...`;
+      state.pdfStatus = `Merging PDF ${i + 1} of ${rx.pdfItems.length}: ${att.title}...`;
       rerenderIfActive();
 
       try {
-        const resp = await fetch(att.pdf_url, { mode: 'cors' });
+        const resp = await fetch(pdfUrl, { mode: 'cors' });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const bytes = await resp.arrayBuffer();
         const srcDoc = await PDFDocument.load(bytes, { ignoreEncryption: false });
         const copied = await merged.copyPages(srcDoc, srcDoc.getPageIndices());
         copied.forEach((p) => merged.addPage(p));
       } catch (err) {
-        failedAttachments.push(`${att.title} (${err && err.message ? err.message : 'CORS / fetch failed'})`);
+        failedAttachments.push({
+          title: att.title,
+          url: pdfUrl,
+          reason: err && err.message ? `${err.message} (check R2 CORS / download directly)` : 'CORS / fetch failed'
+        });
       }
+    }
+
+    if (failedAttachments.length) {
+      await appendFallbackPdfLinksPage(merged, pdfLib, failedAttachments);
+      warnings.push(
+        `Could not merge (links appended on last page): ${failedAttachments.map((f) => f.title).join(', ')}`
+      );
     }
 
     const exportStem = state._pdfCaseDisplayId
@@ -1554,8 +1743,8 @@ async function generatePrescriptionPdf() {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
 
-    if (failedAttachments.length) {
-      state.pdfStatus = `Downloaded ${filename} (${merged.getPageCount()} pages), but could not merge: ${failedAttachments.join('; ')}. (Verify Cloudflare R2 CORS allows GET.)`;
+    if (warnings.length) {
+      state.pdfStatus = `Downloaded ${filename} (${merged.getPageCount()} pages). ⚠ ${warnings.join(' · ')}`;
       state.pdfStatusTone = 'error';
     } else {
       state.pdfStatus = `Generated and downloaded ${filename} (${merged.getPageCount()} pages).`;
@@ -1582,7 +1771,7 @@ function getEffectiveCaseRawSlug() {
 
 function getPreviewCaseIdInfo() {
   const cf = state.caseForm;
-  const visitIso = cf.visitDateIso || state.prescription.consultationDate || new Date().toISOString().slice(0, 10);
+  const visitIso = cf.visitDateIso || state.prescription.consultationDate || todayLocalIso();
   const revYm = isoToYm(visitIso);
   if (state.loadedCase && state.loadedCase.id) {
     const nextVer = Math.max(1, Number(state.loadedCase.currentVersion || 1)) + 1;
@@ -1623,14 +1812,25 @@ async function performSaveCase(silent = false) {
   if (!yajName) {
     throw new Error('Please enter Yajamana Name to save this case.');
   }
-  const parsedVisit = parseDdMmYyyyToIso(cf.visitDateDisplay) || cf.visitDateIso || rx.consultationDate || new Date().toISOString().slice(0, 10);
+  const visitRes = parseFlexibleDate(cf.visitDateDisplay, { rejectFuture: false });
+  if (cf.visitDateDisplay.trim() && !visitRes.valid) {
+    throw new Error('Invalid Visit Date — try 25/Dec/2026, 25:dec:26, or 251226.');
+  }
+  const parsedVisit = (visitRes.valid ? visitRes.iso : '') || cf.visitDateIso || rx.consultationDate || todayLocalIso();
   cf.visitDateIso = parsedVisit;
-  cf.visitDateDisplay = isoToDdMmYyyy(parsedVisit);
+  cf.visitDateDisplay = isoToDobDisplay(parsedVisit);
+  cf.visitDateError = '';
   rx.consultationDate = parsedVisit;
 
-  const parsedDob = cf.dobDisplay.trim() ? parseDdMmYyyyToIso(cf.dobDisplay) : '';
-  if (cf.dobDisplay.trim() && !parsedDob) {
-    throw new Error('Enter DOB as DD/MM/YYYY (e.g. 14/08/1988) or leave blank.');
+  let parsedDob = '';
+  if (cf.dobDisplay.trim()) {
+    const dobRes = parseFlexibleDate(cf.dobDisplay, { rejectFuture: true });
+    if (!dobRes.valid) {
+      throw new Error(dobRes.error || 'Invalid DOB — try 25/Dec/1980, 25:dec:80, or 25dec80.');
+    }
+    parsedDob = dobRes.iso;
+    cf.dobDisplay = dobRes.slashDisplay;
+    cf.dobError = '';
   }
   cf.dobIso = parsedDob;
 
@@ -1710,9 +1910,10 @@ function detachToFreshCase() {
   state.caseForm.amendReason = '';
   state.caseForm.parentCaseId = '';
   state.caseForm.slugOverride = '';
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = todayLocalIso();
   state.caseForm.visitDateIso = todayIso;
-  state.caseForm.visitDateDisplay = isoToDdMmYyyy(todayIso);
+  state.caseForm.visitDateDisplay = isoToDobDisplay(todayIso);
+  state.caseForm.visitDateError = '';
   state.prescription.consultationDate = todayIso;
   state.pdfStatus = 'Detached. Saving will create a fresh V01 case.';
   state.pdfStatusTone = 'ok';
@@ -1779,13 +1980,20 @@ function hydrateBuilderFromRevision(caseHeader, rev, cloneAsNew = false) {
   cf.yajamanaName = caseHeader.yajamanaName || '';
   cf.prucchakaName = caseHeader.prucchakaName || '';
   cf.dobIso = caseHeader.dob || '';
-  cf.dobDisplay = caseHeader.dob ? isoToDdMmYyyy(caseHeader.dob) : '';
+  cf.dobDisplay = caseHeader.dob ? isoToDobDisplay(caseHeader.dob) : '';
+  cf.dobError = '';
+  if (cf.dobIso) {
+    rx.birthDateIso = cf.dobIso;
+    rx.birthDateDisplay = isoToDobDisplay(cf.dobIso);
+    rx.birthDateError = '';
+  }
   cf.phoneLast4 = caseHeader.phoneLast4 || '';
   cf.status = cloneAsNew ? 'active' : (caseHeader.status || 'active');
   cf.amendReason = '';
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = todayLocalIso();
   cf.visitDateIso = todayIso;
-  cf.visitDateDisplay = isoToDdMmYyyy(todayIso);
+  cf.visitDateDisplay = isoToDobDisplay(todayIso);
+  cf.visitDateError = '';
   rx.consultationDate = todayIso;
   rx.prichakaName = caseHeader.yajamanaName || '';
   rx.nakshatraRashi = rev.nakshatraRashi || caseHeader.nakshatraRashi || '';
@@ -1794,18 +2002,18 @@ function hydrateBuilderFromRevision(caseHeader, rev, cloneAsNew = false) {
   rx.pdfItems = [];
 
   for (const it of (rev.items || [])) {
-    if (it.type === 'pdf') {
+    if (isPdfRemedy(it)) {
       rx.pdfItems.push({
-        uid: uid(),
+        uid: nextUid(),
         sourceId: it.remedyId || null,
         title: it.title || 'Attached PDF',
         category: it.category || 'General',
         language: it.sourceScript || 'en',
-        pdf_url: it.contentSnapshot || ''
+        pdf_url: getPdfUrl(it) || it.contentSnapshot || ''
       });
     } else {
       rx.textItems.push({
-        uid: uid(),
+        uid: nextUid(),
         sourceId: it.remedyId || null,
         title: it.title || 'Parihara',
         category: it.category || 'General',
@@ -1862,13 +2070,14 @@ async function reexportSnapshotPdf(caseHeader, rev, overrideLang) {
   const prevCaseDisplay = state._pdfCaseDisplayId;
   const targetLang = overrideLang || rev.deliveredLanguage || getActiveAppLang();
   try {
-    const [{ PDFDocument }] = await Promise.all([import(PDF_LIB_CDN)]);
+    const pdfLib = await import(PDF_LIB_CDN);
+    const { PDFDocument } = pdfLib;
     const merged = await PDFDocument.create();
     const A4_W = 595.28;
     const A4_H = 841.89;
 
     // Temporarily swap prescription fields to render immutable snapshot faithfully
-    const snapTextItems = (rev.items || []).filter((i) => i.type !== 'pdf').map((i) => ({
+    const snapTextItems = (rev.items || []).filter((i) => !isPdfRemedy(i)).map((i) => ({
       title: i.title,
       category: i.category,
       language: i.sourceScript || 'en',
@@ -1880,11 +2089,11 @@ async function reexportSnapshotPdf(caseHeader, rev, overrideLang) {
       durationDays: i.durationDays || '',
       notes: i.itemNotes || ''
     }));
-    const snapPdfItems = (rev.items || []).filter((i) => i.type === 'pdf').map((i) => ({
+    const snapPdfItems = (rev.items || []).filter((i) => isPdfRemedy(i)).map((i) => ({
       title: i.title,
       category: i.category,
       language: i.sourceScript || 'en',
-      pdf_url: i.contentSnapshot || ''
+      pdf_url: getPdfUrl(i) || i.contentSnapshot || ''
     }));
 
     state.prescription = {
@@ -1911,16 +2120,25 @@ async function reexportSnapshotPdf(caseHeader, rev, overrideLang) {
       const page = merged.addPage([A4_W, A4_H]);
       page.drawImage(img, { x: 0, y: 0, width: A4_W, height: A4_H });
     }
+    const failedSnapPdfs = [];
     for (const att of snapPdfItems) {
-      if (!isSafePdfUrl(att.pdf_url)) continue;
+      if (!isSafePdfUrl(att.pdf_url)) {
+        failedSnapPdfs.push({ title: att.title, url: att.pdf_url, reason: 'Invalid or non-HTTPS URL' });
+        continue;
+      }
       try {
         const resp = await fetch(att.pdf_url, { mode: 'cors' });
-        if (!resp.ok) continue;
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const bytes = await resp.arrayBuffer();
         const srcDoc = await PDFDocument.load(bytes, { ignoreEncryption: false });
         const copied = await merged.copyPages(srcDoc, srcDoc.getPageIndices());
         copied.forEach((p) => merged.addPage(p));
-      } catch { /* ignore attachment fetch failure on re-export */ }
+      } catch (err) {
+        failedSnapPdfs.push({ title: att.title, url: att.pdf_url, reason: err && err.message ? err.message : 'CORS / fetch failed' });
+      }
+    }
+    if (failedSnapPdfs.length) {
+      await appendFallbackPdfLinksPage(merged, pdfLib, failedSnapPdfs);
     }
     const stem = `Parihara_${rev.displayId}`.replace(/[^A-Za-z0-9_-]+/g, '_');
     merged.setTitle(stem);
@@ -1978,23 +2196,31 @@ function renderDrawerHtml() {
   const catOptions = allCats.map((c) => `<option value="${esc(c)}" ${f.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('');
   const langOptions = LANGUAGES.map((l) => `<option value="${esc(l.code)}" ${f.language === l.code ? 'selected' : ''}>${esc(l.label)}</option>`).join('');
 
-  const rows = state.repository.map((item) => `
+  const counts = countRemedyTypes(state.repository);
+  const drawerFiltered = filterRepository(state.repository, '', 'ALL', state.drawerTypeFilter);
+
+  const rows = drawerFiltered.map((item) => {
+    const itemIsPdf = isPdfRemedy(item);
+    const pdfUrl = itemIsPdf ? getPdfUrl(item) : '';
+    return `
     <div class="parihara-manage-row">
       <div class="parihara-manage-meta">
         <strong>${esc(item.title)}</strong>
         <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">
-          <span class="badge ${item.type === 'pdf' ? 'badge-warn' : 'badge-ok'}">${item.type === 'pdf' ? 'PDF' : 'Text'}</span>
+          <span class="badge ${itemIsPdf ? 'pdf-type-badge' : 'badge-ok'}">${itemIsPdf ? 'PDF' : 'Text'}</span>
           <span class="tag-chip">${esc(item.category)}</span>
           <span class="tag-chip">${esc(langLabel(item.language))}</span>
           ${item.tags.slice(0, 4).map((t) => `<span class="tag-chip tag-muted">#${esc(t)}</span>`).join('')}
         </div>
       </div>
-      <div class="row" style="gap:6px">
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        ${itemIsPdf && isSafePdfUrl(pdfUrl) ? `<a class="btn-outline parihara-sm-btn" href="${esc(pdfUrl)}" target="_blank" rel="noopener noreferrer">Open PDF</a>` : ''}
         <button type="button" class="btn-outline parihara-sm-btn" data-rx-edit="${esc(item.id)}">Edit</button>
         <button type="button" class="btn-outline parihara-sm-btn parihara-danger-btn" data-rx-delete="${esc(item.id)}">Delete</button>
       </div>
     </div>
-  `).join('');
+  `;
+  }).join('');
 
   const activeTab = state.drawerTab === 'bulk' ? 'bulk' : 'single';
 
@@ -2064,11 +2290,16 @@ function renderDrawerHtml() {
         `}
 
         <div class="parihara-manage-list">
-          <div class="row between" style="margin-bottom:6px">
-            <strong>Saved Remedies (${state.repository.length})</strong>
+          <div class="row between" style="margin-bottom:6px;flex-wrap:wrap;gap:6px">
+            <strong>Saved Remedies (${counts.all} · ${counts.text} Text, ${counts.pdf} PDF)</strong>
             <button type="button" id="rxRefreshRepo" class="btn-outline parihara-sm-btn">Refresh</button>
           </div>
-          ${state.repoLoading ? '<p class="muted">Loading repository...</p>' : (rows || '<p class="muted">No Parihara entries yet. Add your first remedy above.</p>')}
+          <div class="rx-type-pills" style="margin-bottom:8px" role="group" aria-label="Filter saved remedies by type">
+            <button type="button" class="rx-type-pill ${state.drawerTypeFilter === 'ALL' ? 'is-active' : ''}" data-rx-drawer-type="ALL">All (${counts.all})</button>
+            <button type="button" class="rx-type-pill ${state.drawerTypeFilter === 'text' ? 'is-active' : ''}" data-rx-drawer-type="text">Text (${counts.text})</button>
+            <button type="button" class="rx-type-pill ${state.drawerTypeFilter === 'pdf' ? 'is-active' : ''}" data-rx-drawer-type="pdf">PDF (${counts.pdf})</button>
+          </div>
+          ${state.repoLoading ? '<p class="muted">Loading repository...</p>' : (rows || '<p class="muted">No matching Parihara entries for this filter.</p>')}
         </div>
       </div>
     </div>
@@ -2224,11 +2455,20 @@ function renderView(container) {
   const activeLang = getActiveAppLang();
   const astro = readAstroProfile();
   const hasAstro = Boolean(astro && (astro.name || astro.title || astro.phone || astro.city));
-  const filtered = filterRepository(state.repository, state.searchQuery, state.categoryFilter);
+  const typeCounts = countRemedyTypes(state.repository);
+  const filtered = filterRepository(state.repository, state.searchQuery, state.categoryFilter, state.typeFilter);
 
   const catChips = ['ALL', ...getAllCategories()].map((cat) => `
     <button type="button" class="btn-chip ${state.categoryFilter === cat ? 'active-chip' : ''}" data-rx-cat="${esc(cat)}">${cat === 'ALL' ? 'All' : esc(cat)}</button>
   `).join('');
+
+  const typeFilterPills = `
+    <div class="rx-type-pills" role="group" aria-label="Filter remedies by type">
+      <button type="button" class="rx-type-pill ${state.typeFilter === 'ALL' ? 'is-active' : ''}" data-rx-type="ALL">All (${typeCounts.all})</button>
+      <button type="button" class="rx-type-pill ${state.typeFilter === 'text' ? 'is-active' : ''}" data-rx-type="text">Text (${typeCounts.text})</button>
+      <button type="button" class="rx-type-pill ${state.typeFilter === 'pdf' ? 'is-active' : ''}" data-rx-type="pdf">PDF (${typeCounts.pdf})</button>
+    </div>
+  `;
 
   const resultsHtml = state.repoLoading
     ? '<p class="muted">Loading Parihara repository...</p>'
@@ -2236,18 +2476,20 @@ function renderView(container) {
       ? `<div class="parihara-alert is-error">${esc(state.repoError)}</div>`
       : filtered.length
         ? filtered.map((item) => {
-          const previewConverted = item.type === 'text' && item.text_content
+          const itemIsPdf = isPdfRemedy(item);
+          const pdfUrl = itemIsPdf ? getPdfUrl(item) : '';
+          const previewConverted = !itemIsPdf && item.text_content
             ? convertPariharaText(item.text_content, item.language, activeLang)
             : '';
-          const convBadge = item.type === 'text'
+          const convBadge = !itemIsPdf
             ? getConversionBadgeText(item.text_content, item.language, activeLang)
             : '';
           return `
-          <div class="parihara-item">
+          <div class="parihara-item ${itemIsPdf ? 'is-pdf-item' : ''}">
             <div class="parihara-item-main">
-              <div class="row" style="gap:6px;flex-wrap:wrap">
+              <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
+                <span class="badge ${itemIsPdf ? 'pdf-type-badge' : 'badge-ok'}">${itemIsPdf ? 'PDF' : 'Text'}</span>
                 <strong>${esc(item.title)}</strong>
-                <span class="badge ${item.type === 'pdf' ? 'badge-warn' : 'badge-ok'}">${item.type === 'pdf' ? 'PDF' : 'Text'}</span>
                 ${convBadge ? `<span class="tag-chip">${esc(convBadge)}</span>` : ''}
               </div>
               <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">
@@ -2258,8 +2500,8 @@ function renderView(container) {
               ${previewConverted ? `<p class="parihara-snippet">${esc(previewConverted.slice(0, 140))}${previewConverted.length > 140 ? '…' : ''}</p>` : ''}
             </div>
             <div class="parihara-item-actions">
-              ${item.type === 'pdf' && isSafePdfUrl(item.pdf_url) ? `<button type="button" class="btn-outline parihara-sm-btn" data-rx-preview="${esc(item.pdf_url)}">Preview</button>` : ''}
-              <button type="button" class="btn-primary parihara-sm-btn" data-rx-insert="${esc(item.id)}">Insert</button>
+              ${itemIsPdf && isSafePdfUrl(pdfUrl) ? `<a class="btn-outline parihara-sm-btn" href="${esc(pdfUrl)}" target="_blank" rel="noopener noreferrer">Open PDF</a>` : ''}
+              <button type="button" class="btn-primary parihara-sm-btn" data-rx-insert="${esc(item.id)}">${itemIsPdf ? 'Add' : 'Insert'}</button>
             </div>
           </div>
         `;
@@ -2370,7 +2612,7 @@ function renderView(container) {
                         <span class="case-status-badge status-${esc(c.status)}">${esc(caseStatusLabel(c.status))}</span>
                       </div>
                       <div class="case-card-name">${esc(c.yajamanaName)}${c.prucchakaName && c.prucchakaName.toLowerCase() !== c.yajamanaName.toLowerCase() ? ` <span class="muted" style="font-weight:400;font-size:0.84rem">(Prucchaka: ${esc(c.prucchakaName)})</span>` : ''}</div>
-                      <div class="muted" style="font-size:0.8rem">Visit: ${esc(isoToDdMmYyyy(c.lastVisitDate))} · ${c.remedyCount} remed${c.remedyCount === 1 ? 'y' : 'ies'} · V${String(c.currentVersion || 1).padStart(2, '0')}</div>
+                      <div class="muted" style="font-size:0.8rem">Visit: ${esc(isoToDobReadable(c.lastVisitDate) || c.lastVisitDate)} · ${c.remedyCount} remed${c.remedyCount === 1 ? 'y' : 'ies'} · V${String(c.currentVersion || 1).padStart(2, '0')}</div>
                       ${c.summaryTitles.length ? `<div class="case-summary-titles">${c.summaryTitles.map((t) => `<span class="tag-chip tag-muted">${esc(t)}</span>`).join('')}</div>` : ''}
                     </div>
                     <div class="case-practitioner-initial" title="${esc(c.practitionerEmail)}">${esc(initial)}</div>
@@ -2416,7 +2658,7 @@ function renderView(container) {
                 <div class="case-rev-row">
                   <div class="row between" style="gap:8px;flex-wrap:wrap">
                     <span class="case-id-pill">${esc(r.displayId || r.versionKey)}</span>
-                    <span class="muted" style="font-size:0.78rem">${esc(isoToDdMmYyyy(r.visitDate))} · ${esc(langLabel(r.deliveredLanguage))}</span>
+                    <span class="muted" style="font-size:0.78rem">${esc(isoToDobReadable(r.visitDate) || r.visitDate)} · ${esc(langLabel(r.deliveredLanguage))}</span>
                   </div>
                   <div class="muted" style="font-size:0.78rem;margin-top:4px">${esc(r.amendReason || 'Saved revision')} · ${esc(r.createdByEmail)}</div>
                   <div style="margin-top:6px;font-size:0.82rem">
@@ -2504,11 +2746,13 @@ function renderView(container) {
       </div>
 
       <div class="grid-2" style="margin-top:8px">
-        <label class="field">Visit Date (DD/MM/YYYY)
-          <input type="text" id="rxVisitDate" class="input" inputmode="numeric" value="${esc(cf.visitDateDisplay)}" placeholder="DD/MM/YYYY" />
+        <label class="field">Visit Date
+          <input type="text" id="rxVisitDate" class="input" inputmode="text" value="${esc(cf.visitDateDisplay)}" placeholder="e.g. 25/Dec/2026 or 25dec26" />
+          <span id="rxVisitDateHint" class="dob-hint ${cf.visitDateError ? 'is-err' : (cf.visitDateIso ? 'is-ok' : '')}">${esc(cf.visitDateError || (cf.visitDateIso ? `Parsed: ${isoToDobReadable(cf.visitDateIso)}` : ''))}</span>
         </label>
-        <label class="field">DOB (optional, DD/MM/YYYY)
-          <input type="text" id="rxCaseDob" class="input" inputmode="numeric" value="${esc(cf.dobDisplay)}" placeholder="DD/MM/YYYY" />
+        <label class="field">Date of Birth (optional)
+          <input type="text" id="rxCaseDob" class="input" inputmode="text" autocomplete="bday" value="${esc(cf.dobDisplay)}" placeholder="e.g. 25/Dec/1980 or 25dec80" />
+          <span id="rxCaseDobHint" class="dob-hint ${cf.dobError ? 'is-err' : (cf.dobIso ? 'is-ok' : '')}">${esc(cf.dobError || (cf.dobIso ? `Parsed: ${isoToDobReadable(cf.dobIso)}` : ''))}</span>
         </label>
         <label class="field">Phone Last 4 (optional)
           <input type="text" id="rxPhoneLast4" class="input" inputmode="numeric" maxlength="4" value="${esc(cf.phoneLast4)}" placeholder="e.g. 4821" />
@@ -2550,13 +2794,14 @@ function renderView(container) {
         <div class="rx-birth-header">
           <div>
             <strong style="color:var(--maroon);font-size:0.88rem">Optional Birth Chart Link (for Horoscope &amp; Ashtakavarga)</strong>
-            <div class="muted" style="font-size:0.77rem">${hasRxBirthDetails(rx) ? `Linked: ${esc(rx.birthDateIso)} · ${esc(rx.birthTime)} · ${esc(rx.birthPlace.name)}` : 'Load your active horoscope or enter birth details below.'}</div>
+            <div class="muted" style="font-size:0.77rem">${hasRxBirthDetails(rx) ? `Linked: ${esc(isoToDobReadable(rx.birthDateIso) || rx.birthDateIso)} · ${esc(rx.birthTime)} · ${esc(rx.birthPlace.name)}` : 'Load your active horoscope or enter birth details below.'}</div>
           </div>
           <button type="button" id="rxLoadHoroscopeBtn" class="btn-outline parihara-sm-btn">Load from Active Horoscope</button>
         </div>
         <div class="grid-2">
           <label class="field">Birth Date (optional)
-            <input type="date" id="rxBirthDate" class="input" value="${esc(rx.birthDateIso)}" />
+            <input type="text" id="rxBirthDate" class="input" inputmode="text" autocomplete="bday" value="${esc(rx.birthDateDisplay || (rx.birthDateIso ? isoToDobDisplay(rx.birthDateIso) : ''))}" placeholder="e.g. 25/Dec/1980 or 25dec80" />
+            <span id="rxBirthDateHint" class="dob-hint ${rx.birthDateError ? 'is-err' : (rx.birthDateIso ? 'is-ok' : '')}">${esc(rx.birthDateError || (rx.birthDateIso ? `Parsed: ${isoToDobReadable(rx.birthDateIso)}` : ''))}</span>
           </label>
           <label class="field">Birth Time (1-min precision)
             <input type="time" id="rxBirthTime" class="input" step="60" value="${esc(rx.birthTime || '06:30')}" />
@@ -2573,11 +2818,12 @@ function renderView(container) {
     </div>
 
     <div class="card">
-      <div class="row between" style="margin-bottom:8px">
+      <div class="row between" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
         <h3 style="margin:0">Search &amp; Insert Remedies</h3>
         <span class="muted">${filtered.length} of ${state.repository.length}</span>
       </div>
-      <input type="search" id="rxSearchInput" class="input" value="${esc(state.searchQuery)}" placeholder="Search by title, category, or tag (e.g. Shani, Health, Rohini)..." />
+      ${typeFilterPills}
+      <input type="search" id="rxSearchInput" class="input" style="margin-top:8px" value="${esc(state.searchQuery)}" placeholder="Search by title, category, or tag (e.g. Shani, Health, Rohini)..." />
       <div class="preset-row" style="margin-top:8px">${catChips}</div>
       <div id="rxSearchResults" class="parihara-results">${resultsHtml}</div>
     </div>
@@ -2599,17 +2845,24 @@ function renderView(container) {
     </div>
 
     <div class="card">
+      ${(() => {
+        const hasBirth = hasRxBirthDetails(rx);
+        const orderSteps = ['Prescribed Parihara'];
+        if (rx.includeHoroscope && hasBirth) orderSteps.push('Horoscope');
+        if (rx.includeAshtakavarga && hasBirth) orderSteps.push('Ashtakavarga');
+        if (rx.pdfItems.length) orderSteps.push(`Attached PDF${rx.pdfItems.length > 1 ? 's' : ''} (${rx.pdfItems.length})`);
+        return `
       <div class="rx-include-box">
-        <label class="rx-include-row">
-          <input type="checkbox" id="rxIncludeHoroscope" ${rx.includeHoroscope ? 'checked' : ''} />
-          <span>Include One-Page Horoscope
-            <span class="rx-include-sub">${hasRxBirthDetails(rx) ? `Ready: ${esc(rx.birthDateIso)} · ${esc(rx.birthTime)} · ${esc(rx.birthPlace.name)}` : 'Auto-enabled when you load or enter birth details above.'}</span>
+        <label class="rx-include-row ${!hasBirth ? 'is-disabled' : ''}">
+          <input type="checkbox" id="rxIncludeHoroscope" ${rx.includeHoroscope && hasBirth ? 'checked' : ''} ${!hasBirth ? 'disabled' : ''} />
+          <span>Include Single-Page Horoscope
+            <span class="rx-include-sub">${hasBirth ? `Ready: ${esc(isoToDobReadable(rx.birthDateIso) || rx.birthDateIso)} · ${esc(rx.birthTime)} · ${esc(rx.birthPlace.name)}` : 'Enter Birth Date, Time, and Place above (or load active horoscope) to enable.'}</span>
           </span>
         </label>
-        <label class="rx-include-row">
-          <input type="checkbox" id="rxIncludeAshtakavarga" ${rx.includeAshtakavarga ? 'checked' : ''} />
+        <label class="rx-include-row ${!hasBirth ? 'is-disabled' : ''}">
+          <input type="checkbox" id="rxIncludeAshtakavarga" ${rx.includeAshtakavarga && hasBirth ? 'checked' : ''} ${!hasBirth ? 'disabled' : ''} />
           <span>Include Ashtakavarga (SAV &amp; BAV)
-            <span class="rx-include-sub">Dedicated A4 page highlighting high-bindu houses (≥ 30) and low-bindu houses (&lt; 25) plus 7-planet BAV table.</span>
+            <span class="rx-include-sub">${hasBirth ? 'Dedicated A4 page highlighting high-bindu (≥ 30) and low-bindu (< 25) houses plus 7-planet BAV table.' : 'Enter Birth Date, Time, and Place above (or load active horoscope) to enable.'}</span>
           </span>
         </label>
         <label class="rx-include-row">
@@ -2618,14 +2871,12 @@ function renderView(container) {
             <span class="rx-include-sub">Automatically creates/amends an immutable snapshot when Yajamana Name is entered.</span>
           </span>
         </label>
-        <div class="rx-order-pills">
+        <div class="rx-order-pills" id="rxPdfOrderStrip">
           <span>PDF Order:</span>
-          ${rx.includeHoroscope ? '<span class="rx-order-pill">1. Horoscope</span>' : ''}
-          ${rx.includeAshtakavarga ? '<span class="rx-order-pill">2. Ashtakavarga</span>' : ''}
-          <span class="rx-order-pill">Prescription</span>
-          ${rx.pdfItems.length ? `<span class="rx-order-pill">${rx.pdfItems.length} Attached PDF${rx.pdfItems.length > 1 ? 's' : ''}</span>` : ''}
+          ${orderSteps.map((label, idx) => `${idx > 0 ? '<span class="rx-order-arrow">→</span>' : ''}<span class="rx-order-pill">${idx + 1}. ${esc(label)}</span>`).join('')}
         </div>
-      </div>
+      </div>`;
+      })()}
       ${state.pdfStatus ? `<div class="parihara-alert ${state.pdfStatusTone === 'error' ? 'is-error' : state.pdfStatusTone === 'ok' ? 'is-ok' : ''}" style="margin-bottom:10px">${esc(state.pdfStatus)}</div>` : ''}
       <div class="row between" style="gap:10px;flex-wrap:wrap">
         <div class="muted">Exports as <strong>${esc(getPrivacySafeExportName())}</strong></div>
@@ -2692,19 +2943,95 @@ function bindViewEvents(container) {
     state.caseForm.slugOverride = v;
     refreshIdPreview();
   });
-  bindText('#rxVisitDate', (v) => {
-    state.caseForm.visitDateDisplay = v;
-    const iso = parseDdMmYyyyToIso(v);
-    if (iso) {
-      state.caseForm.visitDateIso = iso;
-      state.prescription.consultationDate = iso;
-      refreshIdPreview();
-    }
-  });
-  bindText('#rxCaseDob', (v) => {
-    state.caseForm.dobDisplay = v;
-    state.caseForm.dobIso = parseDdMmYyyyToIso(v);
-  });
+  const setHint = (selector, text, tone) => {
+    const el = container.querySelector(selector);
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = `dob-hint${tone === 'ok' ? ' is-ok' : tone === 'err' ? ' is-err' : ''}`;
+  };
+
+  const syncBirthCheckboxes = () => {
+    const hasBirth = hasRxBirthDetails(state.prescription);
+    const hp = container.querySelector('#rxIncludeHoroscope');
+    const av = container.querySelector('#rxIncludeAshtakavarga');
+    if (hp) hp.disabled = !hasBirth;
+    if (av) av.disabled = !hasBirth;
+  };
+
+  const visitDateEl = container.querySelector('#rxVisitDate');
+  if (visitDateEl) {
+    visitDateEl.oninput = () => {
+      const raw = visitDateEl.value;
+      state.caseForm.visitDateDisplay = raw;
+      const res = parseFlexibleDate(raw, { rejectFuture: false });
+      if (res.empty) {
+        state.caseForm.visitDateError = '';
+        setHint('#rxVisitDateHint', '', '');
+      } else if (res.valid) {
+        state.caseForm.visitDateIso = res.iso;
+        state.caseForm.visitDateError = '';
+        state.prescription.consultationDate = res.iso;
+        setHint('#rxVisitDateHint', `Parsed: ${res.display}`, 'ok');
+        refreshIdPreview();
+      } else {
+        state.caseForm.visitDateError = res.error;
+        setHint('#rxVisitDateHint', res.error, 'err');
+      }
+    };
+    visitDateEl.onblur = () => {
+      const res = parseFlexibleDate(visitDateEl.value, { rejectFuture: false });
+      if (res.valid) {
+        visitDateEl.value = res.slashDisplay;
+        state.caseForm.visitDateDisplay = res.slashDisplay;
+        state.caseForm.visitDateIso = res.iso;
+        state.caseForm.visitDateError = '';
+        state.prescription.consultationDate = res.iso;
+        setHint('#rxVisitDateHint', `Parsed: ${res.display}`, 'ok');
+        refreshIdPreview();
+      }
+    };
+  }
+
+  const caseDobEl = container.querySelector('#rxCaseDob');
+  if (caseDobEl) {
+    caseDobEl.oninput = () => {
+      const raw = caseDobEl.value;
+      state.caseForm.dobDisplay = raw;
+      const res = parseFlexibleDate(raw, { rejectFuture: true });
+      if (res.empty) {
+        state.caseForm.dobIso = '';
+        state.caseForm.dobError = '';
+        setHint('#rxCaseDobHint', '', '');
+      } else if (res.valid) {
+        state.caseForm.dobIso = res.iso;
+        state.caseForm.dobError = '';
+        setHint('#rxCaseDobHint', `Parsed: ${res.display}`, 'ok');
+        // Keep optional birth date in sync when user hasn't set a different one
+        if (!state.prescription.birthDateDisplay) {
+          state.prescription.birthDateIso = res.iso;
+          state.prescription.birthDateError = '';
+          const bdEl = container.querySelector('#rxBirthDate');
+          if (bdEl && !bdEl.value) setHint('#rxBirthDateHint', `Parsed: ${res.display}`, 'ok');
+          syncBirthCheckboxes();
+        }
+      } else {
+        state.caseForm.dobIso = '';
+        state.caseForm.dobError = res.error;
+        setHint('#rxCaseDobHint', res.error, 'err');
+      }
+    };
+    caseDobEl.onblur = () => {
+      const res = parseFlexibleDate(caseDobEl.value, { rejectFuture: true });
+      if (res.valid) {
+        caseDobEl.value = res.slashDisplay;
+        state.caseForm.dobDisplay = res.slashDisplay;
+        state.caseForm.dobIso = res.iso;
+        state.caseForm.dobError = '';
+        setHint('#rxCaseDobHint', `Parsed: ${res.display}`, 'ok');
+      }
+    };
+  }
+
   bindText('#rxPhoneLast4', (v) => {
     state.caseForm.phoneLast4 = sanitizePhoneLast4(v);
   });
@@ -2840,16 +3167,45 @@ function bindViewEvents(container) {
   if (loadHpBtn) loadHpBtn.onclick = loadFromActiveHoroscope;
 
   const birthDateEl = container.querySelector('#rxBirthDate');
-  if (birthDateEl) birthDateEl.onchange = () => {
-    state.prescription.birthDateIso = birthDateEl.value;
-    if (birthDateEl.value && !state.prescription.birthPlace) {
-      state.prescription.birthPlace = getEffectiveRxLocation(state.prescription);
-    }
-    if (hasRxBirthDetails(state.prescription)) {
-      state.prescription.includeHoroscope = true;
-    }
-    renderView(container);
-  };
+  if (birthDateEl) {
+    birthDateEl.oninput = () => {
+      const raw = birthDateEl.value;
+      state.prescription.birthDateDisplay = raw;
+      const res = parseFlexibleDate(raw, { rejectFuture: true });
+      if (res.empty) {
+        state.prescription.birthDateIso = '';
+        state.prescription.birthDateError = '';
+        setHint('#rxBirthDateHint', '', '');
+        syncBirthCheckboxes();
+      } else if (res.valid) {
+        state.prescription.birthDateIso = res.iso;
+        state.prescription.birthDateError = '';
+        if (!state.prescription.birthPlace) {
+          state.prescription.birthPlace = getEffectiveRxLocation(state.prescription);
+        }
+        setHint('#rxBirthDateHint', `Parsed: ${res.display}`, 'ok');
+        syncBirthCheckboxes();
+      } else {
+        state.prescription.birthDateIso = '';
+        state.prescription.birthDateError = res.error;
+        setHint('#rxBirthDateHint', res.error, 'err');
+        syncBirthCheckboxes();
+      }
+    };
+    birthDateEl.onblur = () => {
+      const res = parseFlexibleDate(birthDateEl.value, { rejectFuture: true });
+      if (res.valid) {
+        birthDateEl.value = res.slashDisplay;
+        state.prescription.birthDateDisplay = res.slashDisplay;
+        state.prescription.birthDateIso = res.iso;
+        state.prescription.birthDateError = '';
+        if (!state.prescription.birthPlace) {
+          state.prescription.birthPlace = getEffectiveRxLocation(state.prescription);
+        }
+        renderView(container);
+      }
+    };
+  }
 
   const birthTimeEl = container.querySelector('#rxBirthTime');
   if (birthTimeEl) birthTimeEl.oninput = () => {
@@ -2931,6 +3287,13 @@ function bindViewEvents(container) {
       }
     };
   }
+
+  container.querySelectorAll('[data-rx-type]').forEach((btn) => {
+    btn.onclick = () => {
+      state.typeFilter = btn.dataset.rxType || 'ALL';
+      renderView(container);
+    };
+  });
 
   container.querySelectorAll('[data-rx-cat]').forEach((btn) => {
     btn.onclick = () => {
@@ -3087,6 +3450,13 @@ function bindViewEvents(container) {
   const refreshBtn = container.querySelector('#rxRefreshRepo');
   if (refreshBtn) refreshBtn.onclick = loadRepository;
 
+  container.querySelectorAll('[data-rx-drawer-type]').forEach((btn) => {
+    btn.onclick = () => {
+      state.drawerTypeFilter = btn.dataset.rxDrawerType || 'ALL';
+      renderView(container);
+    };
+  });
+
   container.querySelectorAll('[data-rx-edit]').forEach((btn) => {
     btn.onclick = () => {
       const item = state.repository.find((r) => r.id === btn.dataset.rxEdit);
@@ -3189,6 +3559,10 @@ window.ArunodayaParihara = {
   loadRepository,
   // Pure helpers exposed for testing
   _helpers: {
+    isPdfUrlLike,
+    isPdfRemedy,
+    getPdfUrl,
+    countRemedyTypes,
     isSafePdfUrl,
     parseTags,
     filterRepository,

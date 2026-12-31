@@ -49,7 +49,7 @@ enum class PariharaType(val wireValue: String, val label: String) {
 
     companion object {
         fun fromWire(value: String?): PariharaType =
-            if (value.equals("pdf", ignoreCase = true)) PDF else TEXT
+            if (value?.trim().equals("pdf", ignoreCase = true)) PDF else TEXT
     }
 }
 
@@ -116,13 +116,79 @@ object PariharaHelpers {
         return seen.toList()
     }
 
+    private val PDF_URL_EXT_REGEX = Regex("^https?://.+\\.pdf(\\?.*)?$", RegexOption.IGNORE_CASE)
+    private val R2_URL_REGEX = Regex("^https?://[^/]*\\.(?:r2\\.dev|r2\\.cloudflarestorage\\.com)/.+", RegexOption.IGNORE_CASE)
+    private val HTTP_URL_REGEX = Regex("^https?://", RegexOption.IGNORE_CASE)
+
+    fun isPdfUrlLike(raw: String?): Boolean {
+        val s = raw?.trim().orEmpty()
+        if (s.isEmpty()) return false
+        return PDF_URL_EXT_REGEX.matches(s) || R2_URL_REGEX.matches(s)
+    }
+
+    fun getPdfUrlFromFields(
+        type: String?,
+        pdfUrl: String? = null,
+        pdfUrlCamel: String? = null,
+        fileUrl: String? = null,
+        url: String? = null,
+        content: String? = null,
+        textContent: String? = null
+    ): String {
+        val typeIsPdf = type?.trim().equals("pdf", ignoreCase = true)
+        val candidates = listOf(pdfUrlCamel, fileUrl, url, pdfUrl, content, textContent)
+        for (c in candidates) {
+            val s = c?.trim().orEmpty()
+            if (s.isEmpty()) continue
+            if (isPdfUrlLike(s) || (typeIsPdf && HTTP_URL_REGEX.containsMatchIn(s))) {
+                return s
+            }
+        }
+        return ""
+    }
+
+    fun isPdfRemedyFromFields(
+        type: String?,
+        pdfUrl: String? = null,
+        pdfUrlCamel: String? = null,
+        fileUrl: String? = null,
+        url: String? = null,
+        content: String? = null,
+        textContent: String? = null
+    ): Boolean {
+        if (type?.trim().equals("pdf", ignoreCase = true)) return true
+        return isPdfUrlLike(getPdfUrlFromFields(type, pdfUrl, pdfUrlCamel, fileUrl, url, content, textContent))
+    }
+
+    fun isPdfRemedy(item: PariharaItem): Boolean =
+        item.type == PariharaType.PDF || isPdfUrlLike(item.pdfUrl) || isPdfUrlLike(item.textContent)
+
+    fun getPdfUrl(item: PariharaItem): String =
+        getPdfUrlFromFields(
+            type = item.type.wireValue,
+            pdfUrl = item.pdfUrl,
+            textContent = item.textContent
+        )
+
+    data class RemedyTypeCounts(val all: Int, val text: Int, val pdf: Int)
+
+    fun countRemedyTypes(items: List<PariharaItem>): RemedyTypeCounts {
+        val pdfCount = items.count { isPdfRemedy(it) }
+        return RemedyTypeCounts(all = items.size, text = items.size - pdfCount, pdf = pdfCount)
+    }
+
     fun filterRepository(
         items: List<PariharaItem>,
         query: String,
-        categoryFilter: String
+        categoryFilter: String,
+        typeFilter: String = "ALL"
     ): List<PariharaItem> {
         val q = query.trim().lowercase(Locale.ROOT)
+        val tf = typeFilter.trim().lowercase(Locale.ROOT)
         return items.filter { item ->
+            val itemIsPdf = isPdfRemedy(item)
+            if (tf == "pdf" && !itemIsPdf) return@filter false
+            if (tf == "text" && itemIsPdf) return@filter false
             if (categoryFilter != "ALL" && item.category != categoryFilter) return@filter false
             if (q.isEmpty()) return@filter true
             item.title.lowercase(Locale.ROOT).contains(q) ||

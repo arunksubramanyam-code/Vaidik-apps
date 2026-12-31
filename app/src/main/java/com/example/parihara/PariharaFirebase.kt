@@ -218,15 +218,42 @@ object PariharaFirebase {
                 ?.distinct()
                 .orEmpty()
             val cat = doc.getString("category").orEmpty().ifBlank { "General" }
+            val rawType = doc.getString("type")
+            val rawPdfUrl = doc.getString("pdf_url")
+            val rawPdfUrlCamel = doc.getString("pdfUrl")
+            val rawFileUrl = doc.getString("fileUrl")
+            val rawUrl = doc.getString("url")
+            val rawContent = doc.getString("content")
+            val rawTextContent = doc.getString("text_content")
+            val itemIsPdf = PariharaHelpers.isPdfRemedyFromFields(
+                type = rawType,
+                pdfUrl = rawPdfUrl,
+                pdfUrlCamel = rawPdfUrlCamel,
+                fileUrl = rawFileUrl,
+                url = rawUrl,
+                content = rawContent,
+                textContent = rawTextContent
+            )
+            val resolvedPdfUrl = if (itemIsPdf) {
+                PariharaHelpers.getPdfUrlFromFields(
+                    type = rawType,
+                    pdfUrl = rawPdfUrl,
+                    pdfUrlCamel = rawPdfUrlCamel,
+                    fileUrl = rawFileUrl,
+                    url = rawUrl,
+                    content = rawContent,
+                    textContent = rawTextContent
+                )
+            } else ""
             PariharaItem(
                 id = doc.id,
                 title = doc.getString("title").orEmpty().ifBlank { "Untitled Parihara" },
                 category = cat,
                 tags = tags,
                 language = doc.getString("language").orEmpty().ifBlank { "en" },
-                type = PariharaType.fromWire(doc.getString("type")),
-                textContent = doc.getString("text_content").orEmpty(),
-                pdfUrl = doc.getString("pdf_url").orEmpty()
+                type = if (itemIsPdf) PariharaType.PDF else PariharaType.TEXT,
+                textContent = if (itemIsPdf) "" else (rawTextContent ?: rawContent).orEmpty(),
+                pdfUrl = resolvedPdfUrl
             )
         }.sortedBy { it.title.lowercase(Locale.ROOT) }
     }

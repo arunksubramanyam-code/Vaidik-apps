@@ -25,6 +25,26 @@ import {
   normalizeScriptCode,
   scriptShortLabel
 } from './script-converter.js';
+import {
+  buildYajamanaSlug,
+  formatBaseCaseKey,
+  formatDisplayId,
+  isoToDdMmYyyy,
+  isoToYm,
+  parseDdMmYyyyToIso,
+  sanitizePart1Override,
+  sanitizePhoneLast4
+} from './case-id.js';
+import {
+  CASE_STATUSES,
+  caseStatusLabel,
+  saveCaseRevision,
+  fetchCasesPage,
+  fetchCaseRevisions,
+  updateCaseStatus,
+  filterCasesLocally,
+  buildWhatsAppCaseSummary
+} from './parihara-cases.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyBzblW3NqaskodiGma_8SmGvHIJ28XpYoA",
@@ -69,12 +89,49 @@ const state = {
   authMessage: '',
   authMessageTone: 'muted', // 'muted' | 'ok' | 'error'
   userEmail: '',
+  userUid: '',
   userName: '',
+  workspaceTab: 'builder', // 'builder' | 'history'
   repoLoading: false,
   repoError: '',
   repository: [],
   searchQuery: '',
   categoryFilter: 'ALL',
+  loadedCase: null, // header object when amending an existing case
+  caseSaving: false,
+  caseForm: {
+    yajamanaName: '',
+    prucchakaName: '',
+    slugOverride: '',
+    dobDisplay: '',
+    dobIso: '',
+    phoneLast4: '',
+    visitDateDisplay: isoToDdMmYyyy(new Date().toISOString().slice(0, 10)),
+    visitDateIso: new Date().toISOString().slice(0, 10),
+    status: 'active',
+    amendReason: '',
+    parentCaseId: '',
+    saveOnPdfExport: true
+  },
+  caseHistory: {
+    loadedOnce: false,
+    loading: false,
+    loadingMore: false,
+    error: '',
+    cases: [],
+    nextCursor: null,
+    hasMore: false,
+    searchQuery: '',
+    statusFilter: 'ALL',
+    revModalOpen: false,
+    revModalCase: null,
+    revLoading: false,
+    revError: '',
+    revisions: [],
+    revLangOverride: ''
+  },
+  waModalOpen: false,
+  waPreviewText: '',
   prescription: {
     prichakaName: '',
     nakshatraRashi: '',
@@ -506,8 +563,12 @@ async function ensureFirebase() {
         if (state.authorized || state.userEmail) {
           state.authorized = false;
           state.userEmail = '';
+          state.userUid = '';
           state.userName = '';
           state.repository = [];
+          state.loadedCase = null;
+          state.caseHistory.cases = [];
+          state.caseHistory.loadedOnce = false;
           notifyAuthChanged();
         } else {
           syncAuthModalUi();
@@ -537,6 +598,7 @@ async function verifyAndUnlockUser(user, showErrorPopup) {
     await fb.authMod.signOut(fb.auth).catch(() => {});
     state.authorized = false;
     state.userEmail = '';
+    state.userUid = '';
     state.userName = '';
     state.authMessage = RESTRICTED_MSG;
     state.authMessageTone = 'error';
@@ -550,6 +612,7 @@ async function verifyAndUnlockUser(user, showErrorPopup) {
     if (snap && snap.exists()) {
       state.authorized = true;
       state.userEmail = normalizedEmail;
+      state.userUid = String(user.uid || '').trim();
       state.userName = String(user.displayName || '').trim();
       state.authMessage = showErrorPopup ? 'Practitioner access unlocked.' : '';
       state.authMessageTone = 'ok';
@@ -561,8 +624,12 @@ async function verifyAndUnlockUser(user, showErrorPopup) {
     await fb.authMod.signOut(fb.auth).catch(() => {});
     state.authorized = false;
     state.userEmail = '';
+    state.userUid = '';
     state.userName = '';
     state.repository = [];
+    state.loadedCase = null;
+    state.caseHistory.cases = [];
+    state.caseHistory.loadedOnce = false;
     state.authMessage = RESTRICTED_MSG;
     state.authMessageTone = 'error';
     notifyAuthChanged();
@@ -572,8 +639,12 @@ async function verifyAndUnlockUser(user, showErrorPopup) {
     await fb.authMod.signOut(fb.auth).catch(() => {});
     state.authorized = false;
     state.userEmail = '';
+    state.userUid = '';
     state.userName = '';
     state.repository = [];
+    state.loadedCase = null;
+    state.caseHistory.cases = [];
+    state.caseHistory.loadedOnce = false;
     state.authMessage = err && err.code === 'permission-denied'
       ? RESTRICTED_MSG
       : `Could not verify access: ${err && err.message ? err.message : 'Network error'}`;
@@ -992,9 +1063,12 @@ function drawPageFrame(ctx, w, h, pageNum) {
   ctx.stroke();
 
   ctx.fillStyle = '#62534A';
-  ctx.font = canvasFontStack(false, 20);
+  ctx.font = canvasFontStack(false, 19);
   ctx.textAlign = 'left';
-  ctx.fillText('Arunodaya Darpana · Parihara Prescription', 86, h - 76);
+  const footLeft = state._pdfCaseDisplayId
+    ? `Arunodaya Darpana · Case ${state._pdfCaseDisplayId}`
+    : 'Arunodaya Darpana · Parihara Prescription';
+  ctx.fillText(footLeft, 86, h - 76);
   ctx.textAlign = 'right';
   ctx.fillText(`Page ${pageNum}`, w - 86, h - 76);
   ctx.textAlign = 'left';
@@ -1053,25 +1127,31 @@ function drawCoverHeader(ctx, w, astro, rx, includeAstro) {
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#4D1514';
-  ctx.font = canvasFontStack(true, 21);
-  ctx.fillText('PRICHAKA (CONSULTANT)', boxX + 22, y + 32);
+  ctx.font = canvasFontStack(true, 19);
+  ctx.fillText('YAJAMANA (CONSULTANT)', boxX + 22, y + 30);
 
   ctx.fillStyle = '#201A17';
   ctx.font = canvasFontStack(true, 26);
-  ctx.fillText(rx.prichakaName.trim() || '—', boxX + 22, y + 66);
+  const yajName = (rx.prichakaName || state.caseForm.yajamanaName || '').trim();
+  ctx.fillText(yajName || '—', boxX + 22, y + 63);
 
   ctx.fillStyle = '#62534A';
-  ctx.font = canvasFontStack(false, 20);
+  ctx.font = canvasFontStack(false, 19);
   const nakStr = rx.nakshatraRashi.trim() ? `Janma Nakshatra / Rashi: ${rx.nakshatraRashi.trim()}` : 'Janma Nakshatra / Rashi: —';
-  ctx.fillText(nakStr, boxX + 22, y + 98);
+  ctx.fillText(nakStr, boxX + 22, y + 96);
 
   ctx.textAlign = 'right';
   ctx.fillStyle = '#4D1514';
-  ctx.font = canvasFontStack(true, 20);
-  ctx.fillText('DATE', boxX + boxW - 22, y + 32);
+  ctx.font = canvasFontStack(true, 18);
+  ctx.fillText(state._pdfCaseDisplayId ? 'CASE ID & VISIT DATE' : 'VISIT DATE', boxX + boxW - 22, y + 29);
   ctx.fillStyle = '#201A17';
-  ctx.font = canvasFontStack(true, 24);
-  ctx.fillText(rx.consultationDate || new Date().toISOString().slice(0, 10), boxX + boxW - 22, y + 64);
+  ctx.font = canvasFontStack(true, 22);
+  ctx.fillText(isoToDdMmYyyy(rx.consultationDate || new Date().toISOString().slice(0, 10)), boxX + boxW - 22, y + 60);
+  if (state._pdfCaseDisplayId) {
+    ctx.fillStyle = '#8B2320';
+    ctx.font = canvasFontStack(true, 18);
+    ctx.fillText(state._pdfCaseDisplayId, boxX + boxW - 22, y + 94);
+  }
 
   ctx.textAlign = 'left';
   return y + boxH + 34;
@@ -1126,7 +1206,7 @@ async function renderCoverPagesAsPngBytes() {
   ctx.stroke();
   y += 28;
 
-  const activeLang = getActiveAppLang();
+  const activeLang = state._snapshotLangOverride || getActiveAppLang();
   if (!rx.textItems.length) {
     ctx.fillStyle = '#62534A';
     ctx.font = canvasFontStack(false, 21);
@@ -1286,13 +1366,20 @@ function loadFromActiveHoroscope() {
   }
   const h = bridge.getActiveHoroscope();
   const rx = state.prescription;
-  if (h.name && h.name.trim()) rx.prichakaName = h.name.trim();
+  if (h.name && h.name.trim()) {
+    rx.prichakaName = h.name.trim();
+    if (!state.loadedCase) state.caseForm.yajamanaName = h.name.trim();
+  }
   if (h.nakshatraRashiSummary) rx.nakshatraRashi = h.nakshatraRashiSummary;
   rx.fatherName = h.fatherName || '';
   rx.motherName = h.motherName || '';
   rx.gotra = h.gotra || '';
   rx.genderId = h.genderId || 'UNSPECIFIED';
   rx.birthDateIso = h.birthDateIso || new Date().toISOString().slice(0, 10);
+  if (rx.birthDateIso && !state.caseForm.dobIso) {
+    state.caseForm.dobIso = rx.birthDateIso;
+    state.caseForm.dobDisplay = isoToDdMmYyyy(rx.birthDateIso);
+  }
   rx.birthTime = h.birthTime || '06:30';
   rx.birthPlace = h.birthPlace ? { ...h.birthPlace } : getEffectiveRxLocation(rx);
   rx.useParchment = h.useParchment !== false;
@@ -1357,6 +1444,16 @@ async function generatePrescriptionPdf() {
   rerenderIfActive();
 
   try {
+    // Optionally save case revision before exporting PDF so the displayId is stamped
+    let exportedDisplayId = state.loadedCase ? state.loadedCase.latestDisplayId : '';
+    const yajName = (state.caseForm.yajamanaName || rx.prichakaName || '').trim();
+    if (state.caseForm.saveOnPdfExport && yajName && hasPrescriptionContent) {
+      state.pdfStatus = 'Saving case snapshot...';
+      rerenderIfActive();
+      const saved = await performSaveCase(true);
+      if (saved && saved.displayId) exportedDisplayId = saved.displayId;
+    }
+    state._pdfCaseDisplayId = exportedDisplayId;
     const [{ PDFDocument }] = await Promise.all([import(PDF_LIB_CDN)]);
     const merged = await PDFDocument.create();
     const A4_W = 595.28;
@@ -1438,12 +1535,15 @@ async function generatePrescriptionPdf() {
       }
     }
 
-    merged.setTitle(sanitizeFilename(rx.prichakaName).replace(/\.pdf$/i, ''));
+    const exportStem = state._pdfCaseDisplayId
+      ? `Parihara_${state._pdfCaseDisplayId}`
+      : 'Parihara_Prescription';
+    const filename = `${exportStem.replace(/[^A-Za-z0-9_-]+/g, '_')}.pdf`;
+    merged.setTitle(exportStem);
     merged.setCreator('Arunodaya Darpana');
     merged.setProducer('Arunodaya Darpana');
 
     const finalBytes = await merged.save();
-    const filename = sanitizeFilename(rx.prichakaName);
     const blob = new Blob([finalBytes], { type: 'application/pdf' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -1465,9 +1565,408 @@ async function generatePrescriptionPdf() {
     state.pdfStatus = `PDF generation failed: ${err && err.message ? err.message : 'Unknown error'}`;
     state.pdfStatusTone = 'error';
   } finally {
+    state._pdfCaseDisplayId = '';
     state.generatingPdf = false;
     rerenderIfActive();
   }
+}
+
+// ---------- Case Management Helpers ----------
+function getEffectiveCaseRawSlug() {
+  const cf = state.caseForm;
+  if (cf.slugOverride && cf.slugOverride.trim()) {
+    return sanitizePart1Override(cf.slugOverride) || 'YAJAMANA';
+  }
+  return buildYajamanaSlug(cf.yajamanaName || state.prescription.prichakaName || '');
+}
+
+function getPreviewCaseIdInfo() {
+  const cf = state.caseForm;
+  const visitIso = cf.visitDateIso || state.prescription.consultationDate || new Date().toISOString().slice(0, 10);
+  const revYm = isoToYm(visitIso);
+  if (state.loadedCase && state.loadedCase.id) {
+    const nextVer = Math.max(1, Number(state.loadedCase.currentVersion || 1)) + 1;
+    return {
+      isAmend: true,
+      baseKey: state.loadedCase.baseCaseKey || formatBaseCaseKey(state.loadedCase.yajamanaSlug, state.loadedCase.openYm),
+      previewId: formatDisplayId(state.loadedCase.yajamanaSlug, state.loadedCase.openYm, nextVer, revYm),
+      nextVersionKey: `V${String(nextVer).padStart(2, '0')}_${revYm}`
+    };
+  }
+  const slug = getEffectiveCaseRawSlug();
+  return {
+    isAmend: false,
+    slug,
+    baseKey: formatBaseCaseKey(slug, revYm),
+    previewId: formatDisplayId(slug, revYm, 1, revYm)
+  };
+}
+
+function getPrivacySafeExportName() {
+  if (state.loadedCase && state.loadedCase.latestDisplayId) {
+    return `Parihara_${state.loadedCase.latestDisplayId}.pdf`;
+  }
+  const yaj = (state.caseForm.yajamanaName || state.prescription.prichakaName || '').trim();
+  if (state.caseForm.saveOnPdfExport && yaj) {
+    return `Parihara_${getPreviewCaseIdInfo().previewId}.pdf`;
+  }
+  return 'Parihara_Prescription.pdf';
+}
+
+async function performSaveCase(silent = false) {
+  if (!state.authorized || !state.fb) {
+    throw new Error(RESTRICTED_MSG);
+  }
+  const cf = state.caseForm;
+  const rx = state.prescription;
+  const yajName = (cf.yajamanaName || rx.prichakaName || '').trim();
+  if (!yajName) {
+    throw new Error('Please enter Yajamana Name to save this case.');
+  }
+  const parsedVisit = parseDdMmYyyyToIso(cf.visitDateDisplay) || cf.visitDateIso || rx.consultationDate || new Date().toISOString().slice(0, 10);
+  cf.visitDateIso = parsedVisit;
+  cf.visitDateDisplay = isoToDdMmYyyy(parsedVisit);
+  rx.consultationDate = parsedVisit;
+
+  const parsedDob = cf.dobDisplay.trim() ? parseDdMmYyyyToIso(cf.dobDisplay) : '';
+  if (cf.dobDisplay.trim() && !parsedDob) {
+    throw new Error('Enter DOB as DD/MM/YYYY (e.g. 14/08/1988) or leave blank.');
+  }
+  cf.dobIso = parsedDob;
+
+  const activeLang = getActiveAppLang();
+  const saved = await saveCaseRevision({
+    fb: state.fb,
+    practitionerEmail: state.userEmail,
+    practitionerUid: state.userUid,
+    loadedCase: state.loadedCase,
+    rawSlug: getEffectiveCaseRawSlug(),
+    yajamanaName: yajName,
+    prucchakaName: cf.prucchakaName,
+    nakshatraRashi: rx.nakshatraRashi,
+    dobIso: cf.dobIso,
+    phoneLast4: sanitizePhoneLast4(cf.phoneLast4),
+    visitDateIso: parsedVisit,
+    status: cf.status,
+    amendReason: cf.amendReason,
+    deliveredLanguage: activeLang,
+    generalNotes: rx.generalNotes,
+    textItems: rx.textItems,
+    pdfItems: rx.pdfItems,
+    parentCaseId: cf.parentCaseId
+  });
+
+  state.loadedCase = {
+    id: saved.caseDocId,
+    baseCaseKey: saved.baseCaseKey,
+    yajamanaSlug: saved.yajamanaSlug,
+    openYm: saved.openYm,
+    latestDisplayId: saved.displayId,
+    currentVersion: saved.currentVersion,
+    yajamanaName: yajName,
+    yajamanaNameLower: yajName.toLowerCase(),
+    prucchakaName: cf.prucchakaName.trim(),
+    prucchakaNameLower: cf.prucchakaName.trim().toLowerCase(),
+    nakshatraRashi: rx.nakshatraRashi.trim(),
+    dob: cf.dobIso,
+    phoneLast4: sanitizePhoneLast4(cf.phoneLast4),
+    status: cf.status,
+    lastVisitDate: parsedVisit
+  };
+  cf.amendReason = '';
+  cf.parentCaseId = '';
+  cf.slugOverride = saved.yajamanaSlug;
+  rx.prichakaName = yajName;
+  state.caseHistory.loadedOnce = false; // refresh next time Case History opens
+  if (!silent) {
+    state.pdfStatus = saved.isAmendment
+      ? `Saved amendment ${saved.displayId}.`
+      : `Saved new case ${saved.displayId}.`;
+    state.pdfStatusTone = 'ok';
+    rerenderIfActive();
+  }
+  return saved;
+}
+
+async function handleSaveCaseClick() {
+  if (state.caseSaving) return;
+  state.caseSaving = true;
+  state.pdfStatus = 'Saving case revision...';
+  state.pdfStatusTone = 'muted';
+  rerenderIfActive();
+  try {
+    await performSaveCase(false);
+  } catch (err) {
+    state.pdfStatus = err && err.message ? err.message : 'Failed to save case.';
+    state.pdfStatusTone = 'error';
+  } finally {
+    state.caseSaving = false;
+    rerenderIfActive();
+  }
+}
+
+function detachToFreshCase() {
+  state.loadedCase = null;
+  state.caseForm.amendReason = '';
+  state.caseForm.parentCaseId = '';
+  state.caseForm.slugOverride = '';
+  const todayIso = new Date().toISOString().slice(0, 10);
+  state.caseForm.visitDateIso = todayIso;
+  state.caseForm.visitDateDisplay = isoToDdMmYyyy(todayIso);
+  state.prescription.consultationDate = todayIso;
+  state.pdfStatus = 'Detached. Saving will create a fresh V01 case.';
+  state.pdfStatusTone = 'ok';
+  rerenderIfActive();
+}
+
+async function loadCaseHistory(reset = true) {
+  if (!state.authorized || !state.fb) return;
+  const ch = state.caseHistory;
+  if (reset) {
+    ch.loading = true;
+    ch.error = '';
+    ch.nextCursor = null;
+  } else {
+    if (!ch.hasMore || ch.loadingMore) return;
+    ch.loadingMore = true;
+  }
+  rerenderIfActive();
+  try {
+    const page = await fetchCasesPage({
+      fb: state.fb,
+      statusFilter: ch.statusFilter,
+      lastDoc: reset ? null : ch.nextCursor
+    });
+    ch.cases = reset ? page.cases : [...ch.cases, ...page.cases];
+    ch.nextCursor = page.nextCursor;
+    ch.hasMore = page.hasMore;
+    ch.loadedOnce = true;
+    ch.error = '';
+  } catch (err) {
+    ch.error = err && err.message ? err.message : 'Failed to load Case History.';
+  } finally {
+    ch.loading = false;
+    ch.loadingMore = false;
+    rerenderIfActive();
+  }
+}
+
+async function openRevisionsModal(caseHeader) {
+  const ch = state.caseHistory;
+  ch.revModalOpen = true;
+  ch.revModalCase = caseHeader;
+  ch.revLoading = true;
+  ch.revError = '';
+  ch.revisions = [];
+  ch.revLangOverride = '';
+  rerenderIfActive();
+  try {
+    ch.revisions = await fetchCaseRevisions({ fb: state.fb, caseDocId: caseHeader.id });
+    if (ch.revisions.length && ch.revisions[0].deliveredLanguage) {
+      ch.revLangOverride = ch.revisions[0].deliveredLanguage;
+    }
+  } catch (err) {
+    ch.revError = err && err.message ? err.message : 'Failed to load revisions.';
+  } finally {
+    ch.revLoading = false;
+    rerenderIfActive();
+  }
+}
+
+function hydrateBuilderFromRevision(caseHeader, rev, cloneAsNew = false) {
+  const rx = state.prescription;
+  const cf = state.caseForm;
+  cf.yajamanaName = caseHeader.yajamanaName || '';
+  cf.prucchakaName = caseHeader.prucchakaName || '';
+  cf.dobIso = caseHeader.dob || '';
+  cf.dobDisplay = caseHeader.dob ? isoToDdMmYyyy(caseHeader.dob) : '';
+  cf.phoneLast4 = caseHeader.phoneLast4 || '';
+  cf.status = cloneAsNew ? 'active' : (caseHeader.status || 'active');
+  cf.amendReason = '';
+  const todayIso = new Date().toISOString().slice(0, 10);
+  cf.visitDateIso = todayIso;
+  cf.visitDateDisplay = isoToDdMmYyyy(todayIso);
+  rx.consultationDate = todayIso;
+  rx.prichakaName = caseHeader.yajamanaName || '';
+  rx.nakshatraRashi = rev.nakshatraRashi || caseHeader.nakshatraRashi || '';
+  rx.generalNotes = rev.notes || '';
+  rx.textItems = [];
+  rx.pdfItems = [];
+
+  for (const it of (rev.items || [])) {
+    if (it.type === 'pdf') {
+      rx.pdfItems.push({
+        uid: uid(),
+        sourceId: it.remedyId || null,
+        title: it.title || 'Attached PDF',
+        category: it.category || 'General',
+        language: it.sourceScript || 'en',
+        pdf_url: it.contentSnapshot || ''
+      });
+    } else {
+      rx.textItems.push({
+        uid: uid(),
+        sourceId: it.remedyId || null,
+        title: it.title || 'Parihara',
+        category: it.category || 'General',
+        language: it.sourceScript || 'en',
+        text_content: it.contentSnapshot || '',
+        sourceContent: it.contentSnapshot || '',
+        sourceScript: it.sourceScript || 'en',
+        customContent: null,
+        repetitions: it.customJapa || '',
+        durationDays: it.durationDays || '',
+        notes: it.itemNotes || ''
+      });
+    }
+  }
+
+  if (cloneAsNew) {
+    state.loadedCase = null;
+    cf.parentCaseId = caseHeader.id;
+    cf.slugOverride = '';
+    state.pdfStatus = `Cloned from ${caseHeader.latestDisplayId}. Saving will create a new V01 case.`;
+  } else {
+    state.loadedCase = { ...caseHeader };
+    cf.parentCaseId = '';
+    cf.slugOverride = caseHeader.yajamanaSlug || '';
+    state.pdfStatus = `Loaded ${caseHeader.baseCaseKey} (${rev.displayId}) in Amend mode.`;
+  }
+  state.pdfStatusTone = 'ok';
+  state.caseHistory.revModalOpen = false;
+  state.workspaceTab = 'builder';
+  rerenderIfActive();
+}
+
+async function handleLoadCaseForAmend(caseHeader, cloneAsNew = false) {
+  if (!state.authorized || !state.fb) return;
+  try {
+    state.pdfStatus = 'Loading latest revision...';
+    state.pdfStatusTone = 'muted';
+    const revs = await fetchCaseRevisions({ fb: state.fb, caseDocId: caseHeader.id });
+    if (!revs.length) throw new Error('No revision snapshots found for this case.');
+    hydrateBuilderFromRevision(caseHeader, revs[0], cloneAsNew);
+  } catch (err) {
+    state.caseHistory.error = err && err.message ? err.message : 'Could not load case revision.';
+    rerenderIfActive();
+  }
+}
+
+async function reexportSnapshotPdf(caseHeader, rev, overrideLang) {
+  if (state.generatingPdf) return;
+  state.generatingPdf = true;
+  state.pdfStatus = `Re-exporting snapshot ${rev.displayId}...`;
+  state.pdfStatusTone = 'muted';
+  rerenderIfActive();
+  const prevRx = { ...state.prescription };
+  const prevCaseDisplay = state._pdfCaseDisplayId;
+  const targetLang = overrideLang || rev.deliveredLanguage || getActiveAppLang();
+  try {
+    const [{ PDFDocument }] = await Promise.all([import(PDF_LIB_CDN)]);
+    const merged = await PDFDocument.create();
+    const A4_W = 595.28;
+    const A4_H = 841.89;
+
+    // Temporarily swap prescription fields to render immutable snapshot faithfully
+    const snapTextItems = (rev.items || []).filter((i) => i.type !== 'pdf').map((i) => ({
+      title: i.title,
+      category: i.category,
+      language: i.sourceScript || 'en',
+      sourceScript: i.sourceScript || 'en',
+      sourceContent: i.contentSnapshot || '',
+      customContent: null,
+      text_content: i.contentSnapshot || '',
+      repetitions: i.customJapa || '',
+      durationDays: i.durationDays || '',
+      notes: i.itemNotes || ''
+    }));
+    const snapPdfItems = (rev.items || []).filter((i) => i.type === 'pdf').map((i) => ({
+      title: i.title,
+      category: i.category,
+      language: i.sourceScript || 'en',
+      pdf_url: i.contentSnapshot || ''
+    }));
+
+    state.prescription = {
+      ...prevRx,
+      prichakaName: caseHeader.yajamanaName || '',
+      nakshatraRashi: rev.nakshatraRashi || caseHeader.nakshatraRashi || '',
+      consultationDate: rev.visitDate || caseHeader.lastVisitDate || '',
+      generalNotes: rev.notes || '',
+      textItems: snapTextItems,
+      pdfItems: snapPdfItems
+    };
+    state._pdfCaseDisplayId = rev.displayId;
+    const prevOverrideLang = state._snapshotLangOverride;
+    state._snapshotLangOverride = targetLang;
+    let coverPngs;
+    try {
+      coverPngs = await renderCoverPagesAsPngBytes();
+    } finally {
+      state._snapshotLangOverride = prevOverrideLang;
+    }
+
+    for (const pngBytes of coverPngs) {
+      const img = await merged.embedPng(pngBytes);
+      const page = merged.addPage([A4_W, A4_H]);
+      page.drawImage(img, { x: 0, y: 0, width: A4_W, height: A4_H });
+    }
+    for (const att of snapPdfItems) {
+      if (!isSafePdfUrl(att.pdf_url)) continue;
+      try {
+        const resp = await fetch(att.pdf_url, { mode: 'cors' });
+        if (!resp.ok) continue;
+        const bytes = await resp.arrayBuffer();
+        const srcDoc = await PDFDocument.load(bytes, { ignoreEncryption: false });
+        const copied = await merged.copyPages(srcDoc, srcDoc.getPageIndices());
+        copied.forEach((p) => merged.addPage(p));
+      } catch { /* ignore attachment fetch failure on re-export */ }
+    }
+    const stem = `Parihara_${rev.displayId}`.replace(/[^A-Za-z0-9_-]+/g, '_');
+    merged.setTitle(stem);
+    merged.setCreator('Arunodaya Darpana');
+    const finalBytes = await merged.save();
+    const blob = new Blob([finalBytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${stem}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    state.pdfStatus = `Re-exported ${stem}.pdf (${merged.getPageCount()} pages).`;
+    state.pdfStatusTone = 'ok';
+  } catch (err) {
+    state.pdfStatus = `Re-export failed: ${err && err.message ? err.message : 'Unknown error'}`;
+    state.pdfStatusTone = 'error';
+  } finally {
+    state.prescription = prevRx;
+    state._pdfCaseDisplayId = prevCaseDisplay;
+    state.generatingPdf = false;
+    rerenderIfActive();
+  }
+}
+
+function openWhatsAppModal() {
+  const rx = state.prescription;
+  const cf = state.caseForm;
+  const displayId = state.loadedCase ? state.loadedCase.latestDisplayId : '';
+  const items = rx.textItems.map((it) => ({
+    title: it.title,
+    customJapa: it.repetitions,
+    durationDays: it.durationDays
+  })).concat(rx.pdfItems.map((p) => ({ title: `${p.title} (PDF)`, customJapa: '', durationDays: '' })));
+  state.waPreviewText = buildWhatsAppCaseSummary({
+    displayId,
+    yajamanaName: (cf.yajamanaName || rx.prichakaName || '').trim(),
+    visitDateIso: cf.visitDateIso || rx.consultationDate,
+    nakshatraRashi: rx.nakshatraRashi,
+    items,
+    generalNotes: rx.generalNotes
+  });
+  state.waModalOpen = true;
+  rerenderIfActive();
 }
 
 // ---------- UI Rendering ----------
@@ -1774,6 +2273,9 @@ function renderView(container) {
     const displayText = getPrescribedDisplayText(it, activeLang);
     const convBadge = !isManual ? getConversionBadgeText(rawSrc, srcScript, activeLang) : '';
     const canReset = Boolean(rawSrc);
+    const masterMatch = it.sourceId ? state.repository.find((r) => r.id === it.sourceId && r.type === 'text') : null;
+    const masterDiffers = Boolean(masterMatch && (masterMatch.text_content || '') !== rawSrc);
+    const showRefreshMaster = Boolean(masterMatch && (state.loadedCase || masterDiffers));
     return `
     <div class="prescribed-card" data-rx-text-card="${esc(it.uid)}">
       <div class="row between" style="gap:8px;align-items:flex-start">
@@ -1793,13 +2295,16 @@ function renderView(container) {
         </label>
       </div>
       <div class="field" style="margin-top:8px">
-        <div class="row between" style="gap:8px;align-items:center">
+        <div class="row between" style="gap:8px;align-items:center;flex-wrap:wrap">
           <span class="row" style="gap:6px;flex-wrap:wrap">
             <span>Remedy Instructions</span>
             ${convBadge ? `<span class="tag-chip">${esc(convBadge)}</span>` : ''}
             <span class="tag-chip tag-muted ${isManual && canReset ? '' : 'hidden'}" data-rx-custom-badge="${esc(it.uid)}">Custom edit</span>
           </span>
-          ${canReset ? `<button type="button" class="link-btn ${isManual ? '' : 'hidden'}" data-rx-treset="${esc(it.uid)}">Reset to app language</button>` : ''}
+          <span class="row" style="gap:10px;flex-wrap:wrap">
+            ${showRefreshMaster ? `<button type="button" class="link-btn" data-rx-trefresh-master="${esc(it.uid)}">Refresh text from master catalog</button>` : ''}
+            ${canReset ? `<button type="button" class="link-btn ${isManual ? '' : 'hidden'}" data-rx-treset="${esc(it.uid)}">Reset to app language</button>` : ''}
+          </span>
         </div>
         <textarea class="input parihara-textarea" rows="3" data-rx-tfield="text_content" data-rx-uid="${esc(it.uid)}" aria-label="Remedy Instructions">${esc(displayText)}</textarea>
       </div>
@@ -1829,9 +2334,125 @@ function renderView(container) {
     ? [astro.name, astro.title, astro.phone, astro.city].filter(Boolean).join(' · ')
     : 'No Astrologer Profile saved yet.';
 
+  const cf = state.caseForm;
+  const ch = state.caseHistory;
+  const idInfo = getPreviewCaseIdInfo();
+  const isHistoryTab = state.workspaceTab === 'history';
+  const filteredCases = filterCasesLocally(ch.cases, ch.searchQuery);
+  const statusOptionsHtml = (selected) => CASE_STATUSES.map(
+    (s) => `<option value="${esc(s.id)}" ${selected === s.id ? 'selected' : ''}>${esc(s.label)}</option>`
+  ).join('');
+
+  const caseHistoryBodyHtml = `
+    <div class="card">
+      <div class="row between" style="gap:10px;margin-bottom:10px;flex-wrap:wrap">
+        <h3 style="margin:0">Case History</h3>
+        <button type="button" id="rxCaseRefreshBtn" class="btn-outline parihara-sm-btn" ${ch.loading ? 'disabled' : ''}>${ch.loading ? 'Loading…' : 'Refresh'}</button>
+      </div>
+      <input type="search" id="rxCaseSearchInput" class="input" value="${esc(ch.searchQuery)}" placeholder="Search by Case ID, Yajamana name, YYYYMM, or phone last 4..." />
+      <div class="preset-row" style="margin-top:8px">
+        <button type="button" class="preset-chip ${ch.statusFilter === 'ALL' ? 'is-active' : ''}" data-case-status-filter="ALL">All</button>
+        ${CASE_STATUSES.map((s) => `<button type="button" class="preset-chip ${ch.statusFilter === s.id ? 'is-active' : ''}" data-case-status-filter="${esc(s.id)}">${esc(s.label)}</button>`).join('')}
+      </div>
+      ${ch.error ? `<div class="parihara-alert is-error" style="margin-top:10px">${esc(ch.error)}</div>` : ''}
+      <div class="case-list" style="margin-top:12px">
+        ${ch.loading && !ch.cases.length
+          ? '<p class="muted">Loading practitioner cases…</p>'
+          : filteredCases.length
+            ? filteredCases.map((c) => {
+              const initial = (c.practitionerEmail || 'P').slice(0, 1).toUpperCase();
+              return `
+                <div class="case-card">
+                  <div class="row between" style="gap:8px;align-items:flex-start;flex-wrap:wrap">
+                    <div>
+                      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+                        <span class="case-id-pill">${esc(c.latestDisplayId || c.baseCaseKey)}</span>
+                        <span class="case-status-badge status-${esc(c.status)}">${esc(caseStatusLabel(c.status))}</span>
+                      </div>
+                      <div class="case-card-name">${esc(c.yajamanaName)}${c.prucchakaName && c.prucchakaName.toLowerCase() !== c.yajamanaName.toLowerCase() ? ` <span class="muted" style="font-weight:400;font-size:0.84rem">(Prucchaka: ${esc(c.prucchakaName)})</span>` : ''}</div>
+                      <div class="muted" style="font-size:0.8rem">Visit: ${esc(isoToDdMmYyyy(c.lastVisitDate))} · ${c.remedyCount} remed${c.remedyCount === 1 ? 'y' : 'ies'} · V${String(c.currentVersion || 1).padStart(2, '0')}</div>
+                      ${c.summaryTitles.length ? `<div class="case-summary-titles">${c.summaryTitles.map((t) => `<span class="tag-chip tag-muted">${esc(t)}</span>`).join('')}</div>` : ''}
+                    </div>
+                    <div class="case-practitioner-initial" title="${esc(c.practitionerEmail)}">${esc(initial)}</div>
+                  </div>
+                  <div class="case-card-actions">
+                    <button type="button" class="btn-outline parihara-sm-btn" data-case-history="${esc(c.id)}">View History / Revisions</button>
+                    <button type="button" class="btn-primary parihara-sm-btn" data-case-amend="${esc(c.id)}">Load &amp; Amend</button>
+                    <button type="button" class="btn-outline parihara-sm-btn" data-case-clone="${esc(c.id)}">Clone as New</button>
+                    <select class="input case-status-select" data-case-status-set="${esc(c.id)}" aria-label="Change case status">${statusOptionsHtml(c.status)}</select>
+                  </div>
+                </div>
+              `;
+            }).join('')
+            : '<p class="muted">No matching cases found. Save a prescription from the Builder tab to start your Case Log.</p>'}
+      </div>
+      ${ch.hasMore ? `<div style="margin-top:12px;text-align:center"><button type="button" id="rxCaseLoadMoreBtn" class="btn-outline" ${ch.loadingMore ? 'disabled' : ''}>${ch.loadingMore ? 'Loading…' : 'Load more cases'}</button></div>` : ''}
+    </div>
+  `;
+
+  const revModalHtml = ch.revModalOpen && ch.revModalCase ? `
+    <div class="modal-backdrop no-print" id="rxRevModalBackdrop" role="dialog" aria-modal="true" aria-label="Case Revision History">
+      <div class="modal-card case-rev-modal-card">
+        <div class="row between" style="gap:8px;align-items:flex-start">
+          <div>
+            <h3 style="margin:0">${esc(ch.revModalCase.yajamanaName)}</h3>
+            <div class="muted" style="font-size:0.82rem">${esc(ch.revModalCase.baseCaseKey)} · Immutable Revision Timeline</div>
+          </div>
+          <button type="button" id="rxCloseRevModal" class="btn-outline parihara-icon-btn" aria-label="Close revisions">✕</button>
+        </div>
+        <div class="row between" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+          <label class="field" style="flex:1;min-width:180px">Re-export PDF Language
+            <select id="rxRevLangSelect" class="input">
+              ${LANGUAGES.map((l) => `<option value="${esc(l.code)}" ${(ch.revLangOverride || '') === l.code ? 'selected' : ''}>${esc(l.label)}</option>`).join('')}
+            </select>
+          </label>
+        </div>
+        ${ch.revError ? `<div class="parihara-alert is-error">${esc(ch.revError)}</div>` : ''}
+        <div class="case-rev-list">
+          ${ch.revLoading
+            ? '<p class="muted">Loading immutable snapshots…</p>'
+            : ch.revisions.length
+              ? ch.revisions.map((r) => `
+                <div class="case-rev-row">
+                  <div class="row between" style="gap:8px;flex-wrap:wrap">
+                    <span class="case-id-pill">${esc(r.displayId || r.versionKey)}</span>
+                    <span class="muted" style="font-size:0.78rem">${esc(isoToDdMmYyyy(r.visitDate))} · ${esc(langLabel(r.deliveredLanguage))}</span>
+                  </div>
+                  <div class="muted" style="font-size:0.78rem;margin-top:4px">${esc(r.amendReason || 'Saved revision')} · ${esc(r.createdByEmail)}</div>
+                  <div style="margin-top:6px;font-size:0.82rem">
+                    ${(r.items || []).map((it) => `<div>• <strong>${esc(it.title)}</strong>${it.customJapa ? ` (${esc(it.customJapa)})` : ''} <span class="muted">[${esc(it.type === 'pdf' ? 'PDF' : scriptShortLabel(it.sourceScript))}]</span></div>`).join('') || '<span class="muted">No remedies in this revision.</span>'}
+                  </div>
+                  <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
+                    <button type="button" class="btn-primary parihara-sm-btn" data-rev-reexport="${esc(r.versionKey)}" ${state.generatingPdf ? 'disabled' : ''}>Re-export PDF</button>
+                    <button type="button" class="btn-outline parihara-sm-btn" data-rev-load="${esc(r.versionKey)}">Load &amp; Amend from this</button>
+                  </div>
+                </div>
+              `).join('')
+              : '<p class="muted">No revisions found.</p>'}
+        </div>
+      </div>
+    </div>
+  ` : '';
+
+  const waModalHtml = state.waModalOpen ? `
+    <div class="modal-backdrop no-print" id="rxWaModalBackdrop" role="dialog" aria-modal="true" aria-label="WhatsApp Share Preview">
+      <div class="modal-card case-rev-modal-card">
+        <div class="row between" style="gap:8px">
+          <h3 style="margin:0">WhatsApp Share Preview</h3>
+          <button type="button" id="rxCloseWaModal" class="btn-outline parihara-icon-btn" aria-label="Close WhatsApp preview">✕</button>
+        </div>
+        <textarea id="rxWaTextArea" class="input parihara-textarea" rows="10" readonly>${esc(state.waPreviewText)}</textarea>
+        <div class="row" style="gap:8px;margin-top:10px;justify-content:flex-end;flex-wrap:wrap">
+          <button type="button" id="rxWaCopyBtn" class="btn-outline">Copy Text</button>
+          <a class="btn-whatsapp" id="rxWaOpenLink" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(state.waPreviewText)}">Open in WhatsApp</a>
+        </div>
+      </div>
+    </div>
+  ` : '';
+
   container.innerHTML = `
     <div class="card">
-      <div class="row between" style="gap:10px;align-items:flex-start">
+      <div class="row between" style="gap:10px;align-items:flex-start;flex-wrap:wrap">
         <div>
           <h2 style="margin:0 0 4px">Parihara Repository &amp; Prescription</h2>
           <div class="muted">Authorized practitioner workspace · ${esc(state.userEmail)}</div>
@@ -1840,34 +2461,90 @@ function renderView(container) {
           <button type="button" id="rxOpenDrawerBtn" class="btn-primary">Add / Manage Parihara</button>
         </div>
       </div>
+      <div class="case-workspace-tabs" role="tablist" aria-label="Prescription workspace tabs">
+        <button type="button" role="tab" id="rxTabBuilder" class="case-tab-btn ${!isHistoryTab ? 'is-active' : ''}" aria-selected="${!isHistoryTab}">Builder</button>
+        <button type="button" role="tab" id="rxTabHistory" class="case-tab-btn ${isHistoryTab ? 'is-active' : ''}" aria-selected="${isHistoryTab}">Case History${ch.cases.length ? ` (${ch.cases.length})` : ''}</button>
+      </div>
     </div>
 
+    ${isHistoryTab ? caseHistoryBodyHtml : `
     <div class="card">
-      <div class="row between" style="margin-bottom:8px">
-        <h3 style="margin:0">Prichaka Prescription Details</h3>
-        <button type="button" id="rxEditAstroBtn" class="link-btn">Edit Default Details</button>
+      <div class="row between" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
+        <h3 style="margin:0">Case &amp; Yajamana Details</h3>
+        <button type="button" id="rxEditAstroBtn" class="link-btn">Edit Default Astrologer Details</button>
       </div>
+
+      ${idInfo.isAmend ? `
+        <div class="case-amend-banner">
+          <div>
+            <strong>Editing ${esc(idInfo.baseKey)}</strong>
+            <div style="font-size:0.82rem">Saving creates immutable snapshot <strong>${esc(idInfo.nextVersionKey)}</strong> (${esc(idInfo.previewId)})</div>
+          </div>
+          <button type="button" id="rxDetachCaseBtn" class="btn-outline parihara-sm-btn">Detach / Start Fresh Case</button>
+        </div>
+      ` : ''}
+
       <div class="grid-2">
-        <label class="field">Prichaka Name
-          <input type="text" id="rxPrichakaName" class="input" value="${esc(rx.prichakaName)}" placeholder="Enter consultant name" />
+        <label class="field">Yajamana Name *
+          <input type="text" id="rxYajamanaName" class="input" value="${esc(cf.yajamanaName || rx.prichakaName)}" placeholder="Enter Yajamana name (English, KN, TE, or DEVA)" />
+        </label>
+        <label class="field">Prucchaka Name (optional, if different)
+          <input type="text" id="rxPrucchakaName" class="input" value="${esc(cf.prucchakaName)}" placeholder="Leave blank if same as Yajamana" />
+        </label>
+      </div>
+
+      <div class="case-id-preview-row">
+        <span class="case-id-chip" id="rxCaseIdPreview">ID Preview: <strong>${esc(idInfo.previewId)}</strong></span>
+        ${!idInfo.isAmend ? `
+          <label class="case-slug-override-wrap">
+            <span class="muted" style="font-size:0.74rem">Part 1 Override:</span>
+            <input type="text" id="rxCaseSlugOverride" class="input case-slug-override-input" maxlength="12" value="${esc(cf.slugOverride)}" placeholder="${esc(idInfo.slug)}" aria-label="Case ID Part 1 override" />
+          </label>
+        ` : `<span class="muted" style="font-size:0.76rem">Part 1 &amp; Open YYYYMM are locked for this case.</span>`}
+      </div>
+
+      <div class="grid-2" style="margin-top:8px">
+        <label class="field">Visit Date (DD/MM/YYYY)
+          <input type="text" id="rxVisitDate" class="input" inputmode="numeric" value="${esc(cf.visitDateDisplay)}" placeholder="DD/MM/YYYY" />
+        </label>
+        <label class="field">DOB (optional, DD/MM/YYYY)
+          <input type="text" id="rxCaseDob" class="input" inputmode="numeric" value="${esc(cf.dobDisplay)}" placeholder="DD/MM/YYYY" />
+        </label>
+        <label class="field">Phone Last 4 (optional)
+          <input type="text" id="rxPhoneLast4" class="input" inputmode="numeric" maxlength="4" value="${esc(cf.phoneLast4)}" placeholder="e.g. 4821" />
+        </label>
+        <label class="field">Case Status
+          <select id="rxCaseStatus" class="input">${statusOptionsHtml(cf.status)}</select>
         </label>
         <label class="field">Janma Nakshatra / Rashi (optional)
           <input type="text" id="rxNakshatraRashi" class="input" value="${esc(rx.nakshatraRashi)}" placeholder="e.g. Rohini / Vrishabha" />
         </label>
-        <label class="field">Consultation Date
-          <input type="date" id="rxDate" class="input" value="${esc(rx.consultationDate)}" />
-        </label>
-        <div class="field">
-          <span>Astrologer Header</span>
-          <div class="parihara-astro-box">
-            <span>${esc(astroSummary)}</span>
-            <label class="row" style="gap:8px;margin-top:6px;font-weight:500;cursor:pointer">
-              <input type="checkbox" id="rxIncludeAstro" ${rx.includeAstrologer ? 'checked' : ''} />
-              Include Astrologer Details in PDF
-            </label>
+        ${idInfo.isAmend ? `
+          <label class="field">Amendment Reason
+            <input type="text" id="rxAmendReason" class="input" value="${esc(cf.amendReason)}" placeholder="e.g. Follow-up after 48 days japa" />
+          </label>
+        ` : `
+          <div class="field">
+            <span>Astrologer Header</span>
+            <div class="parihara-astro-box">
+              <span>${esc(astroSummary)}</span>
+              <label class="row" style="gap:8px;margin-top:6px;font-weight:500;cursor:pointer">
+                <input type="checkbox" id="rxIncludeAstro" ${rx.includeAstrologer ? 'checked' : ''} />
+                Include Astrologer Details in PDF
+              </label>
+            </div>
           </div>
-        </div>
+        `}
       </div>
+      ${idInfo.isAmend ? `
+        <div class="parihara-astro-box" style="margin-top:8px">
+          <span>${esc(astroSummary)}</span>
+          <label class="row" style="gap:8px;margin-top:6px;font-weight:500;cursor:pointer">
+            <input type="checkbox" id="rxIncludeAstro" ${rx.includeAstrologer ? 'checked' : ''} />
+            Include Astrologer Details in PDF
+          </label>
+        </div>
+      ` : ''}
 
       <div class="rx-birth-box">
         <div class="rx-birth-header">
@@ -1911,7 +2588,7 @@ function renderView(container) {
         <button type="button" id="rxAddCustomBtn" class="btn-outline parihara-sm-btn">+ Custom Remedy</button>
       </div>
       ${textItemsHtml || '<p class="muted">Click <strong>Insert</strong> on any text remedy above to add and customize it here.</p>'}
-      <label class="field" style="margin-top:10px">General Guidance / Closing Note (optional)
+      <label class="field" style="margin-top:10px">Case Notes / Follow-up Guidance (optional)
         <textarea id="rxGeneralNotes" class="input parihara-textarea" rows="2" placeholder="Optional overall advice shown on the prescription cover page...">${esc(rx.generalNotes)}</textarea>
       </label>
     </div>
@@ -1935,6 +2612,12 @@ function renderView(container) {
             <span class="rx-include-sub">Dedicated A4 page highlighting high-bindu houses (≥ 30) and low-bindu houses (&lt; 25) plus 7-planet BAV table.</span>
           </span>
         </label>
+        <label class="rx-include-row">
+          <input type="checkbox" id="rxSaveToCaseLog" ${cf.saveOnPdfExport ? 'checked' : ''} />
+          <span>Save to Case Log on PDF export
+            <span class="rx-include-sub">Automatically creates/amends an immutable snapshot when Yajamana Name is entered.</span>
+          </span>
+        </label>
         <div class="rx-order-pills">
           <span>PDF Order:</span>
           ${rx.includeHoroscope ? '<span class="rx-order-pill">1. Horoscope</span>' : ''}
@@ -1944,14 +2627,21 @@ function renderView(container) {
         </div>
       </div>
       ${state.pdfStatus ? `<div class="parihara-alert ${state.pdfStatusTone === 'error' ? 'is-error' : state.pdfStatusTone === 'ok' ? 'is-ok' : ''}" style="margin-bottom:10px">${esc(state.pdfStatus)}</div>` : ''}
-      <div class="row between" style="gap:10px">
-        <div class="muted">Exports as <strong>${esc(sanitizeFilename(rx.prichakaName))}</strong></div>
-        <button type="button" id="rxGeneratePdfBtn" class="btn-gold" ${state.generatingPdf ? 'disabled' : ''}>${state.generatingPdf ? 'Generating PDF…' : 'Generate Prescription PDF'}</button>
+      <div class="row between" style="gap:10px;flex-wrap:wrap">
+        <div class="muted">Exports as <strong>${esc(getPrivacySafeExportName())}</strong></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button type="button" id="rxWhatsAppBtn" class="btn-outline parihara-sm-btn">WhatsApp Preview</button>
+          <button type="button" id="rxSaveCaseBtn" class="btn-primary" ${state.caseSaving ? 'disabled' : ''}>${state.caseSaving ? 'Saving…' : (idInfo.isAmend ? 'Save Amendment' : 'Save Case')}</button>
+          <button type="button" id="rxGeneratePdfBtn" class="btn-gold" ${state.generatingPdf ? 'disabled' : ''}>${state.generatingPdf ? 'Generating PDF…' : 'Generate Prescription PDF'}</button>
+        </div>
       </div>
     </div>
+    `}
 
     ${renderDrawerHtml()}
     ${renderCsvPreviewModalHtml()}
+    ${revModalHtml}
+    ${waModalHtml}
   `;
 
   bindViewEvents(container);
@@ -1973,14 +2663,175 @@ function bindViewEvents(container) {
     }
   };
 
+  // Workspace Tabs (Builder / Case History)
+  const tabBuilder = container.querySelector('#rxTabBuilder');
+  const tabHistory = container.querySelector('#rxTabHistory');
+  if (tabBuilder) tabBuilder.onclick = () => { state.workspaceTab = 'builder'; renderView(container); };
+  if (tabHistory) tabHistory.onclick = () => {
+    state.workspaceTab = 'history';
+    renderView(container);
+    if (!state.caseHistory.loadedOnce && !state.caseHistory.loading) loadCaseHistory(true);
+  };
+
+  const refreshIdPreview = () => {
+    const el = container.querySelector('#rxCaseIdPreview');
+    if (el) el.innerHTML = `ID Preview: <strong>${esc(getPreviewCaseIdInfo().previewId)}</strong>`;
+  };
+
   const bindText = (id, setter) => {
     const el = container.querySelector(id);
     if (el) el.oninput = () => setter(el.value);
   };
-  bindText('#rxPrichakaName', (v) => { state.prescription.prichakaName = v; });
+  bindText('#rxYajamanaName', (v) => {
+    state.caseForm.yajamanaName = v;
+    state.prescription.prichakaName = v;
+    refreshIdPreview();
+  });
+  bindText('#rxPrucchakaName', (v) => { state.caseForm.prucchakaName = v; });
+  bindText('#rxCaseSlugOverride', (v) => {
+    state.caseForm.slugOverride = v;
+    refreshIdPreview();
+  });
+  bindText('#rxVisitDate', (v) => {
+    state.caseForm.visitDateDisplay = v;
+    const iso = parseDdMmYyyyToIso(v);
+    if (iso) {
+      state.caseForm.visitDateIso = iso;
+      state.prescription.consultationDate = iso;
+      refreshIdPreview();
+    }
+  });
+  bindText('#rxCaseDob', (v) => {
+    state.caseForm.dobDisplay = v;
+    state.caseForm.dobIso = parseDdMmYyyyToIso(v);
+  });
+  bindText('#rxPhoneLast4', (v) => {
+    state.caseForm.phoneLast4 = sanitizePhoneLast4(v);
+  });
+  const caseStatusEl = container.querySelector('#rxCaseStatus');
+  if (caseStatusEl) caseStatusEl.onchange = () => { state.caseForm.status = caseStatusEl.value; };
+  bindText('#rxAmendReason', (v) => { state.caseForm.amendReason = v; });
   bindText('#rxNakshatraRashi', (v) => { state.prescription.nakshatraRashi = v; });
-  bindText('#rxDate', (v) => { state.prescription.consultationDate = v; });
   bindText('#rxGeneralNotes', (v) => { state.prescription.generalNotes = v; });
+
+  const detachBtn = container.querySelector('#rxDetachCaseBtn');
+  if (detachBtn) detachBtn.onclick = detachToFreshCase;
+
+  const saveCaseBtn = container.querySelector('#rxSaveCaseBtn');
+  if (saveCaseBtn) saveCaseBtn.onclick = handleSaveCaseClick;
+
+  const waBtn = container.querySelector('#rxWhatsAppBtn');
+  if (waBtn) waBtn.onclick = openWhatsAppModal;
+
+  const saveOnPdfEl = container.querySelector('#rxSaveToCaseLog');
+  if (saveOnPdfEl) saveOnPdfEl.onchange = () => {
+    state.caseForm.saveOnPdfExport = saveOnPdfEl.checked;
+    renderView(container);
+  };
+
+  // Case History controls
+  const caseRefreshBtn = container.querySelector('#rxCaseRefreshBtn');
+  if (caseRefreshBtn) caseRefreshBtn.onclick = () => loadCaseHistory(true);
+  const caseLoadMoreBtn = container.querySelector('#rxCaseLoadMoreBtn');
+  if (caseLoadMoreBtn) caseLoadMoreBtn.onclick = () => loadCaseHistory(false);
+  const caseSearchInput = container.querySelector('#rxCaseSearchInput');
+  if (caseSearchInput) {
+    caseSearchInput.oninput = () => {
+      state.caseHistory.searchQuery = caseSearchInput.value;
+      const start = caseSearchInput.selectionStart;
+      const end = caseSearchInput.selectionEnd;
+      renderView(container);
+      const next = container.querySelector('#rxCaseSearchInput');
+      if (next) {
+        next.focus();
+        try { next.setSelectionRange(start, end); } catch { /* ignore */ }
+      }
+    };
+  }
+  container.querySelectorAll('[data-case-status-filter]').forEach((btn) => {
+    btn.onclick = () => {
+      state.caseHistory.statusFilter = btn.dataset.caseStatusFilter || 'ALL';
+      loadCaseHistory(true);
+    };
+  });
+  container.querySelectorAll('[data-case-history]').forEach((btn) => {
+    btn.onclick = () => {
+      const c = state.caseHistory.cases.find((x) => x.id === btn.dataset.caseHistory);
+      if (c) openRevisionsModal(c);
+    };
+  });
+  container.querySelectorAll('[data-case-amend]').forEach((btn) => {
+    btn.onclick = () => {
+      const c = state.caseHistory.cases.find((x) => x.id === btn.dataset.caseAmend);
+      if (c) handleLoadCaseForAmend(c, false);
+    };
+  });
+  container.querySelectorAll('[data-case-clone]').forEach((btn) => {
+    btn.onclick = () => {
+      const c = state.caseHistory.cases.find((x) => x.id === btn.dataset.caseClone);
+      if (c) handleLoadCaseForAmend(c, true);
+    };
+  });
+  container.querySelectorAll('[data-case-status-set]').forEach((sel) => {
+    sel.onchange = async () => {
+      const cid = sel.dataset.caseStatusSet;
+      const newSt = sel.value;
+      try {
+        await updateCaseStatus({ fb: state.fb, caseDocId: cid, newStatus: newSt });
+        const found = state.caseHistory.cases.find((x) => x.id === cid);
+        if (found) found.status = newSt;
+        if (state.loadedCase && state.loadedCase.id === cid) {
+          state.loadedCase.status = newSt;
+          state.caseForm.status = newSt;
+        }
+        renderView(container);
+      } catch (err) {
+        state.caseHistory.error = err && err.message ? err.message : 'Status update failed.';
+        renderView(container);
+      }
+    };
+  });
+
+  // Revision Timeline modal
+  const closeRevModal = () => { state.caseHistory.revModalOpen = false; renderView(container); };
+  const closeRevBtn = container.querySelector('#rxCloseRevModal');
+  if (closeRevBtn) closeRevBtn.onclick = closeRevModal;
+  const revBackdrop = container.querySelector('#rxRevModalBackdrop');
+  if (revBackdrop) revBackdrop.onclick = (ev) => { if (ev.target === revBackdrop) closeRevModal(); };
+  const revLangSel = container.querySelector('#rxRevLangSelect');
+  if (revLangSel) revLangSel.onchange = () => { state.caseHistory.revLangOverride = revLangSel.value; };
+  container.querySelectorAll('[data-rev-reexport]').forEach((btn) => {
+    btn.onclick = () => {
+      const r = state.caseHistory.revisions.find((x) => x.versionKey === btn.dataset.revReexport);
+      if (r && state.caseHistory.revModalCase) {
+        reexportSnapshotPdf(state.caseHistory.revModalCase, r, state.caseHistory.revLangOverride || r.deliveredLanguage);
+      }
+    };
+  });
+  container.querySelectorAll('[data-rev-load]').forEach((btn) => {
+    btn.onclick = () => {
+      const r = state.caseHistory.revisions.find((x) => x.versionKey === btn.dataset.revLoad);
+      if (r && state.caseHistory.revModalCase) hydrateBuilderFromRevision(state.caseHistory.revModalCase, r, false);
+    };
+  });
+
+  // WhatsApp Preview modal
+  const closeWa = () => { state.waModalOpen = false; renderView(container); };
+  const closeWaBtn = container.querySelector('#rxCloseWaModal');
+  if (closeWaBtn) closeWaBtn.onclick = closeWa;
+  const waBackdrop = container.querySelector('#rxWaModalBackdrop');
+  if (waBackdrop) waBackdrop.onclick = (ev) => { if (ev.target === waBackdrop) closeWa(); };
+  const waCopyBtn = container.querySelector('#rxWaCopyBtn');
+  if (waCopyBtn) waCopyBtn.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(state.waPreviewText);
+      waCopyBtn.textContent = 'Copied!';
+      setTimeout(() => { waCopyBtn.textContent = 'Copy Text'; }, 1600);
+    } catch {
+      const ta = container.querySelector('#rxWaTextArea');
+      if (ta) { ta.select(); document.execCommand('copy'); }
+    }
+  };
 
   const incAstro = container.querySelector('#rxIncludeAstro');
   if (incAstro) incAstro.onchange = () => { state.prescription.includeAstrologer = incAstro.checked; };
@@ -2139,6 +2990,24 @@ function bindViewEvents(container) {
         item.customContent = null;
         renderView(container);
       }
+    };
+  });
+
+  container.querySelectorAll('[data-rx-trefresh-master]').forEach((btn) => {
+    btn.onclick = () => {
+      const uid = btn.dataset.rxTrefreshMaster;
+      const item = state.prescription.textItems.find((t) => t.uid === uid);
+      if (!item || !item.sourceId) return;
+      const master = state.repository.find((r) => r.id === item.sourceId && r.type === 'text');
+      if (!master) return;
+      item.sourceContent = master.text_content || '';
+      item.text_content = master.text_content || '';
+      item.sourceScript = master.language || detectSourceScript(master.text_content) || 'en';
+      item.language = item.sourceScript;
+      item.customContent = null;
+      state.pdfStatus = `Refreshed "${item.title}" from master catalog.`;
+      state.pdfStatusTone = 'ok';
+      renderView(container);
     };
   });
 

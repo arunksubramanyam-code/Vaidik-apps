@@ -61,58 +61,84 @@ fun PariharaScreen(
         }
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // Header Card
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    val isHistoryTab = state.workspaceTab == "history"
+    var caseStatusMenuOpen by remember { mutableStateOf(false) }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        // Persistent Workspace Header + Builder / Case History toggle
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Parihara & Prescription",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Authorized practitioner · ${state.practitionerEmail}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Parihara & Prescription",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Authorized practitioner · ${state.practitionerEmail}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
+                    Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = {
                             viewModel.clearManageFeedback()
                             showManageDialog = true
                         },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("parihara_open_manage_button")
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_open_manage_button")
                     ) {
                         Icon(Icons.Outlined.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Add / Manage Parihara")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Manage")
                     }
+                }
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = !isHistoryTab,
+                        onClick = { viewModel.setWorkspaceTab(context, "builder") },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_tab_builder")
+                    ) { Text("Builder") }
+                    SegmentedButton(
+                        selected = isHistoryTab,
+                        onClick = { viewModel.setWorkspaceTab(context, "history") },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_tab_history")
+                    ) { Text("Case History") }
                 }
             }
         }
+
+        if (isHistoryTab) {
+            PariharaCaseHistorySection(
+                state = state,
+                astrologerProfile = astrologerProfile,
+                viewModel = viewModel,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
 
         // Prichaka Prescription Details
         item {
@@ -126,38 +152,154 @@ fun PariharaScreen(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    val loadedCase = state.loadedCase
+                    val isAmend = loadedCase != null && loadedCase.id.isNotBlank()
                     Text(
-                        text = "Prichaka Prescription Details",
+                        text = "Case & Yajamana Details",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold
                     )
+                    if (isAmend && loadedCase != null) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Editing ${loadedCase.baseCaseKey}",
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                                Text(
+                                    text = "Saving creates immutable snapshot ${state.previewCaseDisplayId}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                                OutlinedButton(
+                                    onClick = viewModel::detachToFreshCase,
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_detach_case_button")
+                                ) {
+                                    Text("Detach / Start Fresh Case")
+                                }
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = state.prichakaName,
                         onValueChange = viewModel::updatePrichakaName,
-                        label = { Text("Prichaka Name") },
-                        placeholder = { Text("Enter consultant name") },
+                        label = { Text("Yajamana Name *") },
+                        placeholder = { Text("English, Kannada, Telugu, or Devanagari") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("parihara_prichaka_name_input")
                     )
+                    OutlinedTextField(
+                        value = state.prucchakaName,
+                        onValueChange = viewModel::updatePrucchakaName,
+                        label = { Text("Prucchaka Name (optional)") },
+                        placeholder = { Text("Leave blank if same as Yajamana") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("parihara_prucchaka_name_input")
+                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.inverseSurface
+                    ) {
+                        Text(
+                            text = "ID Preview: ${state.previewCaseDisplayId}",
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.inverseOnSurface,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp).testTag("parihara_case_id_preview")
+                        )
+                    }
+                    if (!isAmend) {
+                        OutlinedTextField(
+                            value = state.slugOverride,
+                            onValueChange = viewModel::updateSlugOverride,
+                            label = { Text("Part 1 ID Override (optional, max 12 chars)") },
+                            placeholder = { Text(CaseId.buildYajamanaSlug(state.prichakaName)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("parihara_slug_override_input")
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedTextField(
-                            value = state.nakshatraRashi,
-                            onValueChange = viewModel::updateNakshatraRashi,
-                            label = { Text("Nakshatra / Rashi") },
-                            placeholder = { Text("Optional") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f).testTag("parihara_nakshatra_input")
-                        )
-                        OutlinedTextField(
-                            value = state.consultationDate,
-                            onValueChange = viewModel::updateConsultationDate,
-                            label = { Text("Date (YYYY-MM-DD)") },
+                            value = state.visitDateDisplay,
+                            onValueChange = viewModel::updateVisitDateDisplay,
+                            label = { Text("Visit (DD/MM/YYYY)") },
+                            placeholder = { Text("DD/MM/YYYY") },
                             singleLine = true,
                             modifier = Modifier.weight(1f).testTag("parihara_date_input")
+                        )
+                        OutlinedTextField(
+                            value = state.dobDisplay,
+                            onValueChange = viewModel::updateDobDisplay,
+                            label = { Text("DOB (DD/MM/YYYY)") },
+                            placeholder = { Text("Optional") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("parihara_dob_input")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = state.phoneLast4,
+                            onValueChange = viewModel::updatePhoneLast4,
+                            label = { Text("Phone Last 4") },
+                            placeholder = { Text("e.g. 4821") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("parihara_phone4_input")
+                        )
+                        Box(modifier = Modifier.weight(1f)) {
+                            OutlinedButton(
+                                onClick = { caseStatusMenuOpen = true },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("parihara_case_status_button")
+                            ) {
+                                Text(state.caseStatus.label, maxLines = 1)
+                                Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Case status")
+                            }
+                            DropdownMenu(expanded = caseStatusMenuOpen, onDismissRequest = { caseStatusMenuOpen = false }) {
+                                CaseStatus.entries.forEach { st ->
+                                    DropdownMenuItem(
+                                        text = { Text(st.label) },
+                                        onClick = {
+                                            viewModel.updateCaseStatus(st)
+                                            caseStatusMenuOpen = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = state.nakshatraRashi,
+                        onValueChange = viewModel::updateNakshatraRashi,
+                        label = { Text("Janma Nakshatra / Rashi (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("parihara_nakshatra_input")
+                    )
+                    if (isAmend) {
+                        OutlinedTextField(
+                            value = state.amendReason,
+                            onValueChange = viewModel::updateAmendReason,
+                            label = { Text("Amendment Reason") },
+                            placeholder = { Text("e.g. Follow-up after 48 days japa") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("parihara_amend_reason_input")
                         )
                     }
                     AstrologerProfileSummaryCard(
@@ -566,14 +708,32 @@ fun PariharaScreen(
                                     )
                                 }
                             }
-                            if (isCustomEdit && canReset) {
-                                TextButton(
-                                    onClick = { viewModel.resetTextItemToAppLanguage(rxItem.uid) },
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("parihara_reset_lang_${idx}")
-                                ) {
-                                    Text("Reset to app language", style = MaterialTheme.typography.labelMedium)
+                            val masterMatch = rxItem.sourceId?.let { sid ->
+                                state.repository.firstOrNull { it.id == sid && it.type == PariharaType.TEXT }
+                            }
+                            val showRefreshMaster = masterMatch != null && (
+                                state.loadedCase != null || masterMatch.textContent != rxItem.rawSourceContent
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (showRefreshMaster) {
+                                    TextButton(
+                                        onClick = { viewModel.refreshTextItemFromMaster(rxItem.uid) },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("parihara_refresh_master_${idx}")
+                                    ) {
+                                        Text("Refresh master", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                                if (isCustomEdit && canReset) {
+                                    TextButton(
+                                        onClick = { viewModel.resetTextItemToAppLanguage(rxItem.uid) },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("parihara_reset_lang_${idx}")
+                                    ) {
+                                        Text("Reset to app language", style = MaterialTheme.typography.labelMedium)
+                                    }
                                 }
                             }
                         }
@@ -740,6 +900,24 @@ fun PariharaScreen(
                                     )
                                 }
                             }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = state.saveOnPdfExport,
+                                    onCheckedChange = viewModel::updateSaveOnPdfExport,
+                                    modifier = Modifier.testTag("parihara_save_case_on_pdf_checkbox")
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Save to Case Log on PDF export", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = "Saves an immutable revision snapshot when Yajamana Name is entered.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                             val orderParts = buildList {
                                 if (state.includeHoroscope) add("1. Horoscope")
                                 if (state.includeAshtakavarga) add("Ashtakavarga")
@@ -767,6 +945,27 @@ fun PariharaScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = viewModel::openWhatsAppPreview,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("parihara_whatsapp_preview_button")
+                        ) {
+                            Text("WhatsApp", maxLines = 1)
+                        }
+                        Button(
+                            onClick = { viewModel.saveCase(context, language.code) },
+                            enabled = !state.isSavingCase,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("parihara_save_case_button")
+                        ) {
+                            Text(
+                                if (state.isSavingCase) "Saving…" else if (state.loadedCase != null) "Save Amend" else "Save Case",
+                                maxLines = 1
+                            )
+                        }
+                    }
                     Button(
                         onClick = {
                             viewModel.generateAndSharePdf(
@@ -793,6 +992,8 @@ fun PariharaScreen(
                 }
             }
         }
+            }
+        }
     }
 
     if (showManageDialog) {
@@ -816,6 +1017,13 @@ fun PariharaScreen(
             onMergeToggle = viewModel::updateCsvMergeExisting,
             onToggleShowAll = viewModel::toggleCsvShowAllRows,
             onCommitImport = { viewModel.commitCsvImport(context) }
+        )
+    }
+
+    if (state.isWaPreviewOpen) {
+        CaseWhatsAppPreviewDialog(
+            messageText = state.waPreviewText,
+            onDismiss = viewModel::dismissWhatsAppPreview
         )
     }
 }

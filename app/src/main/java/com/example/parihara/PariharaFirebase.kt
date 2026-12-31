@@ -23,7 +23,7 @@ import kotlinx.coroutines.tasks.await
 import java.util.Locale
 
 sealed interface PractitionerAuthResult {
-    data class Authorized(val email: String, val displayName: String) : PractitionerAuthResult
+    data class Authorized(val email: String, val displayName: String, val uid: String = "") : PractitionerAuthResult
     data class Denied(val message: String = PariharaConstants.RESTRICTED_MESSAGE) : PractitionerAuthResult
     data object Cancelled : PractitionerAuthResult
     data class Error(val message: String) : PractitionerAuthResult
@@ -180,7 +180,8 @@ object PariharaFirebase {
             if (snap.exists()) {
                 PractitionerAuthResult.Authorized(
                     email = normalizedEmail,
-                    displayName = user.displayName.orEmpty()
+                    displayName = user.displayName.orEmpty(),
+                    uid = user.uid
                 )
             } else {
                 fbAuth.signOut()

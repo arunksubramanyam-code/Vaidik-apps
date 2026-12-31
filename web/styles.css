@@ -2480,6 +2480,205 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   text-align: center;
 }
 
+/* ===== Practitioner Case Management ===== */
+.case-workspace-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(77, 21, 20, 0.08);
+  border: 1px solid rgba(199, 154, 59, 0.35);
+}
 
+.case-tab-btn {
+  min-height: 44px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--maroon);
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
 
+.case-tab-btn.is-active {
+  background: var(--maroon);
+  color: #FFF8EC;
+}
 
+.case-amend-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: rgba(180, 83, 9, 0.14);
+  border: 1px solid rgba(180, 83, 9, 0.45);
+  color: #451A03;
+}
+
+.case-id-preview-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.case-id-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #1E120F;
+  color: #FDE68A;
+  font-size: 0.8rem;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.case-slug-override-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.case-slug-override-input {
+  width: 132px;
+  min-height: 36px;
+  padding: 4px 8px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+.case-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.case-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface, #FFFBF3);
+  border: 1px solid var(--border, #DECBB5);
+}
+
+.case-id-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #1E120F;
+  color: #FDE68A;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.case-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.case-status-badge.status-active {
+  background: rgba(21, 128, 61, 0.14);
+  color: #166534;
+}
+
+.case-status-badge.status-follow_up {
+  background: rgba(180, 83, 9, 0.16);
+  color: #92400E;
+}
+
+.case-status-badge.status-completed {
+  background: rgba(29, 78, 216, 0.14);
+  color: #1E40AF;
+}
+
+.case-status-badge.status-archived {
+  background: rgba(100, 116, 139, 0.16);
+  color: #334155;
+}
+
+.case-card-name {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--maroon);
+  margin-top: 4px;
+}
+
+.case-summary-titles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.case-practitioner-initial {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--maroon);
+  color: #FFF8EC;
+  font-weight: 700;
+  font-size: 0.86rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.case-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.case-status-select {
+  width: auto;
+  min-width: 120px;
+  min-height: 40px;
+  padding: 4px 8px;
+  font-size: 0.82rem;
+}
+
+.case-rev-modal-card {
+  max-width: 680px;
+  width: 95vw;
+  max-height: 88vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.case-rev-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.case-rev-row {
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(250, 243, 230, 0.75);
+  border: 1px solid #DECBB5;
+  flex-shrink: 0;
+}

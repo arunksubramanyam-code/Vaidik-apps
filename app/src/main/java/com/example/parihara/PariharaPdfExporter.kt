@@ -76,10 +76,15 @@ object PariharaPdfExporter {
         includeHoroscope: Boolean = false,
         includeAshtakavarga: Boolean = false,
         useParchment: Boolean = true,
-        language: com.example.astrology.PatrikaLanguage = com.example.astrology.PatrikaLanguage.EN
+        language: com.example.astrology.PatrikaLanguage = com.example.astrology.PatrikaLanguage.EN,
+        caseDisplayId: String = ""
     ): PariharaPdfResult = withContext(Dispatchers.IO) {
         val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
-        val filename = PariharaHelpers.sanitizeFilename(prichakaName)
+        val filename = if (caseDisplayId.isNotBlank()) {
+            "Parihara_${caseDisplayId.replace(Regex("[^A-Za-z0-9_-]+"), "_")}.pdf"
+        } else {
+            "Parihara_Prescription.pdf"
+        }
         val outFile = File(reportsDir, filename)
 
         val pdfDoc = PdfDocument()
@@ -136,13 +141,13 @@ object PariharaPdfExporter {
 
             // 3. Parihara Prescription & Text Remedies
             val contentWidth = (A4_WIDTH - MARGIN_X * 2).toInt()
-            var page = startPage(pdfDoc, ++pageNum)
+            var page = startPage(pdfDoc, ++pageNum, caseDisplayId)
             var canvas = page.canvas
-            var y = drawHeader(canvas, astrologerProfile, includeAstrologer, prichakaName, nakshatraRashi, consultationDate)
+            var y = drawHeader(canvas, astrologerProfile, includeAstrologer, prichakaName, nakshatraRashi, consultationDate, caseDisplayId)
 
             fun nextCoverPage() {
                 pdfDoc.finishPage(page)
-                page = startPage(pdfDoc, ++pageNum)
+                page = startPage(pdfDoc, ++pageNum, caseDisplayId)
                 canvas = page.canvas
                 y = 54f
                 val contPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -387,7 +392,7 @@ object PariharaPdfExporter {
         throw IllegalStateException("Too many redirects")
     }
 
-    private fun startPage(pdfDoc: PdfDocument, pageNum: Int): PdfDocument.Page {
+    private fun startPage(pdfDoc: PdfDocument, pageNum: Int, caseDisplayId: String = ""): PdfDocument.Page {
         val info = PdfDocument.PageInfo.Builder(A4_WIDTH, A4_HEIGHT, pageNum).create()
         val page = pdfDoc.startPage(info)
         val c = page.canvas
@@ -404,7 +409,12 @@ object PariharaPdfExporter {
             color = COLOR_BORDER; strokeWidth = 0.8f
         })
         val footPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_MUTED; textSize = 8.5f }
-        c.drawText("Arunodaya Darpana · Parihara Prescription", MARGIN_X, A4_HEIGHT - 36f, footPaint)
+        val footText = if (caseDisplayId.isNotBlank()) {
+            "Arunodaya Darpana · Case $caseDisplayId"
+        } else {
+            "Arunodaya Darpana · Parihara Prescription"
+        }
+        c.drawText(footText, MARGIN_X, A4_HEIGHT - 36f, footPaint)
         footPaint.textAlign = Paint.Align.RIGHT
         c.drawText("Page $pageNum", A4_WIDTH - MARGIN_X, A4_HEIGHT - 36f, footPaint)
         return page
@@ -416,7 +426,8 @@ object PariharaPdfExporter {
         includeAstro: Boolean,
         prichakaName: String,
         nakshatraRashi: String,
-        consultationDate: String
+        consultationDate: String,
+        caseDisplayId: String = ""
     ): Float {
         var y = 52f
         val kirtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -461,28 +472,33 @@ object PariharaPdfExporter {
         })
         y += 12f
 
-        val boxH = 56f
+        val boxH = if (caseDisplayId.isNotBlank()) 62f else 56f
         val rect = RectF(MARGIN_X, y, A4_WIDTH - MARGIN_X, y + boxH)
         canvas.drawRect(rect, Paint().apply { color = COLOR_WARM_BG })
         canvas.drawRect(rect, Paint().apply { color = COLOR_BORDER; style = Paint.Style.STROKE; strokeWidth = 0.9f })
 
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_MAROON; textSize = 8.5f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            color = COLOR_MAROON; textSize = 8.2f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText("PRICHAKA (CONSULTANT)", MARGIN_X + 12f, y + 16f, labelPaint)
+        canvas.drawText("YAJAMANA (CONSULTANT)", MARGIN_X + 12f, y + 16f, labelPaint)
         canvas.drawText(prichakaName.trim().ifBlank { "—" }, MARGIN_X + 12f, y + 33f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_INK; textSize = 12.5f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            color = COLOR_INK; textSize = 12.2f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         })
         val nakLine = if (nakshatraRashi.isNotBlank()) "Janma Nakshatra / Rashi: ${nakshatraRashi.trim()}" else "Janma Nakshatra / Rashi: —"
         canvas.drawText(nakLine, MARGIN_X + 12f, y + 48f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_MUTED; textSize = 9.2f
+            color = COLOR_MUTED; textSize = 9.0f
         })
 
         labelPaint.textAlign = Paint.Align.RIGHT
-        canvas.drawText("DATE", A4_WIDTH - MARGIN_X - 12f, y + 16f, labelPaint)
-        canvas.drawText(consultationDate.trim(), A4_WIDTH - MARGIN_X - 12f, y + 33f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_INK; textSize = 11.2f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.RIGHT
+        canvas.drawText(if (caseDisplayId.isNotBlank()) "CASE ID & VISIT DATE" else "VISIT DATE", A4_WIDTH - MARGIN_X - 12f, y + 16f, labelPaint)
+        canvas.drawText(CaseId.isoToDdMmYyyy(consultationDate.trim()), A4_WIDTH - MARGIN_X - 12f, y + 32f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = COLOR_INK; textSize = 10.6f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.RIGHT
         })
+        if (caseDisplayId.isNotBlank()) {
+            canvas.drawText(caseDisplayId, A4_WIDTH - MARGIN_X - 12f, y + 48f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = COLOR_CRIMSON; textSize = 8.6f; typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD); textAlign = Paint.Align.RIGHT
+            })
+        }
 
         return y + boxH + 18f
     }

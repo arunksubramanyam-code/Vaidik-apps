@@ -15,6 +15,7 @@ import com.example.ephemeris.AyanamshaType
 import com.example.ephemeris.CivilDate
 import com.example.ephemeris.GeoLocation
 import com.example.ui.OnePageHoroscopeFormState
+import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,7 @@ data class PariharaUiState(
     val isAuthorized: Boolean = false,
     val isAuthBusy: Boolean = false,
     val practitionerEmail: String = "",
+    val practitionerUid: String = "",
     val authMessage: String = "",
     val authMessageIsError: Boolean = false,
     val isLoadingRepo: Boolean = false,
@@ -52,6 +54,24 @@ data class PariharaUiState(
     val repository: List<PariharaItem> = emptyList(),
     val searchQuery: String = "",
     val categoryFilter: String = "ALL",
+    // Workspace Tab ("builder" or "history")
+    val workspaceTab: String = "builder",
+    // Case Management Form
+    val loadedCase: PariharaCaseHeader? = null,
+    val isSavingCase: Boolean = false,
+    val prucchakaName: String = "",
+    val slugOverride: String = "",
+    val dobDisplay: String = "",
+    val dobIso: String = "",
+    val phoneLast4: String = "",
+    val visitDateDisplay: String = CaseId.isoToDdMmYyyy(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())),
+    val caseStatus: CaseStatus = CaseStatus.ACTIVE,
+    val amendReason: String = "",
+    val parentCaseId: String = "",
+    val saveOnPdfExport: Boolean = true,
+    val caseHistory: CaseHistoryUiState = CaseHistoryUiState(),
+    val waPreviewText: String = "",
+    val isWaPreviewOpen: Boolean = false,
     // Prescription Builder
     val prichakaName: String = "",
     val nakshatraRashi: String = "",
@@ -89,13 +109,43 @@ data class PariharaUiState(
     val filteredRepository: List<PariharaItem>
         get() = PariharaHelpers.filterRepository(repository, searchQuery, categoryFilter)
 
+    val effectiveRawSlug: String
+        get() = if (slugOverride.isNotBlank()) {
+            CaseId.sanitizePart1Override(slugOverride).ifEmpty { CaseId.FALLBACK_SLUG }
+        } else {
+            CaseId.buildYajamanaSlug(prichakaName)
+        }
+
+    val previewCaseDisplayId: String
+        get() {
+            val visitIso = CaseId.parseDdMmYyyyToIso(visitDateDisplay).ifEmpty { consultationDate }
+            val revYm = CaseId.isoToYm(visitIso)
+            val lc = loadedCase
+            return if (lc != null && lc.id.isNotBlank()) {
+                CaseId.formatDisplayId(lc.yajamanaSlug, lc.openYm, lc.currentVersion.coerceAtLeast(1) + 1, revYm)
+            } else {
+                CaseId.formatDisplayId(effectiveRawSlug, revYm, 1, revYm)
+            }
+        }
+
     val exportFilename: String
-        get() = PariharaHelpers.sanitizeFilename(prichakaName)
+        get() {
+            val lc = loadedCase
+            if (lc != null && lc.latestDisplayId.isNotBlank()) {
+                return "Parihara_${lc.latestDisplayId}.pdf"
+            }
+            if (saveOnPdfExport && prichakaName.isNotBlank()) {
+                return "Parihara_${previewCaseDisplayId}.pdf"
+            }
+            return "Parihara_Prescription.pdf"
+        }
 }
 
 class PariharaViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(PariharaUiState())
     val uiState: StateFlow<PariharaUiState> = _uiState.asStateFlow()
+    private var caseLastDoc: DocumentSnapshot? = null
+    private var casesLoadedOnce: Boolean = false
 
     fun restoreSessionIfPresent(context: Context) {
         viewModelScope.launch {
@@ -106,6 +156,7 @@ class PariharaViewModel : ViewModel() {
                         it.copy(
                             isAuthorized = true,
                             practitionerEmail = result.email,
+                            practitionerUid = result.uid,
                             authMessage = "",
                             authMessageIsError = false
                         )
@@ -113,11 +164,16 @@ class PariharaViewModel : ViewModel() {
                     loadRepository(context)
                 }
                 is PractitionerAuthResult.Denied -> {
+                    casesLoadedOnce = false
+                    caseLastDoc = null
                     _uiState.update {
                         it.copy(
                             isAuthorized = false,
                             practitionerEmail = "",
+                            practitionerUid = "",
                             repository = emptyList(),
+                            loadedCase = null,
+                            caseHistory = CaseHistoryUiState(),
                             authMessage = result.message,
                             authMessageIsError = true
                         )
@@ -145,6 +201,7 @@ class PariharaViewModel : ViewModel() {
                             isAuthorized = true,
                             isAuthBusy = false,
                             practitionerEmail = res.email,
+                            practitionerUid = res.uid,
                             authMessage = "Practitioner access unlocked.",
                             authMessageIsError = false
                         )
@@ -153,12 +210,17 @@ class PariharaViewModel : ViewModel() {
                     onAuthorized()
                 }
                 is PractitionerAuthResult.Denied -> {
+                    casesLoadedOnce = false
+                    caseLastDoc = null
                     _uiState.update {
                         it.copy(
                             isAuthorized = false,
                             isAuthBusy = false,
                             practitionerEmail = "",
+                            practitionerUid = "",
                             repository = emptyList(),
+                            loadedCase = null,
+                            caseHistory = CaseHistoryUiState(),
                             authMessage = res.message,
                             authMessageIsError = true
                         )
@@ -189,12 +251,17 @@ class PariharaViewModel : ViewModel() {
 
     fun signOut(context: Context, onSignedOut: () -> Unit = {}) {
         PariharaFirebase.signOut(context)
+        casesLoadedOnce = false
+        caseLastDoc = null
         _uiState.update {
             it.copy(
                 isAuthorized = false,
                 isAuthBusy = false,
                 practitionerEmail = "",
+                practitionerUid = "",
                 repository = emptyList(),
+                loadedCase = null,
+                caseHistory = CaseHistoryUiState(),
                 authMessage = "Signed out.",
                 authMessageIsError = false
             )
@@ -463,12 +530,410 @@ class PariharaViewModel : ViewModel() {
     fun updateSearchQuery(q: String) { _uiState.update { it.copy(searchQuery = q) } }
     fun updateCategoryFilter(cat: String) { _uiState.update { it.copy(categoryFilter = cat) } }
     fun updatePrichakaName(v: String) { _uiState.update { it.copy(prichakaName = v) } }
+    fun updatePrucchakaName(v: String) { _uiState.update { it.copy(prucchakaName = v) } }
+    fun updateSlugOverride(v: String) { _uiState.update { it.copy(slugOverride = v) } }
+    fun updateDobDisplay(v: String) { _uiState.update { it.copy(dobDisplay = v, dobIso = CaseId.parseDdMmYyyyToIso(v)) } }
+    fun updatePhoneLast4(v: String) { _uiState.update { it.copy(phoneLast4 = CaseId.sanitizePhoneLast4(v)) } }
+    fun updateVisitDateDisplay(v: String) {
+        val parsed = CaseId.parseDdMmYyyyToIso(v)
+        _uiState.update { it.copy(visitDateDisplay = v, consultationDate = parsed.ifEmpty { it.consultationDate }) }
+    }
+    fun updateCaseStatus(st: CaseStatus) { _uiState.update { it.copy(caseStatus = st) } }
+    fun updateAmendReason(v: String) { _uiState.update { it.copy(amendReason = v) } }
+    fun updateSaveOnPdfExport(v: Boolean) { _uiState.update { it.copy(saveOnPdfExport = v) } }
     fun updateNakshatraRashi(v: String) { _uiState.update { it.copy(nakshatraRashi = v) } }
-    fun updateConsultationDate(v: String) { _uiState.update { it.copy(consultationDate = v) } }
+    fun updateConsultationDate(v: String) { _uiState.update { it.copy(consultationDate = v, visitDateDisplay = CaseId.isoToDdMmYyyy(v)) } }
     fun updateIncludeAstrologer(v: Boolean) { _uiState.update { it.copy(includeAstrologer = v) } }
     fun updateGeneralNotes(v: String) { _uiState.update { it.copy(generalNotes = v) } }
     fun updateIncludeHoroscope(v: Boolean) { _uiState.update { it.copy(includeHoroscope = v) } }
     fun updateIncludeAshtakavarga(v: Boolean) { _uiState.update { it.copy(includeAshtakavarga = v) } }
+
+    fun setWorkspaceTab(context: Context, tab: String) {
+        _uiState.update { it.copy(workspaceTab = tab) }
+        if (tab == "history" && !casesLoadedOnce && !_uiState.value.caseHistory.isLoading) {
+            loadCaseHistory(context, reset = true)
+        }
+    }
+
+    fun updateCaseSearchQuery(q: String) {
+        _uiState.update { it.copy(caseHistory = it.caseHistory.copy(searchQuery = q)) }
+    }
+
+    fun updateCaseStatusFilter(context: Context, filter: String) {
+        _uiState.update { it.copy(caseHistory = it.caseHistory.copy(statusFilter = filter)) }
+        loadCaseHistory(context, reset = true)
+    }
+
+    fun refreshTextItemFromMaster(uid: String) {
+        _uiState.update { s ->
+            val updated = s.prescribedTextItems.map { item ->
+                if (item.uid != uid || item.sourceId.isNullOrBlank()) item
+                else {
+                    val master = s.repository.firstOrNull { it.id == item.sourceId && it.type == PariharaType.TEXT }
+                    if (master == null) item
+                    else {
+                        val srcScript = master.language.ifBlank { ScriptConverter.detectSourceScript(master.textContent) ?: "en" }
+                        item.copy(
+                            language = srcScript,
+                            sourceScript = srcScript,
+                            sourceContent = master.textContent,
+                            textContent = master.textContent,
+                            customContent = null
+                        )
+                    }
+                }
+            }
+            s.copy(prescribedTextItems = updated, statusMessage = "Refreshed remedy text from master catalog.", statusIsError = false)
+        }
+    }
+
+    fun detachToFreshCase() {
+        val todayIso = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        _uiState.update {
+            it.copy(
+                loadedCase = null,
+                amendReason = "",
+                parentCaseId = "",
+                slugOverride = "",
+                consultationDate = todayIso,
+                visitDateDisplay = CaseId.isoToDdMmYyyy(todayIso),
+                statusMessage = "Detached. Saving will create a fresh V01 case.",
+                statusIsError = false
+            )
+        }
+    }
+
+    fun openWhatsAppPreview() {
+        val s = _uiState.value
+        val displayId = s.loadedCase?.latestDisplayId.orEmpty()
+        val items = PariharaCaseRepository.buildRevisionItemsSnapshot(s.prescribedTextItems, s.attachedPdfItems)
+        val msg = CaseMessageBuilder.buildWhatsAppSummary(
+            displayId = displayId,
+            yajamanaName = s.prichakaName.trim(),
+            visitDateIso = CaseId.parseDdMmYyyyToIso(s.visitDateDisplay).ifEmpty { s.consultationDate },
+            nakshatraRashi = s.nakshatraRashi,
+            items = items,
+            generalNotes = s.generalNotes
+        )
+        _uiState.update { it.copy(waPreviewText = msg, isWaPreviewOpen = true) }
+    }
+
+    fun dismissWhatsAppPreview() {
+        _uiState.update { it.copy(isWaPreviewOpen = false) }
+    }
+
+    private suspend fun executeSaveCase(context: Context, deliveredLanguage: String): SavedCaseResult {
+        val s = _uiState.value
+        require(s.dobDisplay.isBlank() || CaseId.parseDdMmYyyyToIso(s.dobDisplay).isNotEmpty()) {
+            "Enter DOB as DD/MM/YYYY (e.g. 14/08/1988) or leave blank."
+        }
+        val visitIso = CaseId.parseDdMmYyyyToIso(s.visitDateDisplay).ifEmpty { s.consultationDate }
+        val dobIso = CaseId.parseDdMmYyyyToIso(s.dobDisplay)
+        val saved = PariharaCaseRepository.saveCaseRevision(
+            context = context,
+            practitionerEmail = s.practitionerEmail,
+            practitionerUid = s.practitionerUid,
+            loadedCase = s.loadedCase,
+            rawSlug = s.effectiveRawSlug,
+            yajamanaName = s.prichakaName,
+            prucchakaName = s.prucchakaName,
+            nakshatraRashi = s.nakshatraRashi,
+            dobIso = dobIso,
+            phoneLast4 = s.phoneLast4,
+            visitDateIso = visitIso,
+            status = s.caseStatus,
+            amendReason = s.amendReason,
+            deliveredLanguage = deliveredLanguage,
+            generalNotes = s.generalNotes,
+            textItems = s.prescribedTextItems,
+            pdfItems = s.attachedPdfItems,
+            parentCaseId = s.parentCaseId
+        )
+        casesLoadedOnce = false
+        _uiState.update { cur ->
+            cur.copy(
+                loadedCase = PariharaCaseHeader(
+                    id = saved.caseDocId,
+                    baseCaseKey = saved.baseCaseKey,
+                    yajamanaSlug = saved.yajamanaSlug,
+                    openYm = saved.openYm,
+                    latestDisplayId = saved.displayId,
+                    currentVersion = saved.currentVersion,
+                    yajamanaName = cur.prichakaName.trim(),
+                    yajamanaNameLower = cur.prichakaName.trim().lowercase(Locale.ROOT),
+                    prucchakaName = cur.prucchakaName.trim(),
+                    prucchakaNameLower = cur.prucchakaName.trim().lowercase(Locale.ROOT),
+                    nakshatraRashi = cur.nakshatraRashi.trim(),
+                    dob = dobIso,
+                    phoneLast4 = CaseId.sanitizePhoneLast4(cur.phoneLast4),
+                    status = cur.caseStatus,
+                    lastVisitDate = visitIso,
+                    practitionerEmail = cur.practitionerEmail,
+                    practitionerUid = cur.practitionerUid
+                ),
+                slugOverride = saved.yajamanaSlug,
+                amendReason = "",
+                parentCaseId = "",
+                consultationDate = visitIso,
+                visitDateDisplay = CaseId.isoToDdMmYyyy(visitIso),
+                dobIso = dobIso
+            )
+        }
+        return saved
+    }
+
+    fun saveCase(context: Context, deliveredLanguage: String) {
+        if (!_uiState.value.isAuthorized || _uiState.value.isSavingCase) return
+        _uiState.update { it.copy(isSavingCase = true, statusMessage = "Saving case revision…", statusIsError = false) }
+        viewModelScope.launch {
+            runCatching { executeSaveCase(context, deliveredLanguage) }
+                .onSuccess { saved ->
+                    _uiState.update {
+                        it.copy(
+                            isSavingCase = false,
+                            statusMessage = if (saved.isAmendment) "Saved amendment ${saved.displayId}." else "Saved new case ${saved.displayId}.",
+                            statusIsError = false
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isSavingCase = false,
+                            statusMessage = err.message ?: "Failed to save case.",
+                            statusIsError = true
+                        )
+                    }
+                }
+        }
+    }
+
+    fun loadCaseHistory(context: Context, reset: Boolean = true) {
+        if (!_uiState.value.isAuthorized) return
+        val ch = _uiState.value.caseHistory
+        if (!reset && (!ch.hasMore || ch.isLoadingMore)) return
+        _uiState.update {
+            it.copy(
+                caseHistory = it.caseHistory.copy(
+                    isLoading = reset,
+                    isLoadingMore = !reset,
+                    error = if (reset) "" else it.caseHistory.error
+                )
+            )
+        }
+        viewModelScope.launch {
+            runCatching {
+                PariharaCaseRepository.fetchCasesPage(
+                    context = context,
+                    statusFilter = _uiState.value.caseHistory.statusFilter,
+                    lastDoc = if (reset) null else caseLastDoc
+                )
+            }.onSuccess { page ->
+                caseLastDoc = page.lastDoc
+                casesLoadedOnce = true
+                _uiState.update { s ->
+                    val merged = if (reset) page.cases else s.caseHistory.cases + page.cases
+                    s.copy(
+                        caseHistory = s.caseHistory.copy(
+                            isLoading = false,
+                            isLoadingMore = false,
+                            cases = merged,
+                            hasMore = page.hasMore,
+                            error = ""
+                        )
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update { s ->
+                    s.copy(
+                        caseHistory = s.caseHistory.copy(
+                            isLoading = false,
+                            isLoadingMore = false,
+                            error = err.message ?: "Failed to load Case History."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun openCaseRevisions(context: Context, header: PariharaCaseHeader) {
+        _uiState.update {
+            it.copy(
+                caseHistory = it.caseHistory.copy(
+                    selectedCaseForRevisions = header,
+                    revisions = emptyList(),
+                    isLoadingRevisions = true,
+                    revisionsError = ""
+                )
+            )
+        }
+        viewModelScope.launch {
+            runCatching { PariharaCaseRepository.fetchRevisions(context, header.id) }
+                .onSuccess { list ->
+                    _uiState.update { s ->
+                        s.copy(caseHistory = s.caseHistory.copy(isLoadingRevisions = false, revisions = list))
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { s ->
+                        s.copy(caseHistory = s.caseHistory.copy(isLoadingRevisions = false, revisionsError = err.message ?: "Failed to load revisions."))
+                    }
+                }
+        }
+    }
+
+    fun dismissCaseRevisions() {
+        _uiState.update { it.copy(caseHistory = it.caseHistory.copy(selectedCaseForRevisions = null)) }
+    }
+
+    fun hydrateBuilderFromRevision(header: PariharaCaseHeader, rev: PariharaCaseRevision, cloneAsNew: Boolean) {
+        val todayIso = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val textItems = mutableListOf<PrescribedTextItem>()
+        val pdfItems = mutableListOf<AttachedPdfItem>()
+        for (it in rev.items) {
+            if (it.type == "pdf") {
+                pdfItems.add(
+                    AttachedPdfItem(
+                        sourceId = it.remedyId.ifBlank { null },
+                        title = it.title,
+                        category = it.category,
+                        language = it.sourceScript,
+                        pdfUrl = it.contentSnapshot
+                    )
+                )
+            } else {
+                textItems.add(
+                    PrescribedTextItem(
+                        sourceId = it.remedyId.ifBlank { null },
+                        title = it.title,
+                        category = it.category,
+                        language = it.sourceScript,
+                        textContent = it.contentSnapshot,
+                        sourceContent = it.contentSnapshot,
+                        sourceScript = it.sourceScript,
+                        customContent = null,
+                        repetitions = it.customJapa,
+                        durationDays = it.durationDays,
+                        notes = it.itemNotes
+                    )
+                )
+            }
+        }
+        _uiState.update { s ->
+            s.copy(
+                workspaceTab = "builder",
+                loadedCase = if (cloneAsNew) null else header,
+                parentCaseId = if (cloneAsNew) header.id else "",
+                slugOverride = if (cloneAsNew) "" else header.yajamanaSlug,
+                prichakaName = header.yajamanaName,
+                prucchakaName = header.prucchakaName,
+                dobIso = header.dob,
+                dobDisplay = if (header.dob.isNotBlank()) CaseId.isoToDdMmYyyy(header.dob) else "",
+                phoneLast4 = header.phoneLast4,
+                caseStatus = if (cloneAsNew) CaseStatus.ACTIVE else header.status,
+                amendReason = "",
+                consultationDate = todayIso,
+                visitDateDisplay = CaseId.isoToDdMmYyyy(todayIso),
+                nakshatraRashi = rev.nakshatraRashi.ifBlank { header.nakshatraRashi },
+                generalNotes = rev.notes,
+                prescribedTextItems = textItems,
+                attachedPdfItems = pdfItems,
+                caseHistory = s.caseHistory.copy(selectedCaseForRevisions = null),
+                statusMessage = if (cloneAsNew) "Cloned from ${header.latestDisplayId}. Saving creates a new V01 case." else "Loaded ${header.baseCaseKey} (${rev.displayId}) in Amend mode.",
+                statusIsError = false
+            )
+        }
+    }
+
+    fun loadCaseForAmend(context: Context, header: PariharaCaseHeader, cloneAsNew: Boolean) {
+        viewModelScope.launch {
+            runCatching { PariharaCaseRepository.fetchRevisions(context, header.id) }
+                .onSuccess { revs ->
+                    if (revs.isNotEmpty()) hydrateBuilderFromRevision(header, revs.first(), cloneAsNew)
+                    else _uiState.update { it.copy(caseHistory = it.caseHistory.copy(error = "No revisions found for this case.")) }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(caseHistory = it.caseHistory.copy(error = err.message ?: "Failed to load case.")) }
+                }
+        }
+    }
+
+    fun changeCaseStatus(context: Context, caseDocId: String, newStatus: CaseStatus) {
+        viewModelScope.launch {
+            runCatching { PariharaCaseRepository.updateCaseStatus(context, caseDocId, newStatus) }
+                .onSuccess {
+                    _uiState.update { s ->
+                        val updatedList = s.caseHistory.cases.map { if (it.id == caseDocId) it.copy(status = newStatus) else it }
+                        val updatedLoaded = s.loadedCase?.let { if (it.id == caseDocId) it.copy(status = newStatus) else it }
+                        s.copy(
+                            loadedCase = updatedLoaded,
+                            caseStatus = if (s.loadedCase?.id == caseDocId) newStatus else s.caseStatus,
+                            caseHistory = s.caseHistory.copy(cases = updatedList)
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { s ->
+                        s.copy(caseHistory = s.caseHistory.copy(error = err.message ?: "Failed to update status."))
+                    }
+                }
+        }
+    }
+
+    fun exportRevisionSnapshotPdf(
+        context: Context,
+        header: PariharaCaseHeader,
+        revision: PariharaCaseRevision,
+        astrologerProfile: AstrologerProfile,
+        targetLanguage: PatrikaLanguage
+    ) {
+        if (_uiState.value.isGeneratingPdf) return
+        _uiState.update { it.copy(isGeneratingPdf = true, statusMessage = "Re-exporting snapshot ${revision.displayId}…", statusIsError = false) }
+        viewModelScope.launch {
+            runCatching {
+                val textItems = revision.items.filter { it.type != "pdf" }.map {
+                    PrescribedTextItem(
+                        title = it.title,
+                        category = it.category,
+                        language = it.sourceScript,
+                        sourceContent = it.contentSnapshot,
+                        sourceScript = it.sourceScript,
+                        customContent = null,
+                        repetitions = it.customJapa,
+                        durationDays = it.durationDays,
+                        notes = it.itemNotes
+                    )
+                }
+                val pdfItems = revision.items.filter { it.type == "pdf" }.map {
+                    AttachedPdfItem(
+                        title = it.title,
+                        category = it.category,
+                        language = it.sourceScript,
+                        pdfUrl = it.contentSnapshot
+                    )
+                }
+                PariharaPdfExporter.generateUnifiedPdf(
+                    context = context,
+                    prichakaName = header.yajamanaName,
+                    nakshatraRashi = revision.nakshatraRashi.ifBlank { header.nakshatraRashi },
+                    consultationDate = revision.visitDate.ifBlank { header.lastVisitDate },
+                    astrologerProfile = astrologerProfile,
+                    includeAstrologer = _uiState.value.includeAstrologer,
+                    textItems = textItems,
+                    generalNotes = revision.notes,
+                    pdfItems = pdfItems,
+                    language = targetLanguage,
+                    caseDisplayId = revision.displayId
+                )
+            }.onSuccess { result ->
+                _uiState.update { it.copy(isGeneratingPdf = false, statusMessage = "Re-exported ${result.file.name} (${result.pageCount} pages).", statusIsError = false) }
+                PariharaPdfExporter.sharePdf(context, result.file)
+            }.onFailure { err ->
+                _uiState.update { it.copy(isGeneratingPdf = false, statusMessage = err.message ?: "Re-export failed.", statusIsError = true) }
+            }
+        }
+    }
 
     fun updateBirthDateIso(iso: String, defaultLocation: GeoLocation) {
         _uiState.update { s ->
@@ -708,6 +1173,12 @@ class PariharaViewModel : ViewModel() {
         }
         viewModelScope.launch {
             runCatching {
+                var exportedDisplayId = s.loadedCase?.latestDisplayId.orEmpty()
+                if (s.saveOnPdfExport && s.prichakaName.isNotBlank() && hasRxContent) {
+                    val saved = executeSaveCase(context, language.code)
+                    exportedDisplayId = saved.displayId
+                }
+
                 val patrikaData = if ((wantHoroscope || wantAshtakavarga) && parsedBirthDate != null && s.birthPlace != null) {
                     val includeAstro = s.includeAstrologer && astrologerProfile.hasAnyDetails
                     JanmaPatrikaEngine.generate(
@@ -732,7 +1203,7 @@ class PariharaViewModel : ViewModel() {
                     context = context,
                     prichakaName = s.prichakaName,
                     nakshatraRashi = s.nakshatraRashi,
-                    consultationDate = s.consultationDate,
+                    consultationDate = CaseId.parseDdMmYyyyToIso(s.visitDateDisplay).ifEmpty { s.consultationDate },
                     astrologerProfile = astrologerProfile,
                     includeAstrologer = s.includeAstrologer,
                     textItems = s.prescribedTextItems,
@@ -742,7 +1213,8 @@ class PariharaViewModel : ViewModel() {
                     includeHoroscope = wantHoroscope,
                     includeAshtakavarga = wantAshtakavarga,
                     useParchment = s.useParchment,
-                    language = language
+                    language = language,
+                    caseDisplayId = exportedDisplayId
                 )
             }.onSuccess { result ->
                 val warning = if (result.failedAttachments.isNotEmpty()) {

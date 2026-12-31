@@ -79,10 +79,28 @@ const LANGUAGES = [
 ];
 
 const ASTRO_PROFILE_KEY = 'arunodaya_astrologer_profile';
+const R2_BASE_URL_KEY = 'arunodaya_r2_base_url';
 const PRACTITIONER_COL = 'authorized_practitioners';
 const REPOSITORY_COL = 'parihara_repository';
 
 const RESTRICTED_MSG = 'Practitioner access is restricted';
+
+function readStoredR2BaseUrl() {
+  try {
+    return String(localStorage.getItem(R2_BASE_URL_KEY) || '').trim().replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+function saveStoredR2BaseUrl(raw) {
+  const cleaned = String(raw || '').trim().replace(/\/+$/, '');
+  try {
+    if (cleaned) localStorage.setItem(R2_BASE_URL_KEY, cleaned);
+    else localStorage.removeItem(R2_BASE_URL_KEY);
+  } catch { /* ignore storage restrictions */ }
+  return cleaned;
+}
 
 const state = {
   firebaseReady: false,
@@ -97,7 +115,10 @@ const state = {
   userName: '',
   workspaceTab: 'builder', // 'builder' | 'history'
   repoLoading: false,
+  repoLoadedOnce: false,
   repoError: '',
+  repoRawCount: 0,
+  r2BaseUrl: readStoredR2BaseUrl(),
   repository: [],
   searchQuery: '',
   categoryFilter: 'ALL',
@@ -260,9 +281,60 @@ function isPrivateOrLoopbackHost(hostname) {
   return false;
 }
 
-const PDF_URL_EXT_RE = /^https?:\/\/.+\.pdf(\?.*)?$/i;
+const PDF_URL_EXT_RE = /^https?:\/\/.+\.pdf([?#].*)?$/i;
 const R2_URL_RE = /^https?:\/\/[^/]*\.(?:r2\.dev|r2\.cloudflarestorage\.com)\/.+/i;
 const HTTP_URL_RE = /^https?:\/\//i;
+const PDF_TYPE_SET = new Set([
+  'pdf',
+  'pdf link',
+  'pdf link (r2)',
+  'pdf link (cloudflare r2)',
+  'pdf_link',
+  'r2',
+  'r2 pdf',
+  'r2_pdf',
+  'cloudflare r2',
+  'document',
+  'application/pdf'
+]);
+const PDF_FIELD_ALIASES = [
+  'pdfUrl',
+  'pdf_url',
+  'fileUrl',
+  'file_url',
+  'url',
+  'pdfLink',
+  'pdf_link',
+  'link',
+  'href',
+  'r2Url',
+  'r2_url',
+  'downloadUrl',
+  'download_url',
+  'storageUrl',
+  'storage_url',
+  'r2Key',
+  'r2_key',
+  'objectKey',
+  'object_key',
+  'storagePath',
+  'storage_path',
+  'filePath',
+  'file_path',
+  'fileName',
+  'filename',
+  'key',
+  'path',
+  'content',
+  'text_content'
+];
+
+function isPdfTypeValue(rawType) {
+  const s = String(rawType ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!s) return false;
+  if (PDF_TYPE_SET.has(s)) return true;
+  return /\bpdf\b/.test(s);
+}
 
 function isPdfUrlLike(raw) {
   const s = String(raw ?? '').trim();
@@ -270,24 +342,76 @@ function isPdfUrlLike(raw) {
   return PDF_URL_EXT_RE.test(s) || R2_URL_RE.test(s);
 }
 
-function getPdfUrl(r) {
+function isBarePdfKey(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s || /\s/.test(s)) return false;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(s)) return false; // reject schemes (http:, javascript:, data:, etc.)
+  if (s.includes('..') || s.includes('\\')) return false;
+  return /\.pdf([?#].*)?$/i.test(s);
+}
+
+function resolveR2BaseUrl(explicitBase = '', items = []) {
+  const candidate = String(explicitBase || '').trim().replace(/\/+$/, '');
+  if (candidate && isSafePdfUrl(candidate)) return candidate;
+  for (const it of (Array.isArray(items) ? items : [])) {
+    const rawUrl = String((it && (it.pdf_url || it.pdfUrl)) || '').trim();
+    if (R2_URL_RE.test(rawUrl) && isSafePdfUrl(rawUrl)) {
+      try {
+        return new URL(rawUrl).origin;
+      } catch { /* ignore */ }
+    }
+  }
+  return '';
+}
+
+function joinR2Key(baseUrl, rawKey) {
+  const cleanBase = String(baseUrl || '').trim().replace(/\/+$/, '');
+  const cleanKey = String(rawKey || '').trim().replace(/^\/+/, '');
+  if (!cleanBase || !cleanKey || !isSafePdfUrl(cleanBase)) return '';
+  if (cleanKey.includes('..') || cleanKey.includes('\\')) return '';
+  return `${cleanBase}/${cleanKey}`;
+}
+
+function getRawPdfKey(r) {
   if (!r || typeof r !== 'object') return '';
-  const typeIsPdf = String(r.type ?? '').trim().toLowerCase() === 'pdf';
-  const candidates = [r.pdfUrl, r.fileUrl, r.url, r.pdf_url, r.content, r.text_content];
-  for (const c of candidates) {
-    const s = String(c ?? '').trim();
+  const rawStored = String(r.rawPdfKey ?? '').trim();
+  if (rawStored && isBarePdfKey(rawStored)) return rawStored;
+  for (const k of PDF_FIELD_ALIASES) {
+    const s = String(r[k] ?? '').trim();
+    if (s && isBarePdfKey(s)) return s;
+  }
+  return '';
+}
+
+function getPdfUrl(r, r2BaseUrl = '') {
+  if (!r || typeof r !== 'object') return '';
+  const typeIsPdf = isPdfTypeValue(r.type)
+    || r.isPdf === true
+    || String(r.mimeType ?? r.contentType ?? '').trim().toLowerCase() === 'application/pdf';
+  const effectiveBase = r2BaseUrl || (typeof state !== 'undefined' && state ? state.r2BaseUrl : '');
+
+  for (const k of PDF_FIELD_ALIASES) {
+    const s = String(r[k] ?? '').trim();
     if (!s) continue;
     if (isPdfUrlLike(s) || (typeIsPdf && HTTP_URL_RE.test(s))) {
       return s;
     }
+  }
+  const bareKey = getRawPdfKey(r);
+  if (bareKey && effectiveBase) {
+    return joinR2Key(effectiveBase, bareKey);
   }
   return '';
 }
 
 function isPdfRemedy(r) {
   if (!r || typeof r !== 'object') return false;
-  if (String(r.type ?? '').trim().toLowerCase() === 'pdf') return true;
-  return isPdfUrlLike(getPdfUrl(r));
+  if (isPdfTypeValue(r.type)) return true;
+  if (r.isPdf === true) return true;
+  if (String(r.mimeType ?? r.contentType ?? '').trim().toLowerCase() === 'application/pdf') return true;
+  if (isPdfUrlLike(getPdfUrl(r))) return true;
+  if (getRawPdfKey(r)) return true;
+  return false;
 }
 
 function countRemedyTypes(items) {
@@ -770,33 +894,46 @@ async function loadRepository() {
   try {
     const fb = await ensureFirebase();
     const colRef = fb.fsMod.collection(fb.db, REPOSITORY_COL);
-    let snap;
-    try {
-      const q = fb.fsMod.query(colRef, fb.fsMod.orderBy('title'));
-      snap = await fb.fsMod.getDocs(q);
-    } catch {
-      snap = await fb.fsMod.getDocs(colRef);
-    }
-    const list = [];
+    // Query the full collection without .limit(), .where(), or .orderBy('title')
+    // (Firestore orderBy silently excludes documents that lack the ordered field).
+    const snap = await fb.fsMod.getDocs(colRef);
+    const rawDocs = [];
     snap.forEach((docSnap) => {
-      const d = docSnap.data() || {};
+      rawDocs.push({ id: docSnap.id, data: docSnap.data() || {} });
+    });
+
+    const tempUrls = rawDocs.map(({ data }) => ({ pdf_url: getPdfUrl(data, state.r2BaseUrl) }));
+    const effectiveBase = resolveR2BaseUrl(state.r2BaseUrl, tempUrls);
+
+    const list = rawDocs.map(({ id, data: d }) => {
       const itemIsPdf = isPdfRemedy(d);
-      const resolvedPdfUrl = itemIsPdf ? getPdfUrl(d) : '';
-      list.push({
-        id: docSnap.id,
-        title: String(d.title || 'Untitled Parihara'),
+      const rawPdfKey = itemIsPdf ? getRawPdfKey(d) : '';
+      const resolvedPdfUrl = itemIsPdf ? getPdfUrl(d, effectiveBase) : '';
+      const fallbackTitle = String(
+        d.title || d.name || d.label || d.docTitle || d.filename || d.fileName || rawPdfKey || id || 'Untitled Parihara'
+      ).trim();
+      return {
+        id,
+        title: fallbackTitle || 'Untitled Parihara',
         category: CATEGORIES.includes(d.category) ? d.category : String(d.category || 'General'),
         tags: parseTags(d.tags),
-        language: String(d.language || 'en'),
+        language: String(d.language || d.lang || d.sourceScript || 'en'),
         type: itemIsPdf ? 'pdf' : 'text',
         text_content: itemIsPdf ? '' : String(d.text_content ?? d.content ?? ''),
-        pdf_url: resolvedPdfUrl
-      });
+        pdf_url: resolvedPdfUrl,
+        rawPdfKey
+      };
     });
     list.sort((a, b) => a.title.localeCompare(b.title));
+    state.repoRawCount = snap.size;
+    state.repoLoadedOnce = true;
     state.repository = list;
   } catch (err) {
-    state.repoError = err && err.message ? err.message : 'Unable to load Parihara repository.';
+    const code = err && err.code ? `[${err.code}] ` : '';
+    const msg = err && err.message ? err.message : 'Unable to load Parihara repository.';
+    state.repoError = `${code}${msg}`;
+    state.repoLoadedOnce = true;
+    console.error('[ArunodayaParihara] Failed to load parihara_repository:', err);
   } finally {
     state.repoLoading = false;
     rerenderIfActive();
@@ -2299,7 +2436,11 @@ function renderDrawerHtml() {
             <button type="button" class="rx-type-pill ${state.drawerTypeFilter === 'text' ? 'is-active' : ''}" data-rx-drawer-type="text">Text (${counts.text})</button>
             <button type="button" class="rx-type-pill ${state.drawerTypeFilter === 'pdf' ? 'is-active' : ''}" data-rx-drawer-type="pdf">PDF (${counts.pdf})</button>
           </div>
-          ${state.repoLoading ? '<p class="muted">Loading repository...</p>' : (rows || '<p class="muted">No matching Parihara entries for this filter.</p>')}
+          ${state.repoLoading
+            ? '<p class="muted">Loading repository...</p>'
+            : state.repoError
+              ? `<div class="parihara-alert is-error" role="alert"><strong>Failed to load repository:</strong> ${esc(state.repoError)}<div style="margin-top:6px"><button type="button" id="rxDrawerRetryBtn" class="btn-outline parihara-sm-btn">Retry</button></div></div>`
+              : (rows || '<p class="muted">No matching Parihara entries for this filter.</p>')}
         </div>
       </div>
     </div>
@@ -2470,14 +2611,26 @@ function renderView(container) {
     </div>
   `;
 
+  const unresolvedBarePdfs = state.repository.filter((item) => isPdfRemedy(item) && !isSafePdfUrl(getPdfUrl(item)) && Boolean(item.rawPdfKey));
+  const r2BasePromptHtml = unresolvedBarePdfs.length ? `
+    <div class="parihara-alert is-warn" style="margin-top:8px">
+      <div><strong>${unresolvedBarePdfs.length} PDF document(s) store a relative R2 key</strong> without a full <code>https://</code> base URL. Enter your Cloudflare R2 public URL below to resolve them:</div>
+      <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">
+        <input type="url" id="rxR2BaseInput" class="input" style="flex:1;min-width:200px" value="${esc(state.r2BaseUrl)}" placeholder="https://pub-xxxx.r2.dev" aria-label="Cloudflare R2 public base URL" />
+        <button type="button" id="rxR2BaseSaveBtn" class="btn-outline parihara-sm-btn">Apply R2 URL</button>
+      </div>
+    </div>
+  ` : '';
+
   const resultsHtml = state.repoLoading
     ? '<p class="muted">Loading Parihara repository...</p>'
     : state.repoError
-      ? `<div class="parihara-alert is-error">${esc(state.repoError)}</div>`
+      ? `<div class="parihara-alert is-error" role="alert"><strong>Could not load documents from Firestore (${esc(REPOSITORY_COL)}):</strong> ${esc(state.repoError)}<div style="margin-top:6px"><button type="button" id="rxBuilderRetryBtn" class="btn-outline parihara-sm-btn">Retry</button></div></div>`
       : filtered.length
         ? filtered.map((item) => {
           const itemIsPdf = isPdfRemedy(item);
           const pdfUrl = itemIsPdf ? getPdfUrl(item) : '';
+          const hasSafeUrl = itemIsPdf && isSafePdfUrl(pdfUrl);
           const previewConverted = !itemIsPdf && item.text_content
             ? convertPariharaText(item.text_content, item.language, activeLang)
             : '';
@@ -2491,22 +2644,26 @@ function renderView(container) {
                 <span class="badge ${itemIsPdf ? 'pdf-type-badge' : 'badge-ok'}">${itemIsPdf ? 'PDF' : 'Text'}</span>
                 <strong>${esc(item.title)}</strong>
                 ${convBadge ? `<span class="tag-chip">${esc(convBadge)}</span>` : ''}
+                ${itemIsPdf && !hasSafeUrl ? `<span class="badge badge-warn">Needs R2 URL</span>` : ''}
               </div>
               <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">
                 <span class="tag-chip">${esc(item.category)}</span>
                 <span class="tag-chip">${esc(langLabel(item.language))}</span>
                 ${item.tags.map((t) => `<span class="tag-chip tag-muted">#${esc(t)}</span>`).join('')}
               </div>
+              ${itemIsPdf && !hasSafeUrl && item.rawPdfKey ? `<p class="parihara-snippet">R2 key: <code>${esc(item.rawPdfKey)}</code></p>` : ''}
               ${previewConverted ? `<p class="parihara-snippet">${esc(previewConverted.slice(0, 140))}${previewConverted.length > 140 ? '…' : ''}</p>` : ''}
             </div>
             <div class="parihara-item-actions">
-              ${itemIsPdf && isSafePdfUrl(pdfUrl) ? `<a class="btn-outline parihara-sm-btn" href="${esc(pdfUrl)}" target="_blank" rel="noopener noreferrer">Open PDF</a>` : ''}
+              ${hasSafeUrl ? `<a class="btn-outline parihara-sm-btn" href="${esc(pdfUrl)}" target="_blank" rel="noopener noreferrer">Open PDF</a>` : ''}
               <button type="button" class="btn-primary parihara-sm-btn" data-rx-insert="${esc(item.id)}">${itemIsPdf ? 'Add' : 'Insert'}</button>
             </div>
           </div>
         `;
         }).join('')
-        : '<p class="muted">No matching remedies found. Try another search or add a new Parihara.</p>';
+        : (state.typeFilter === 'pdf' && state.repoLoadedOnce && typeCounts.pdf === 0
+          ? `<p class="muted">0 PDF entries found in <code>${esc(REPOSITORY_COL)}</code> (${state.repoRawCount} total document(s) loaded). Add a PDF under <strong>Add / Manage Parihara → PDF Link (Cloudflare R2)</strong> or check your Firestore document fields.</p>`
+          : '<p class="muted">No matching remedies found. Try another search or add a new Parihara.</p>');
 
   const textItemsHtml = rx.textItems.map((it, idx) => {
     const isManual = it.customContent !== null && it.customContent !== undefined;
@@ -2662,7 +2819,7 @@ function renderView(container) {
                   </div>
                   <div class="muted" style="font-size:0.78rem;margin-top:4px">${esc(r.amendReason || 'Saved revision')} · ${esc(r.createdByEmail)}</div>
                   <div style="margin-top:6px;font-size:0.82rem">
-                    ${(r.items || []).map((it) => `<div>• <strong>${esc(it.title)}</strong>${it.customJapa ? ` (${esc(it.customJapa)})` : ''} <span class="muted">[${esc(it.type === 'pdf' ? 'PDF' : scriptShortLabel(it.sourceScript))}]</span></div>`).join('') || '<span class="muted">No remedies in this revision.</span>'}
+                    ${(r.items || []).map((it) => `<div>• <strong>${esc(it.title)}</strong>${it.customJapa ? ` (${esc(it.customJapa)})` : ''} <span class="muted">[${esc(isPdfRemedy(it) ? 'PDF' : scriptShortLabel(it.sourceScript))}]</span></div>`).join('') || '<span class="muted">No remedies in this revision.</span>'}
                   </div>
                   <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
                     <button type="button" class="btn-primary parihara-sm-btn" data-rev-reexport="${esc(r.versionKey)}" ${state.generatingPdf ? 'disabled' : ''}>Re-export PDF</button>
@@ -2820,9 +2977,13 @@ function renderView(container) {
     <div class="card">
       <div class="row between" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
         <h3 style="margin:0">Search &amp; Insert Remedies</h3>
-        <span class="muted">${filtered.length} of ${state.repository.length}</span>
+        <div class="row" style="gap:8px;align-items:center">
+          <span class="muted">${filtered.length} of ${state.repository.length}</span>
+          <button type="button" id="rxBuilderRefreshBtn" class="btn-outline parihara-sm-btn" ${state.repoLoading ? 'disabled' : ''}>${state.repoLoading ? 'Loading…' : 'Refresh'}</button>
+        </div>
       </div>
       ${typeFilterPills}
+      ${r2BasePromptHtml}
       <input type="search" id="rxSearchInput" class="input" style="margin-top:8px" value="${esc(state.searchQuery)}" placeholder="Search by title, category, or tag (e.g. Shani, Health, Rohini)..." />
       <div class="preset-row" style="margin-top:8px">${catChips}</div>
       <div id="rxSearchResults" class="parihara-results">${resultsHtml}</div>
@@ -3449,6 +3610,30 @@ function bindViewEvents(container) {
 
   const refreshBtn = container.querySelector('#rxRefreshRepo');
   if (refreshBtn) refreshBtn.onclick = loadRepository;
+  const builderRefreshBtn = container.querySelector('#rxBuilderRefreshBtn');
+  if (builderRefreshBtn) builderRefreshBtn.onclick = loadRepository;
+  const builderRetryBtn = container.querySelector('#rxBuilderRetryBtn');
+  if (builderRetryBtn) builderRetryBtn.onclick = loadRepository;
+  const drawerRetryBtn = container.querySelector('#rxDrawerRetryBtn');
+  if (drawerRetryBtn) drawerRetryBtn.onclick = loadRepository;
+
+  const r2BaseSaveBtn = container.querySelector('#rxR2BaseSaveBtn');
+  const r2BaseInput = container.querySelector('#rxR2BaseInput');
+  if (r2BaseSaveBtn && r2BaseInput) {
+    r2BaseSaveBtn.onclick = () => {
+      const raw = String(r2BaseInput.value || '').trim().replace(/\/+$/, '');
+      if (raw && !isSafePdfUrl(raw)) {
+        state.pdfStatus = 'R2 public base URL must be a valid public https:// URL (e.g. https://pub-xxxx.r2.dev).';
+        state.pdfStatusTone = 'error';
+        renderView(container);
+        return;
+      }
+      state.r2BaseUrl = saveStoredR2BaseUrl(raw);
+      state.pdfStatus = state.r2BaseUrl ? `Saved R2 base URL: ${state.r2BaseUrl}` : 'Cleared R2 base URL.';
+      state.pdfStatusTone = 'ok';
+      loadRepository();
+    };
+  }
 
   container.querySelectorAll('[data-rx-drawer-type]').forEach((btn) => {
     btn.onclick = () => {
@@ -3559,9 +3744,14 @@ window.ArunodayaParihara = {
   loadRepository,
   // Pure helpers exposed for testing
   _helpers: {
+    isPdfTypeValue,
     isPdfUrlLike,
+    isBarePdfKey,
     isPdfRemedy,
     getPdfUrl,
+    getRawPdfKey,
+    resolveR2BaseUrl,
+    joinR2Key,
     countRemedyTypes,
     isSafePdfUrl,
     parseTags,

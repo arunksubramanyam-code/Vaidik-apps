@@ -510,11 +510,21 @@ fun PariharaScreen(
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(
-                            text = "${state.filteredRepository.size} of ${state.repository.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "${state.filteredRepository.size} of ${state.repository.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            TextButton(
+                                onClick = { viewModel.loadRepository(context) },
+                                enabled = !state.isLoadingRepo,
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_builder_refresh_button")
+                            ) {
+                                Text(if (state.isLoadingRepo) "Loading…" else "Refresh")
+                            }
+                        }
                     }
                     // Compact Type Filter Pills with live counts (All | Text | PDF)
                     val counts = state.typeCounts
@@ -533,6 +543,42 @@ fun PariharaScreen(
                                 label = { Text(label, fontWeight = FontWeight.SemiBold) },
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_type_filter_${key.lowercase(Locale.ROOT)}")
                             )
+                        }
+                    }
+                    if (state.unresolvedBarePdfCount > 0) {
+                        var r2Input by remember(state.r2BaseUrl) { mutableStateOf(state.r2BaseUrl) }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "${state.unresolvedBarePdfCount} PDF document(s) store a relative R2 key. Enter your Cloudflare R2 public URL to resolve them:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = r2Input,
+                                        onValueChange = { r2Input = it },
+                                        placeholder = { Text("https://pub-xxxx.r2.dev") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f).testTag("parihara_r2_base_url_input")
+                                    )
+                                    Button(
+                                        onClick = { viewModel.updateR2BaseUrl(context, r2Input) },
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_r2_base_url_apply")
+                                    ) { Text("Apply") }
+                                }
+                            }
                         }
                     }
                     OutlinedTextField(
@@ -562,14 +608,34 @@ fun PariharaScreen(
                             CircularProgressIndicator()
                         }
                     } else if (state.repoError.isNotBlank()) {
-                        Text(
-                            text = state.repoError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Could not load documents from Firestore (${PariharaConstants.COLLECTION_REPOSITORY}): ${state.repoError}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                OutlinedButton(
+                                    onClick = { viewModel.loadRepository(context) },
+                                    modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_builder_retry_button")
+                                ) { Text("Retry") }
+                            }
+                        }
                     } else if (state.filteredRepository.isEmpty()) {
+                        val emptyMsg = if (state.typeFilter.equals("pdf", ignoreCase = true) && state.repoLoadedOnce && state.typeCounts.pdf == 0) {
+                            "0 PDF entries found in ${PariharaConstants.COLLECTION_REPOSITORY} (${state.repository.size} total document(s) loaded). Add a PDF under \"Add / Manage Parihara\" or check your Firestore document fields."
+                        } else {
+                            "No matching remedies found. Try another search or tap \"Add / Manage Parihara\"."
+                        }
                         Text(
-                            text = "No matching remedies found. Try another search or tap \"Add / Manage Parihara\".",
+                            text = emptyMsg,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -582,7 +648,8 @@ fun PariharaScreen(
         if (!state.isLoadingRepo && state.repoError.isBlank()) {
             items(state.filteredRepository, key = { "repo_${it.id}" }) { item ->
                 val itemIsPdf = PariharaHelpers.isPdfRemedy(item)
-                val resolvedPdfUrl = if (itemIsPdf) PariharaHelpers.getPdfUrl(item) else ""
+                val resolvedPdfUrl = if (itemIsPdf) PariharaHelpers.getPdfUrl(item, state.r2BaseUrl) else ""
+                val hasSafeUrl = itemIsPdf && PariharaHelpers.isSafePdfUrl(resolvedPdfUrl)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -613,6 +680,19 @@ fun PariharaScreen(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
+                            if (itemIsPdf && !hasSafeUrl) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer
+                                ) {
+                                    Text(
+                                        text = "Needs R2 URL",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
                             Text(
                                 text = item.title,
                                 style = MaterialTheme.typography.bodyLarge,
@@ -638,6 +718,13 @@ fun PariharaScreen(
                                 )
                             }
                         }
+                        if (itemIsPdf && !hasSafeUrl && item.rawPdfKey.isNotBlank()) {
+                            Text(
+                                text = "R2 key: ${item.rawPdfKey}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         if (!itemIsPdf && item.textContent.isNotBlank()) {
                             val convertedSnippet = remember(item.textContent, item.language, language.code) {
                                 ScriptConverter.convertPariharaText(item.textContent, item.language, language.code)
@@ -653,7 +740,7 @@ fun PariharaScreen(
                             horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (itemIsPdf && PariharaHelpers.isSafePdfUrl(resolvedPdfUrl)) {
+                            if (hasSafeUrl) {
                                 OutlinedButton(
                                     onClick = {
                                         runCatching {

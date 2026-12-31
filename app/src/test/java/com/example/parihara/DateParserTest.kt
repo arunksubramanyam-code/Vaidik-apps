@@ -63,8 +63,10 @@ class DateParserTest {
     @Test
     fun pdfDetectionAndTypeFiltering_workAcrossAliasesAndCasing() {
         assertTrue(PariharaHelpers.isPdfRemedyFromFields(type = "PDF", pdfUrl = "https://cdn.example.com/a.pdf"))
+        assertTrue(PariharaHelpers.isPdfRemedyFromFields(type = "PDF Link (R2)", url = "https://pdfs.arunodayadarpana.com/shani"))
+        assertTrue(PariharaHelpers.isPdfRemedyFromFields(type = "pdf link (cloudflare r2)", content = "parihara/shani.pdf"))
         assertTrue(PariharaHelpers.isPdfRemedyFromFields(type = " pdf ", url = "https://pub-123.r2.dev/shanti"))
-        assertTrue(PariharaHelpers.isPdfRemedyFromFields(type = "text", content = "https://cdn.example.com/stotra.PDF?v=2"))
+        assertTrue(PariharaHelpers.isPdfRemedyFromFields(type = "text", content = "https://cdn.example.com/stotra.PDF?v=2#page=1"))
         assertEquals(
             "https://pub-123.r2.dev/navagraha.pdf",
             PariharaHelpers.getPdfUrlFromFields(type = "PDF", fileUrl = "https://pub-123.r2.dev/navagraha.pdf")
@@ -73,20 +75,39 @@ class DateParserTest {
             "https://cdn.example.com/x.pdf",
             PariharaHelpers.getPdfUrlFromFields(type = null, pdfUrlCamel = "https://cdn.example.com/x.pdf")
         )
+        assertEquals(
+            "https://pub-123.r2.dev/parihara/shani.pdf",
+            PariharaHelpers.getPdfUrlFromMap(
+                mapOf("type" to "PDF Link (R2)", "r2Key" to "/parihara/shani.pdf"),
+                r2BaseUrl = "https://pub-123.r2.dev/"
+            )
+        )
+        assertEquals(
+            "https://pub-123.r2.dev",
+            PariharaHelpers.resolveR2BaseUrl("", listOf("https://pub-123.r2.dev/parihara/a.pdf"))
+        )
+        assertFalse(PariharaHelpers.isBarePdfKey("../secret.pdf"))
+        assertFalse(PariharaHelpers.isBarePdfKey("javascript:alert(1).pdf"))
+        assertTrue(PariharaHelpers.isPdfRemedyFromMap(mapOf("type" to "text", "objectKey" to "mantra/gayatri.pdf")))
+        assertEquals(
+            "https://pub-123.r2.dev/mantra/gayatri.pdf",
+            PariharaHelpers.getPdfUrlFromMap(mapOf("file_url" to "https://pub-123.r2.dev/mantra/gayatri.pdf"))
+        )
         assertFalse(PariharaHelpers.isPdfRemedyFromFields(type = "text", textContent = "Om Gam Ganapataye Namah"))
 
         val items = listOf(
             PariharaItem(id = "1", title = "Shani Japa", category = "Graha Shanti", type = PariharaType.TEXT, textContent = "Om Sham Shanicharaya Namah"),
             PariharaItem(id = "2", title = "Navagraha PDF", category = "Graha Shanti", type = PariharaType.PDF, pdfUrl = "https://pub-abc.r2.dev/navagraha.pdf"),
-            PariharaItem(id = "3", title = "Legacy PDF", category = "Health", type = PariharaType.TEXT, textContent = "https://cdn.example.com/health.pdf")
+            PariharaItem(id = "3", title = "Legacy PDF", category = "Health", type = PariharaType.TEXT, textContent = "https://cdn.example.com/health.pdf"),
+            PariharaItem(id = "4", title = "Bare R2 Key PDF", category = "General", type = PariharaType.PDF, rawPdfKey = "parihara/guru.pdf")
         )
         val counts = PariharaHelpers.countRemedyTypes(items)
-        assertEquals(3, counts.all)
+        assertEquals(4, counts.all)
         assertEquals(1, counts.text)
-        assertEquals(2, counts.pdf)
-        assertEquals(3, PariharaHelpers.filterRepository(items, "", "ALL", "ALL").size)
+        assertEquals(3, counts.pdf)
+        assertEquals(4, PariharaHelpers.filterRepository(items, "", "ALL", "ALL").size)
         assertEquals(1, PariharaHelpers.filterRepository(items, "", "ALL", "TEXT").size)
-        assertEquals(2, PariharaHelpers.filterRepository(items, "", "ALL", "PDF").size)
+        assertEquals(3, PariharaHelpers.filterRepository(items, "", "ALL", "PDF").size)
         assertEquals(1, PariharaHelpers.filterRepository(items, "", "Graha Shanti", "PDF").size)
     }
 }

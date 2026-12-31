@@ -206,54 +206,53 @@ object PariharaFirebase {
 
     // ---------- Repository CRUD (`parihara_repository`) ----------
 
-    suspend fun loadRepository(context: Context): List<PariharaItem> {
+    suspend fun loadRepository(context: Context, r2BaseUrl: String = ""): List<PariharaItem> {
         val snap = firestore(context)
             .collection(PariharaConstants.COLLECTION_REPOSITORY)
             .get()
             .await()
-        return snap.documents.map { doc ->
-            val rawTags = doc.get("tags") as? List<*>
+        val rawDocs = snap.documents.map { doc -> doc.id to (doc.data ?: emptyMap<String, Any?>()) }
+        val discoveredUrls = rawDocs.map { (_, data) -> PariharaHelpers.getPdfUrlFromMap(data, r2BaseUrl) }
+        val effectiveBase = PariharaHelpers.resolveR2BaseUrl(r2BaseUrl, discoveredUrls)
+
+        return rawDocs.map { (id, data) ->
+            val rawTags = data["tags"] as? List<*>
             val tags = rawTags
                 ?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
                 ?.distinct()
                 .orEmpty()
-            val cat = doc.getString("category").orEmpty().ifBlank { "General" }
-            val rawType = doc.getString("type")
-            val rawPdfUrl = doc.getString("pdf_url")
-            val rawPdfUrlCamel = doc.getString("pdfUrl")
-            val rawFileUrl = doc.getString("fileUrl")
-            val rawUrl = doc.getString("url")
-            val rawContent = doc.getString("content")
-            val rawTextContent = doc.getString("text_content")
-            val itemIsPdf = PariharaHelpers.isPdfRemedyFromFields(
-                type = rawType,
-                pdfUrl = rawPdfUrl,
-                pdfUrlCamel = rawPdfUrlCamel,
-                fileUrl = rawFileUrl,
-                url = rawUrl,
-                content = rawContent,
-                textContent = rawTextContent
-            )
-            val resolvedPdfUrl = if (itemIsPdf) {
-                PariharaHelpers.getPdfUrlFromFields(
-                    type = rawType,
-                    pdfUrl = rawPdfUrl,
-                    pdfUrlCamel = rawPdfUrlCamel,
-                    fileUrl = rawFileUrl,
-                    url = rawUrl,
-                    content = rawContent,
-                    textContent = rawTextContent
-                )
-            } else ""
+            val cat = (data["category"] as? String).orEmpty().trim().ifBlank { "General" }
+            val itemIsPdf = PariharaHelpers.isPdfRemedyFromMap(data)
+            val rawPdfKey = if (itemIsPdf) PariharaHelpers.getRawPdfKeyFromMap(data) else ""
+            val resolvedPdfUrl = if (itemIsPdf) PariharaHelpers.getPdfUrlFromMap(data, effectiveBase) else ""
+            val fallbackTitle = listOf(
+                data["title"],
+                data["name"],
+                data["label"],
+                data["docTitle"],
+                data["filename"],
+                data["fileName"],
+                rawPdfKey.ifBlank { null },
+                id
+            ).firstNotNullOfOrNull { (it as? String)?.trim()?.takeIf(String::isNotEmpty) }
+                ?: "Untitled Parihara"
+            val lang = listOf(
+                data["language"],
+                data["lang"],
+                data["sourceScript"]
+            ).firstNotNullOfOrNull { (it as? String)?.trim()?.takeIf(String::isNotEmpty) }
+                ?: "en"
+            val textBody = if (itemIsPdf) "" else ((data["text_content"] ?: data["content"]) as? String).orEmpty()
             PariharaItem(
-                id = doc.id,
-                title = doc.getString("title").orEmpty().ifBlank { "Untitled Parihara" },
+                id = id,
+                title = fallbackTitle,
                 category = cat,
                 tags = tags,
-                language = doc.getString("language").orEmpty().ifBlank { "en" },
+                language = lang,
                 type = if (itemIsPdf) PariharaType.PDF else PariharaType.TEXT,
-                textContent = if (itemIsPdf) "" else (rawTextContent ?: rawContent).orEmpty(),
-                pdfUrl = resolvedPdfUrl
+                textContent = textBody,
+                pdfUrl = resolvedPdfUrl,
+                rawPdfKey = rawPdfKey
             )
         }.sortedBy { it.title.lowercase(Locale.ROOT) }
     }

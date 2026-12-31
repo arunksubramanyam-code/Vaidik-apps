@@ -507,16 +507,41 @@ fun PariharaManageDialog(
                     Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
+                } else if (state.repoError.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Failed to load repository: ${state.repoError}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            OutlinedButton(
+                                onClick = onRefresh,
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_manage_retry_button")
+                            ) { Text("Retry") }
+                        }
+                    }
                 } else if (savedFiltered.isEmpty()) {
                     Text(
-                        text = "No matching Parihara entries for this filter.",
+                        text = if (savedTypeFilter.equals("pdf", ignoreCase = true) && state.repoLoadedOnce && savedCounts.pdf == 0) {
+                            "0 PDF entries found (${savedCounts.all} total document(s) loaded)."
+                        } else {
+                            "No matching Parihara entries for this filter."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     savedFiltered.forEach { item ->
                         val itemIsPdf = PariharaHelpers.isPdfRemedy(item)
-                        val resolvedPdfUrl = if (itemIsPdf) PariharaHelpers.getPdfUrl(item) else ""
+                        val resolvedPdfUrl = if (itemIsPdf) PariharaHelpers.getPdfUrl(item, state.r2BaseUrl) else ""
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),

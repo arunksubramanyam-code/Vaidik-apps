@@ -61,7 +61,8 @@ data class PariharaItem(
     val language: String = "en",
     val type: PariharaType = PariharaType.TEXT,
     val textContent: String = "",
-    val pdfUrl: String = ""
+    val pdfUrl: String = "",
+    val rawPdfKey: String = ""
 )
 
 data class PrescribedTextItem(
@@ -116,14 +117,113 @@ object PariharaHelpers {
         return seen.toList()
     }
 
-    private val PDF_URL_EXT_REGEX = Regex("^https?://.+\\.pdf(\\?.*)?$", RegexOption.IGNORE_CASE)
+    private val PDF_URL_EXT_REGEX = Regex("^https?://.+\\.pdf([?#].*)?$", RegexOption.IGNORE_CASE)
     private val R2_URL_REGEX = Regex("^https?://[^/]*\\.(?:r2\\.dev|r2\\.cloudflarestorage\\.com)/.+", RegexOption.IGNORE_CASE)
     private val HTTP_URL_REGEX = Regex("^https?://", RegexOption.IGNORE_CASE)
+    private val SCHEME_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
+    private val PDF_WORD_REGEX = Regex("\\bpdf\\b", RegexOption.IGNORE_CASE)
+
+    private val PDF_TYPE_SET = setOf(
+        "pdf",
+        "pdf link",
+        "pdf link (r2)",
+        "pdf link (cloudflare r2)",
+        "pdf_link",
+        "r2",
+        "r2 pdf",
+        "r2_pdf",
+        "cloudflare r2",
+        "document",
+        "application/pdf"
+    )
+
+    private val PDF_FIELD_ALIASES = listOf(
+        "pdfUrl", "pdf_url", "fileUrl", "file_url", "url",
+        "pdfLink", "pdf_link", "link", "href",
+        "r2Url", "r2_url", "downloadUrl", "download_url",
+        "storageUrl", "storage_url",
+        "r2Key", "r2_key", "objectKey", "object_key",
+        "storagePath", "storage_path", "filePath", "file_path",
+        "fileName", "filename", "key", "path",
+        "content", "text_content"
+    )
+
+    fun isPdfTypeValue(rawType: String?): Boolean {
+        val s = rawType?.trim()?.lowercase(Locale.ROOT)?.replace(Regex("\\s+"), " ").orEmpty()
+        if (s.isEmpty()) return false
+        return s in PDF_TYPE_SET || PDF_WORD_REGEX.containsMatchIn(s)
+    }
 
     fun isPdfUrlLike(raw: String?): Boolean {
         val s = raw?.trim().orEmpty()
         if (s.isEmpty()) return false
         return PDF_URL_EXT_REGEX.matches(s) || R2_URL_REGEX.matches(s)
+    }
+
+    fun isBarePdfKey(raw: String?): Boolean {
+        val s = raw?.trim().orEmpty()
+        if (s.isEmpty() || s.any(Char::isWhitespace)) return false
+        if (SCHEME_REGEX.containsMatchIn(s)) return false
+        if (s.contains("..") || s.contains("\\")) return false
+        return Regex("\\.pdf([?#].*)?$", RegexOption.IGNORE_CASE).containsMatchIn(s)
+    }
+
+    fun joinR2Key(baseUrl: String, rawKey: String): String {
+        val cleanBase = baseUrl.trim().trimEnd('/')
+        val cleanKey = rawKey.trim().trimStart('/')
+        if (cleanBase.isEmpty() || cleanKey.isEmpty() || !isSafePdfUrl(cleanBase)) return ""
+        if (cleanKey.contains("..") || cleanKey.contains("\\")) return ""
+        return "$cleanBase/$cleanKey"
+    }
+
+    fun resolveR2BaseUrl(explicitBase: String, urls: List<String>): String {
+        val candidate = explicitBase.trim().trimEnd('/')
+        if (candidate.isNotEmpty() && isSafePdfUrl(candidate)) return candidate
+        for (u in urls) {
+            val s = u.trim()
+            if (R2_URL_REGEX.matches(s) && isSafePdfUrl(s)) {
+                val uri = runCatching { URI(s) }.getOrNull() ?: continue
+                if (!uri.scheme.isNullOrBlank() && !uri.host.isNullOrBlank()) {
+                    return "${uri.scheme}://${uri.host}"
+                }
+            }
+        }
+        return ""
+    }
+
+    fun getRawPdfKeyFromMap(data: Map<String, Any?>): String {
+        for (k in PDF_FIELD_ALIASES) {
+            val s = (data[k] as? String)?.trim().orEmpty()
+            if (s.isNotEmpty() && isBarePdfKey(s)) return s
+        }
+        return ""
+    }
+
+    fun isPdfRemedyFromMap(data: Map<String, Any?>): Boolean {
+        if (isPdfTypeValue(data["type"] as? String)) return true
+        if (data["isPdf"] == true) return true
+        val mime = ((data["mimeType"] ?: data["contentType"]) as? String)?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (mime == "application/pdf") return true
+        if (isPdfUrlLike(getPdfUrlFromMap(data, ""))) return true
+        if (getRawPdfKeyFromMap(data).isNotEmpty()) return true
+        return false
+    }
+
+    fun getPdfUrlFromMap(data: Map<String, Any?>, r2BaseUrl: String = ""): String {
+        val mime = ((data["mimeType"] ?: data["contentType"]) as? String)?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        val typeIsPdf = isPdfTypeValue(data["type"] as? String) || data["isPdf"] == true || mime == "application/pdf"
+        for (k in PDF_FIELD_ALIASES) {
+            val s = (data[k] as? String)?.trim().orEmpty()
+            if (s.isEmpty()) continue
+            if (isPdfUrlLike(s) || (typeIsPdf && HTTP_URL_REGEX.containsMatchIn(s))) {
+                return s
+            }
+        }
+        val bareKey = getRawPdfKeyFromMap(data)
+        if (bareKey.isNotEmpty() && r2BaseUrl.isNotBlank()) {
+            return joinR2Key(r2BaseUrl, bareKey)
+        }
+        return ""
     }
 
     fun getPdfUrlFromFields(
@@ -133,15 +233,24 @@ object PariharaHelpers {
         fileUrl: String? = null,
         url: String? = null,
         content: String? = null,
-        textContent: String? = null
+        textContent: String? = null,
+        r2BaseUrl: String = ""
     ): String {
-        val typeIsPdf = type?.trim().equals("pdf", ignoreCase = true)
+        val typeIsPdf = isPdfTypeValue(type)
         val candidates = listOf(pdfUrlCamel, fileUrl, url, pdfUrl, content, textContent)
         for (c in candidates) {
             val s = c?.trim().orEmpty()
             if (s.isEmpty()) continue
             if (isPdfUrlLike(s) || (typeIsPdf && HTTP_URL_REGEX.containsMatchIn(s))) {
                 return s
+            }
+        }
+        if (r2BaseUrl.isNotBlank()) {
+            for (c in candidates) {
+                val s = c?.trim().orEmpty()
+                if (s.isNotEmpty() && isBarePdfKey(s)) {
+                    return joinR2Key(r2BaseUrl, s)
+                }
             }
         }
         return ""
@@ -156,19 +265,30 @@ object PariharaHelpers {
         content: String? = null,
         textContent: String? = null
     ): Boolean {
-        if (type?.trim().equals("pdf", ignoreCase = true)) return true
-        return isPdfUrlLike(getPdfUrlFromFields(type, pdfUrl, pdfUrlCamel, fileUrl, url, content, textContent))
+        if (isPdfTypeValue(type)) return true
+        val resolved = getPdfUrlFromFields(type, pdfUrl, pdfUrlCamel, fileUrl, url, content, textContent)
+        if (isPdfUrlLike(resolved)) return true
+        return listOf(pdfUrlCamel, fileUrl, url, pdfUrl, content, textContent).any { isBarePdfKey(it) }
     }
 
     fun isPdfRemedy(item: PariharaItem): Boolean =
-        item.type == PariharaType.PDF || isPdfUrlLike(item.pdfUrl) || isPdfUrlLike(item.textContent)
+        item.type == PariharaType.PDF ||
+            isPdfUrlLike(item.pdfUrl) ||
+            isPdfUrlLike(item.textContent) ||
+            isBarePdfKey(item.rawPdfKey)
 
-    fun getPdfUrl(item: PariharaItem): String =
-        getPdfUrlFromFields(
+    fun getPdfUrl(item: PariharaItem, r2BaseUrl: String = ""): String {
+        val direct = getPdfUrlFromFields(
             type = item.type.wireValue,
             pdfUrl = item.pdfUrl,
-            textContent = item.textContent
+            textContent = item.textContent,
+            r2BaseUrl = r2BaseUrl
         )
+        if (direct.isNotEmpty()) return direct
+        return if (item.rawPdfKey.isNotBlank() && r2BaseUrl.isNotBlank()) {
+            joinR2Key(r2BaseUrl, item.rawPdfKey)
+        } else ""
+    }
 
     data class RemedyTypeCounts(val all: Int, val text: Int, val pdf: Int)
 

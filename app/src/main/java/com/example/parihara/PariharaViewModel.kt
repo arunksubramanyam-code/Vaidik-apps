@@ -16,6 +16,7 @@ import com.example.ephemeris.CivilDate
 import com.example.ephemeris.GeoLocation
 import com.example.ui.OnePageHoroscopeFormState
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,7 +51,9 @@ data class PariharaUiState(
     val authMessage: String = "",
     val authMessageIsError: Boolean = false,
     val isLoadingRepo: Boolean = false,
+    val repoLoadedOnce: Boolean = false,
     val repoError: String = "",
+    val r2BaseUrl: String = "",
     val repository: List<PariharaItem> = emptyList(),
     val searchQuery: String = "",
     val categoryFilter: String = "ALL",
@@ -116,6 +119,13 @@ data class PariharaUiState(
 
     val filteredRepository: List<PariharaItem>
         get() = PariharaHelpers.filterRepository(repository, searchQuery, categoryFilter, typeFilter)
+
+    val unresolvedBarePdfCount: Int
+        get() = repository.count {
+            PariharaHelpers.isPdfRemedy(it) &&
+                !PariharaHelpers.isSafePdfUrl(PariharaHelpers.getPdfUrl(it, r2BaseUrl)) &&
+                it.rawPdfKey.isNotBlank()
+        }
 
     val effectiveRawSlug: String
         get() = if (slugOverride.isNotBlank()) {
@@ -278,19 +288,66 @@ class PariharaViewModel : ViewModel() {
         onSignedOut()
     }
 
+    private fun readR2BaseUrl(context: Context): String = runCatching {
+        context.getSharedPreferences("arunodaya_parihara_prefs", Context.MODE_PRIVATE)
+            .getString("r2_base_url", "")
+            .orEmpty()
+            .trim()
+            .trimEnd('/')
+    }.getOrDefault("")
+
+    fun updateR2BaseUrl(context: Context, rawUrl: String) {
+        val cleaned = rawUrl.trim().trimEnd('/')
+        if (cleaned.isNotEmpty() && !PariharaHelpers.isSafePdfUrl(cleaned)) {
+            _uiState.update {
+                it.copy(
+                    statusMessage = "R2 public base URL must be a valid public https:// URL (e.g. https://pub-xxxx.r2.dev).",
+                    statusIsError = true
+                )
+            }
+            return
+        }
+        runCatching {
+            context.getSharedPreferences("arunodaya_parihara_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .apply {
+                    if (cleaned.isNotEmpty()) putString("r2_base_url", cleaned) else remove("r2_base_url")
+                }
+                .apply()
+        }
+        _uiState.update {
+            it.copy(
+                r2BaseUrl = cleaned,
+                statusMessage = if (cleaned.isNotEmpty()) "Saved R2 base URL: $cleaned" else "Cleared R2 base URL.",
+                statusIsError = false
+            )
+        }
+        loadRepository(context)
+    }
+
     fun loadRepository(context: Context) {
         if (!_uiState.value.isAuthorized) return
-        _uiState.update { it.copy(isLoadingRepo = true, repoError = "") }
+        val effectiveStoredBase = _uiState.value.r2BaseUrl.ifBlank { readR2BaseUrl(context) }
+        _uiState.update { it.copy(isLoadingRepo = true, repoError = "", r2BaseUrl = effectiveStoredBase) }
         viewModelScope.launch {
-            runCatching { PariharaFirebase.loadRepository(context) }
+            runCatching { PariharaFirebase.loadRepository(context, effectiveStoredBase) }
                 .onSuccess { list ->
-                    _uiState.update { it.copy(isLoadingRepo = false, repository = list, repoError = "") }
-                }
-                .onFailure { err ->
                     _uiState.update {
                         it.copy(
                             isLoadingRepo = false,
-                            repoError = err.message ?: "Unable to load Parihara repository."
+                            repoLoadedOnce = true,
+                            repository = list,
+                            repoError = ""
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    val codePrefix = if (err is FirebaseFirestoreException) "[${err.code.name}] " else ""
+                    _uiState.update {
+                        it.copy(
+                            isLoadingRepo = false,
+                            repoLoadedOnce = true,
+                            repoError = "$codePrefix${err.message ?: "Unable to load Parihara repository."}"
                         )
                     }
                 }
@@ -1103,11 +1160,16 @@ class PariharaViewModel : ViewModel() {
 
     fun insertItem(item: PariharaItem) {
         if (PariharaHelpers.isPdfRemedy(item)) {
-            val resolvedUrl = PariharaHelpers.getPdfUrl(item)
+            val resolvedUrl = PariharaHelpers.getPdfUrl(item, _uiState.value.r2BaseUrl)
             if (!PariharaHelpers.isSafePdfUrl(resolvedUrl)) {
+                val hint = if (item.rawPdfKey.isNotBlank()) {
+                    "Set the Cloudflare R2 public base URL above to resolve \"${item.rawPdfKey}\"."
+                } else {
+                    "Skipped \"${item.title}\" because its link is not a valid public HTTPS URL."
+                }
                 _uiState.update {
                     it.copy(
-                        statusMessage = "Skipped \"${item.title}\" because its link is not a valid public HTTPS URL.",
+                        statusMessage = hint,
                         statusIsError = true
                     )
                 }

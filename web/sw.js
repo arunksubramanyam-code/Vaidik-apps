@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arunodaya-studio-pwa-v39';
+const CACHE_NAME = 'arunodaya-studio-pwa-v40';
 const ASSETS = [
   './',
   './index.html',
@@ -25,6 +25,7 @@ const ASSETS = [
   './panchanga/vakya-table.js',
   './panchanga/vakya-engine.js',
   './panchanga/festivals.js',
+  './panchanga/icons.js',
   './panchanga/calendar.js',
   './daily-panchanga.js',
   './app.js',

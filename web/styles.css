@@ -3183,8 +3183,12 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   gap: 2px;
   cursor: pointer;
   position: relative;
+  min-height: 72px;
+  padding: 5px 4px 8px;
+  background: #FFFDF7;
   font-family: inherit;
-  transition: background 0.12s ease;
+  overflow: hidden;
+  transition: filter 0.12s ease;
 }
 
 .dp-cal-cell:nth-child(7n) {
@@ -3192,7 +3196,7 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
 }
 
 .dp-cal-cell:hover:not(.is-empty) {
-  background: #F4E6CE;
+  filter: brightness(0.96);
 }
 
 .dp-cal-cell.is-empty {
@@ -3204,25 +3208,78 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   background: #FBF1EE;
 }
 
+/* Full-block Pūrṇimā (Full Moon) warm luminous moonlight-gold fill */
+.dp-cal-cell.is-purnima:not(.is-empty) {
+  background: radial-gradient(circle at 50% 42%, #FFF3C4 0%, #FDE9A8 58%, #F9DD89 100%) !important;
+  color: #4A1219;
+}
+
+.dp-cal-cell.is-purnima .dp-cal-num {
+  color: #4A1219;
+}
+
+.dp-cal-cell.is-purnima.is-sun .dp-cal-num {
+  color: #9A1B1B;
+}
+
+.dp-cal-cell.is-purnima .dp-cal-tithi-short,
+.dp-cal-cell.is-purnima .dp-cal-detail-line,
+.dp-cal-cell.is-purnima .dp-cal-detail-line.is-nak {
+  color: #4A1219;
+}
+
+/* Full-block Amāvāsyā (New Moon) deep warm charcoal-maroon dark fill */
+.dp-cal-cell.is-amavasya:not(.is-empty) {
+  background: linear-gradient(160deg, #332024 0%, #2B1B1E 60%, #211417 100%) !important;
+  color: #FAF3E3;
+}
+
+.dp-cal-cell.is-amavasya .dp-cal-num {
+  color: #FAF3E3;
+}
+
+.dp-cal-cell.is-amavasya.is-sun .dp-cal-num {
+  color: #FCA5A5;
+}
+
+.dp-cal-cell.is-amavasya .dp-cal-tithi-short,
+.dp-cal-cell.is-amavasya .dp-cal-detail-line {
+  color: #EBC86E;
+}
+
+.dp-cal-cell.is-amavasya .dp-cal-detail-line.is-nak {
+  color: rgba(250, 243, 227, 0.82);
+}
+
+.dp-cal-cell.is-amavasya .dp-cal-fest-chip {
+  background: #EBC86E;
+  color: #2B1B1E;
+}
+
+/* Today & Selected use inset rings so Pūrṇimā / Amāvāsyā full-block fills ALWAYS stay visible */
 .dp-cal-cell.is-today {
-  box-shadow: inset 0 0 0 2px var(--gold, #C79A3B);
-  background: #FFF9EB;
+  box-shadow: inset 0 0 0 2px #C79A3B, inset 0 0 0 4px #4A1219;
 }
 
 .dp-cal-cell.is-selected {
-  background: #F6DFB0 !important;
-  box-shadow: inset 0 0 0 2px var(--maroon, #4D1514);
+  box-shadow: inset 0 0 0 3px #B8522A, inset 0 0 0 5px rgba(252, 211, 77, 0.72);
+  z-index: 2;
+}
+
+.dp-cal-cell.is-selected:not(.is-purnima):not(.is-amavasya) {
+  background: #F6DFB0;
 }
 
 .dp-cal-cell-head {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: 2px;
+  width: 100%;
 }
 
 .dp-cal-num {
-  font-size: 1.02rem;
+  font-size: 0.92rem;
   font-weight: 800;
   line-height: 1.05;
   color: var(--ink, #201A17);
@@ -3232,47 +3289,87 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   color: #B3261E;
 }
 
-.dp-cal-markers-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  flex-wrap: nowrap;
-  font-size: 0.68rem;
-  line-height: 1;
-}
-
-.dp-cal-glyph {
-  display: inline-block;
-  line-height: 1;
-}
-
-.dp-cal-glyph.is-major { color: #8B2320; font-weight: 900; }
-.dp-cal-glyph.is-ekadashi { color: #9A5B06; }
-.dp-cal-glyph.is-sankashtahara { color: #4D1514; }
-.dp-cal-glyph.is-amavasya { color: #201A17; }
-.dp-cal-glyph.is-purnima { color: #7C5200; }
-.dp-cal-glyph.is-sankranti { color: #B45309; }
-.dp-cal-glyph.is-anadhyayana { color: #78716C; font-size: 0.58rem; }
-
 .dp-cal-tithi-short {
-  font-size: 0.66rem;
+  font-size: 0.58rem;
   font-weight: 700;
   color: var(--muted, #62534A);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 65%;
+  text-align: right;
+}
+
+.dp-cal-icon-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 30px;
+  width: 100%;
+}
+
+.dp-cal-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.dp-cal-svg-icon {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+
+.dp-cal-extra-badge {
+  position: absolute;
+  top: -4px;
+  right: -8px;
+  padding: 1px 4px;
+  border-radius: 999px;
+  background: #4A1219;
+  color: #FCD34D;
+  font-size: 0.56rem;
+  font-weight: 800;
+  line-height: 1.2;
+  border: 1px solid #FCD34D;
+}
+
+.dp-cal-cell.is-amavasya .dp-cal-extra-badge {
+  background: #FCD34D;
+  color: #2B1B1E;
+  border-color: #2B1B1E;
+}
+
+.dp-cal-anadh-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: #78716C;
+}
+
+.dp-cal-cell.is-purnima .dp-cal-anadh-bar {
+  background: #6D5B47;
+}
+
+.dp-cal-cell.is-amavasya .dp-cal-anadh-bar {
+  background: #D6CBC0;
 }
 
 .dp-cal-desktop-detail {
   display: none;
   flex-direction: column;
   gap: 2px;
-  margin-top: 2px;
+  width: 100%;
 }
 
 .dp-cal-detail-line {
   font-size: 0.68rem;
-  line-height: 1.22;
+  line-height: 1.2;
   color: var(--ink, #201A17);
   white-space: nowrap;
   overflow: hidden;
@@ -3286,7 +3383,7 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
 .dp-cal-fest-chip {
   display: inline-block;
   max-width: 100%;
-  padding: 1px 4px;
+  padding: 1px 5px;
   border-radius: 4px;
   background: var(--maroon, #4D1514);
   color: #FFF8EC;
@@ -3299,21 +3396,25 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
 
 @media (min-width: 640px) {
   .dp-cal-cell {
-    min-height: 92px;
-    padding: 7px 7px 6px;
+    min-height: 104px;
+    padding: 8px 8px 10px;
   }
   .dp-cal-num {
-    font-size: 1.12rem;
+    font-size: 1.08rem;
   }
   .dp-cal-tithi-short {
     display: none;
   }
+  .dp-cal-icon-stage {
+    min-height: 36px;
+    margin: 2px 0;
+  }
+  .dp-cal-svg-icon {
+    width: 34px;
+    height: 34px;
+  }
   .dp-cal-desktop-detail {
     display: flex;
-  }
-  .dp-cal-markers-row {
-    font-size: 0.78rem;
-    gap: 3px;
   }
 }
 
@@ -3321,19 +3422,81 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  padding: 9px 14px;
+  gap: 10px 16px;
+  padding: 10px 14px;
   background: var(--surface-warm, #F5ECE0);
   border-top: 1px solid var(--border, #DECBB5);
-  color: var(--muted, #62534A);
-  font-size: 0.72rem;
-  font-weight: 600;
+  color: var(--ink, #201A17);
+  font-size: 0.74rem;
+  font-weight: 700;
 }
 
 .dp-cal-legend-item {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+}
+
+.dp-cal-swatch {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1.5px solid #4A1219;
+  flex-shrink: 0;
+}
+
+.dp-cal-swatch.is-purnima {
+  background: radial-gradient(circle at 50% 42%, #FFF3C4 0%, #FDE9A8 58%, #F9DD89 100%);
+}
+
+.dp-cal-swatch.is-amavasya {
+  background: #2B1B1E;
+  border-color: #C79A3B;
+}
+
+.dp-cal-anadh-bar-legend {
+  display: inline-block;
+  width: 20px;
+  height: 5px;
+  border-radius: 3px;
+  background: #78716C;
+}
+
+.dp-cal-anadh-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 5px;
+  border-radius: 3px;
+  background: #78716C;
+  flex-shrink: 0;
+}
+
+.dp-cal-hl-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.dp-cal-hl-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.dp-cal-tag.is-purnima-tag {
+  background: #FDE9A8;
+  border-color: #C79A3B;
+  color: #4A1219;
+}
+
+.dp-cal-tag.is-amavasya-tag {
+  background: #2B1B1E;
+  border-color: #C79A3B;
+  color: #FAF3E3;
 }
 
 .dp-cal-preview {

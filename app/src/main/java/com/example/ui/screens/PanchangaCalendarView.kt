@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,6 +27,10 @@ import com.example.astrology.panchanga.CalendarDayCell
 import com.example.astrology.panchanga.MonthCalendarGrid
 import com.example.astrology.panchanga.PanchangaMonthSystem
 import com.example.ephemeris.CivilDate
+import com.example.ui.components.PanchangaIconKind
+import com.example.ui.components.PanchangaVectorIcon
+import com.example.ui.components.getFestivalIconKind
+import com.example.ui.components.resolveCalendarCellIcons
 
 private val CalMaroon = Color(0xFF4D1514)
 private val CalMaroonDark = Color(0xFF3E1211)
@@ -32,7 +38,7 @@ private val CalCrimson = Color(0xFF8B2320)
 private val CalSunRed = Color(0xFFB3261E)
 private val CalGold = Color(0xFFC79A3B)
 private val CalGoldBright = Color(0xFFFCD34D)
-private val CalIvory = Color(0xFFFAF6EE)
+private val CalIvory = Color(0xFFFFFDF7)
 private val CalWarm = Color(0xFFF5ECE0)
 private val CalBorder = Color(0xFFDECBB5)
 private val CalInk = Color(0xFF201A17)
@@ -40,7 +46,14 @@ private val CalMuted = Color(0xFF62534A)
 private val CalEmpty = Color(0xFFF1E8DA)
 private val CalSunBg = Color(0xFFFBF1EE)
 private val CalSelectedBg = Color(0xFFF6DFB0)
-private val CalTodayBg = Color(0xFFFFF9EB)
+private val CalPurnimaBg = Brush.verticalGradient(listOf(Color(0xFFFFF3C4), Color(0xFFFDE9A8), Color(0xFFF9DD89)))
+private val CalAmavasyaBg = Color(0xFF2B1B1E)
+private val CalAmavasyaText = Color(0xFFFAF3E3)
+private val CalAmavasyaGold = Color(0xFFEBC86E)
+private val CalAmavasyaSun = Color(0xFFFCA5A5)
+private val CalPurnimaInk = Color(0xFF4A1219)
+private val CalTodayRing = Color(0xFFC79A3B)
+private val CalSelectedRing = Color(0xFFB8522A)
 
 private val DOW_LABELS = arrayOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 
@@ -183,7 +196,7 @@ fun PanchangaCalendarView(
 
                     Column(modifier = Modifier.fillMaxWidth()) {
                         for (row in 0 until numRows) {
-                            Row(modifier = Modifier.fillMaxWidth()) {
+                            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                                 for (col in 0 until 7) {
                                     val slot = row * 7 + col
                                     val dayIndex = slot - grid.firstWeekday
@@ -192,7 +205,8 @@ fun PanchangaCalendarView(
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .heightIn(min = if (isExpanded) 86.dp else 56.dp)
+                                                .fillMaxHeight()
+                                                .heightIn(min = if (isExpanded) 104.dp else 72.dp)
                                                 .background(CalEmpty)
                                                 .border(0.5.dp, CalBorder)
                                         )
@@ -204,7 +218,7 @@ fun PanchangaCalendarView(
                                             isExpanded = isExpanded,
                                             verified = grid.engineVerified,
                                             onClick = { onSelectDate(cell.dateIso) },
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier.weight(1f).fillMaxHeight()
                                         )
                                     }
                                 }
@@ -213,22 +227,26 @@ fun PanchangaCalendarView(
                     }
                 }
 
-                // Compact Symbol Legend
+                // Visual Swatch & Vector Icon Legend
                 FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(CalWarm)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LegendDot("●", "Amāvāsyā", CalInk)
-                    LegendDot("○", "Pūrṇimā", Color(0xFF7C5200))
-                    LegendDot("◆", "Ekādaśī", Color(0xFF9A5B06))
-                    LegendDot("☾", "Saṅkaṣṭahara", CalMaroon)
-                    LegendDot("✦", "Saṅkrānti", Color(0xFFB45309))
-                    LegendDot("▪", "Anadhyayana", Color(0xFF78716C))
-                    LegendDot("★", "Major Festival", CalCrimson)
+                    LegendSwatch(Color(0xFFFDE9A8), CalPurnimaInk, "Full Moon")
+                    LegendSwatch(CalAmavasyaBg, CalGold, "Amāvāsyā")
+                    LegendIcon(PanchangaIconKind.GANESHA_SANKASHTAHARA, "Caturthī")
+                    LegendIcon(PanchangaIconKind.SHIVA_LINGA, "Pradoṣa")
+                    LegendIcon(PanchangaIconKind.PONGAL_POT, "Makara Saṅkrānti")
+                    LegendIcon(PanchangaIconKind.TULASI, "Ekādaśī")
+                    LegendIcon(PanchangaIconKind.DIYA, "Festivals")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.size(width = 18.dp, height = 5.dp).background(Color(0xFF78716C), RoundedCornerShape(3.dp)))
+                        Text("Anadhyayana", color = CalInk, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -284,34 +302,70 @@ fun PanchangaCalendarView(
                         }
                     }
 
-                    if (grid.engineVerified && (day.festivals.isNotEmpty() || day.isSankranti || day.anadhyayanaLabel != null)) {
+                    val selIcons = resolveCalendarCellIcons(day)
+                    val isSelPurnima = day.markers.any { it.kind == "purnima" }
+                    val isSelAmavasya = day.markers.any { it.kind == "amavasya" }
+                    if (grid.engineVerified && (selIcons.isNotEmpty() || isSelPurnima || isSelAmavasya || day.anadhyayanaLabel != null)) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            day.festivals.forEach { f ->
-                                val major = f.tier == 1
+                            if (isSelPurnima) {
+                                Surface(shape = RoundedCornerShape(999.dp), color = Color(0xFFFDE9A8), border = BorderStroke(1.dp, CalGold)) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        PanchangaVectorIcon(PanchangaIconKind.MOON_FULL, size = 22.dp)
+                                        Text("Pūrṇimā (Full Moon)", color = CalPurnimaInk, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                                    }
+                                }
+                            }
+                            if (isSelAmavasya) {
+                                Surface(shape = RoundedCornerShape(999.dp), color = CalAmavasyaBg, border = BorderStroke(1.dp, CalGold)) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        PanchangaVectorIcon(PanchangaIconKind.MOON_NEW, size = 22.dp)
+                                        Text("Amāvāsyā (New Moon)", color = CalAmavasyaText, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                                    }
+                                }
+                            }
+                            selIcons.forEach { ic ->
+                                val major = ic.priority == 1
+                                val matchFest = day.festivals.firstOrNull { it.id == ic.id }
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
                                     color = if (major) CalMaroon else CalWarm,
                                     border = BorderStroke(1.dp, if (major) CalGold else CalBorder)
                                 ) {
-                                    Text(
-                                        text = if (!f.moonriseLabel.isNullOrBlank()) "${f.shortTitle} · ☾ ${f.moonriseLabel}" else f.shortTitle,
-                                        color = if (major) Color(0xFFFFF8EC) else CalMaroon,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                            if (day.isSankranti) {
-                                Surface(shape = RoundedCornerShape(999.dp), color = CalWarm, border = BorderStroke(1.dp, CalBorder)) {
-                                    Text("✦ Sūrya Saṅkrānti", color = CalMaroon, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        PanchangaVectorIcon(ic.kind, size = 24.dp, inverted = major)
+                                        Text(
+                                            text = if (!matchFest?.moonriseLabel.isNullOrBlank()) "${ic.label} · ${matchFest?.moonriseLabel}" else ic.label,
+                                            color = if (major) Color(0xFFFFF8EC) else CalMaroon,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                    }
                                 }
                             }
                             day.anadhyayanaLabel?.let { ana ->
                                 Surface(shape = RoundedCornerShape(999.dp), color = Color(0xFFF4EFE9), border = BorderStroke(1.dp, Color(0xFFD6CBC0))) {
-                                    Text("▪ $ana", color = Color(0xFF57534E), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(Modifier.size(width = 14.dp, height = 5.dp).background(Color(0xFF78716C), RoundedCornerShape(3.dp)))
+                                        Text(ana, color = Color(0xFF57534E), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                                    }
                                 }
                             }
                         }
@@ -343,42 +397,44 @@ fun PanchangaCalendarView(
                     if (hl.festivals.isNotEmpty()) {
                         HighlightGroup("Major Festivals") {
                             hl.festivals.forEach { (cell, f) ->
-                                HighlightRow("${cell.day} $monthShort", f.fullTitle, f.subtitle, cell.dateIso == selectedIso) { onSelectDate(cell.dateIso) }
+                                HighlightRow("${cell.day} $monthShort", f.fullTitle, f.subtitle, cell.dateIso == selectedIso, getFestivalIconKind(f.id, "major")) { onSelectDate(cell.dateIso) }
                             }
                         }
                     }
                     if (hl.ekadashis.isNotEmpty()) {
                         HighlightGroup("Ekādaśīs") {
                             hl.ekadashis.forEach { (cell, f) ->
-                                HighlightRow("${cell.day} $monthShort", f.fullTitle, "◆", cell.dateIso == selectedIso) { onSelectDate(cell.dateIso) }
+                                HighlightRow("${cell.day} $monthShort", f.fullTitle, "Ekādaśī", cell.dateIso == selectedIso, getFestivalIconKind(f.id, "vrata")) { onSelectDate(cell.dateIso) }
                             }
                         }
                     }
                     if (hl.sankashtaharas.isNotEmpty()) {
                         HighlightGroup("Saṅkaṣṭahara Caturthīs") {
                             hl.sankashtaharas.forEach { (cell, f) ->
-                                HighlightRow("${cell.day} $monthShort", f.shortTitle, f.moonriseLabel?.let { "☾ $it" } ?: "☾", cell.dateIso == selectedIso) { onSelectDate(cell.dateIso) }
+                                HighlightRow("${cell.day} $monthShort", f.shortTitle, f.moonriseLabel ?: "", cell.dateIso == selectedIso, getFestivalIconKind(f.id, "vrata")) { onSelectDate(cell.dateIso) }
                             }
                         }
                     }
                     if (hl.pradoshas.isNotEmpty()) {
                         HighlightGroup("Pradoṣas") {
                             hl.pradoshas.forEach { (cell, f) ->
-                                HighlightRow("${cell.day} $monthShort", f.fullTitle, "Pradoṣa", cell.dateIso == selectedIso) { onSelectDate(cell.dateIso) }
+                                HighlightRow("${cell.day} $monthShort", f.fullTitle, "Pradoṣa", cell.dateIso == selectedIso, PanchangaIconKind.SHIVA_LINGA) { onSelectDate(cell.dateIso) }
                             }
                         }
                     }
                     if (hl.parvas.isNotEmpty()) {
                         HighlightGroup("Amāvāsyā & Pūrṇimā") {
                             hl.parvas.forEach { (cell, lbl) ->
-                                HighlightRow("${cell.day} $monthShort", lbl, "", cell.dateIso == selectedIso) { onSelectDate(cell.dateIso) }
+                                val isNew = lbl.contains("Amāvāsyā", ignoreCase = true)
+                                HighlightRow("${cell.day} $monthShort", lbl, if (isNew) "New Moon" else "Full Moon", cell.dateIso == selectedIso, if (isNew) PanchangaIconKind.MOON_NEW else PanchangaIconKind.MOON_FULL) { onSelectDate(cell.dateIso) }
                             }
                         }
                     }
                     if (hl.sankrantis.isNotEmpty()) {
                         HighlightGroup("Saṅkrāntis") {
                             hl.sankrantis.forEach { cell ->
-                                HighlightRow("${cell.day} $monthShort", "Sūrya Saṅkrānti", "✦", cell.dateIso == selectedIso) { onSelectDate(cell.dateIso) }
+                                val isMakara = cell.sunSign == 8
+                                HighlightRow("${cell.day} $monthShort", if (isMakara) "Makara Saṅkrānti / Pongal" else "Sūrya Saṅkrānti", if (isMakara) "Pongal" else "Saṅkrānti", cell.dateIso == selectedIso, if (isMakara) PanchangaIconKind.PONGAL_POT else PanchangaIconKind.SANKRANTI_SUN) { onSelectDate(cell.dateIso) }
                             }
                         }
                     }
@@ -388,7 +444,7 @@ fun PanchangaCalendarView(
                             hl.anadhyayanaRuns.forEach { run ->
                                 val targetIso = if (run.startIso.startsWith(prefix)) run.startIso else "$prefix${run.day.toString().padStart(2, '0')}"
                                 val range = if (run.startIso == run.endIso) run.startIso.takeLast(5) else "${run.startIso.takeLast(5)}→${run.endIso.takeLast(5)}"
-                                HighlightRow(range, run.label, "${run.runLen}d", targetIso == selectedIso) { onSelectDate(targetIso) }
+                                HighlightRow(range, run.label, "${run.runLen}d", targetIso == selectedIso, null) { onSelectDate(targetIso) }
                             }
                         }
                     }
@@ -409,87 +465,186 @@ private fun WallCalendarDayCell(
     modifier: Modifier = Modifier
 ) {
     val isSun = cell.dow == 0
-    val bg = when {
-        isSelected -> CalSelectedBg
-        isToday -> CalTodayBg
-        isSun -> CalSunBg
-        else -> CalIvory
-    }
-    val borderColor = when {
-        isSelected -> CalMaroon
-        isToday -> CalGold
-        else -> CalBorder
-    }
-    val borderWidth = if (isSelected || isToday) 1.5.dp else 0.5.dp
-    val topFest = cell.festivals.firstOrNull { it.tier == 1 } ?: cell.festivals.firstOrNull()
+    val isPurnima = cell.markers.any { it.kind == "purnima" }
+    val isAmavasya = cell.markers.any { it.kind == "amavasya" }
+    val icons = resolveCalendarCellIcons(cell)
+    val primaryIcon = icons.firstOrNull()
+    val extraCount = (icons.size - 1).coerceAtLeast(0)
 
-    Column(
+    val numColor = when {
+        isAmavasya && isSun -> CalAmavasyaSun
+        isAmavasya -> CalAmavasyaText
+        isPurnima && isSun -> Color(0xFF9A1B1B)
+        isPurnima -> CalPurnimaInk
+        isSun -> CalSunRed
+        else -> CalInk
+    }
+    val subColor = when {
+        isAmavasya -> CalAmavasyaGold
+        isPurnima -> CalPurnimaInk
+        else -> CalMuted
+    }
+    val nakColor = when {
+        isAmavasya -> CalAmavasyaText.copy(alpha = 0.82f)
+        isPurnima -> CalPurnimaInk
+        else -> CalMuted
+    }
+
+    val bgMod = when {
+        isPurnima -> Modifier.background(CalPurnimaBg)
+        isAmavasya -> Modifier.background(CalAmavasyaBg)
+        isSelected -> Modifier.background(CalSelectedBg)
+        isSun -> Modifier.background(CalSunBg)
+        else -> Modifier.background(CalIvory)
+    }
+
+    val outerRing = when {
+        isSelected -> Modifier.border(2.5.dp, CalSelectedRing)
+        isToday -> Modifier.border(2.dp, CalTodayRing)
+        else -> Modifier.border(0.5.dp, CalBorder)
+    }
+
+    val ariaDesc = buildString {
+        append(cell.dateIso)
+        if (isPurnima) append(" — Pūrṇimā (Full Moon)")
+        if (isAmavasya) append(" — Amāvāsyā (New Moon)")
+        if (primaryIcon != null) append(" — ${primaryIcon.label}")
+        if (cell.anadhyayanaLabel != null) append(" — ${cell.anadhyayanaLabel}")
+    }
+
+    Box(
         modifier = modifier
-            .heightIn(min = if (isExpanded) 86.dp else 56.dp)
-            .background(bg)
-            .border(borderWidth, borderColor)
+            .heightIn(min = if (isExpanded) 104.dp else 72.dp)
+            .then(bgMod)
+            .then(outerRing)
             .clickable(onClick = onClick)
-            .padding(horizontal = if (isExpanded) 6.dp else 3.dp, vertical = 4.dp)
-            .testTag("dp_cal_day_${cell.dateIso}"),
-        verticalArrangement = Arrangement.SpaceBetween
+            .semantics { contentDescription = ariaDesc }
+            .testTag("dp_cal_day_${cell.dateIso}")
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = if (isExpanded) 6.dp else 3.dp,
+                    end = if (isExpanded) 6.dp else 3.dp,
+                    top = if (isExpanded) 6.dp else 4.dp,
+                    bottom = if (cell.anadhyayanaLabel != null) 8.dp else 5.dp
+                ),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = cell.day.toString(),
-                color = if (isSun) CalSunRed else CalInk,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = if (isExpanded) 15.sp else 13.sp,
-                lineHeight = 14.sp
-            )
-            if (cell.markers.isNotEmpty()) {
-                val glyphText = cell.markers.take(2).joinToString("") { it.glyph }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = glyphText,
-                    color = CalCrimson,
-                    fontSize = if (isExpanded) 11.sp else 9.sp,
-                    maxLines = 1
+                    text = cell.day.toString(),
+                    color = numColor,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = if (isExpanded) 16.sp else 13.sp,
+                    lineHeight = 14.sp
                 )
+                if (verified && !isExpanded) {
+                    Text(
+                        text = cell.shortCode,
+                        color = subColor,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-        }
-        if (verified) {
-            if (isExpanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(cell.tithiLabel, color = CalInk, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(cell.nakshatraLabel, color = CalMuted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (topFest != null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(CalMaroon, RoundedCornerShape(3.dp))
-                                .padding(horizontal = 3.dp, vertical = 1.dp)
-                        ) {
-                            Text(topFest.shortTitle, color = Color(0xFFFFF8EC), fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+            if (verified && primaryIcon != null) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box {
+                        PanchangaVectorIcon(
+                            kind = primaryIcon.kind,
+                            size = if (isExpanded) 34.dp else 26.dp,
+                            inverted = isAmavasya
+                        )
+                        if (extraCount > 0) {
+                            Surface(
+                                modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp),
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isAmavasya) CalGoldBright else CalPurnimaInk,
+                                border = BorderStroke(1.dp, if (isAmavasya) CalAmavasyaBg else CalGoldBright)
+                            ) {
+                                Text(
+                                    text = "+$extraCount",
+                                    color = if (isAmavasya) CalAmavasyaBg else CalGoldBright,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                                )
+                            }
                         }
                     }
                 }
             } else {
-                Text(
-                    text = cell.shortCode,
-                    color = CalMuted,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Spacer(Modifier.height(if (isExpanded) 34.dp else 26.dp))
             }
+
+            if (verified && isExpanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(cell.tithiLabel, color = subColor, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cell.nakshatraLabel, color = nakColor, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (primaryIcon != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isAmavasya) CalAmavasyaGold else CalMaroon, RoundedCornerShape(3.dp))
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = primaryIcon.label,
+                                color = if (isAmavasya) CalAmavasyaBg else Color(0xFFFFF8EC),
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Slim bottom Anadhyayana bar (never crowds the numeral or icon)
+        if (cell.anadhyayanaLabel != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(if (isAmavasya) Color(0xFFD6CBC0) else Color(0xFF78716C))
+            )
         }
     }
 }
 
 @Composable
-private fun LegendDot(glyph: String, label: String, tint: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(glyph, color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Text(label, color = CalMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+private fun LegendSwatch(fill: Color, border: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(
+            modifier = Modifier
+                .size(18.dp)
+                .background(fill, RoundedCornerShape(4.dp))
+                .border(1.5.dp, border, RoundedCornerShape(4.dp))
+        )
+        Text(label, color = CalInk, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun LegendIcon(kind: PanchangaIconKind, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        PanchangaVectorIcon(kind = kind, size = 22.dp)
+        Text(label, color = CalInk, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -509,7 +664,14 @@ private fun HighlightGroup(title: String, content: @Composable ColumnScope.() ->
 }
 
 @Composable
-private fun HighlightRow(dateLabel: String, title: String, trailing: String, isSelected: Boolean, onClick: () -> Unit) {
+private fun HighlightRow(
+    dateLabel: String,
+    title: String,
+    trailing: String,
+    isSelected: Boolean,
+    iconKind: PanchangaIconKind?,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -520,7 +682,16 @@ private fun HighlightRow(dateLabel: String, title: String, trailing: String, isS
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (iconKind != null) {
+                PanchangaVectorIcon(kind = iconKind, size = 22.dp)
+            } else {
+                Box(Modifier.size(width = 14.dp, height = 5.dp).background(Color(0xFF78716C), RoundedCornerShape(3.dp)))
+            }
             Text(dateLabel, color = CalMaroon, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold))
             Text(title, color = CalInk, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

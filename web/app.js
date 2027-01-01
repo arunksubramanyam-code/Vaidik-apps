@@ -2101,36 +2101,62 @@
         `<div class="dp-cal-cell is-empty" aria-hidden="true"></div>`
       ).join('');
 
+      const PI = window.ArunodayaPanchangaIcons;
+      const monthShortEn = String(cal.gregMonthName || '').slice(0, 3);
       const dayCellsHtml = cal.days.map((d) => {
         const isSun = d.dow === 0;
         const isToday = d.dateIso === todayIso;
         const isSelected = d.dateIso === selectedIso;
-        const compactMarkers = (d.markers || []).slice(0, 2);
+        const isPurnima = d.tithiSunrise === 15;
+        const isAmavasya = d.tithiSunrise === 30;
         const topFest = (d.festivals || []).find((f) => f.tier === 1) || (d.festivals || [])[0];
-        const markerHtml = compactMarkers.map((m) =>
-          `<span class="dp-cal-glyph is-${esc(m.kind)}" title="${esc(m.title)}">${esc(m.glyph)}</span>`
-        ).join('');
+        const iconBundle = PI ? PI.resolveCellIcons(d) : { primary: null, all: [], extraCount: 0 };
+        const prim = iconBundle.primary;
+        const primSvg = prim && PI
+          ? PI.getFestivalIcon(prim.id, prim.eventType, {
+              size: 32,
+              inverted: isAmavasya,
+              className: 'dp-cal-svg-icon',
+              title: prim.label
+            })
+          : '';
         const cls = [
           'dp-cal-cell',
           isSun ? 'is-sun' : '',
+          isPurnima ? 'is-purnima' : '',
+          isAmavasya ? 'is-amavasya' : '',
           isToday ? 'is-today' : '',
-          isSelected ? 'is-selected' : ''
+          isSelected ? 'is-selected' : '',
+          d.anadhyayana ? 'has-anadhyayana' : ''
         ].filter(Boolean).join(' ');
-        const aria = `${d.dateIso}, ${d.tithiLabel || ''}${topFest ? `, ${topFest.title || topFest.titleEn}` : ''}`;
+        const ariaParts = [`${d.day} ${monthShortEn}`];
+        if (isPurnima) ariaParts.push('Pūrṇimā (Full Moon)');
+        if (isAmavasya) ariaParts.push('Amāvāsyā (New Moon)');
+        if (d.tithiLabel && !isPurnima && !isAmavasya) ariaParts.push(d.tithiLabel);
+        if (iconBundle.all.length) ariaParts.push(iconBundle.all.map((x) => x.label).join(', '));
+        else if (topFest) ariaParts.push(topFest.title || topFest.titleEn);
+        if (d.anadhyayana) ariaParts.push(d.anadhyayana.label);
+        const aria = ariaParts.join(' — ');
+        const festLabel = prim && prim.id === 'makara_sankranti'
+          ? 'Makara Saṅkrānti'
+          : (topFest ? (topFest.title || topFest.titleEn) : (prim ? prim.label : ''));
         return `
-          <button type="button" class="${cls}" data-cal-day="${esc(d.dateIso)}" aria-label="${esc(aria)}" aria-pressed="${isSelected ? 'true' : 'false'}">
+          <button type="button" class="${cls}" data-cal-day="${esc(d.dateIso)}" aria-label="${esc(aria)}" title="${esc(aria)}" aria-pressed="${isSelected ? 'true' : 'false'}">
             <div class="dp-cal-cell-head">
               <span class="dp-cal-num">${d.day}</span>
-              ${markerHtml ? `<span class="dp-cal-markers-row">${markerHtml}</span>` : ''}
+              ${cal.engineVerified ? `<span class="dp-cal-tithi-short">${esc(d.shortCode || '')}</span>` : ''}
             </div>
             ${cal.engineVerified ? `
-              <div class="dp-cal-tithi-short">${esc(d.shortCode || '')}</div>
+              <div class="dp-cal-icon-stage" aria-hidden="true">
+                ${primSvg ? `<span class="dp-cal-icon-wrap">${primSvg}${iconBundle.extraCount > 0 ? `<span class="dp-cal-extra-badge">+${iconBundle.extraCount}</span>` : ''}</span>` : ''}
+              </div>
               <div class="dp-cal-desktop-detail">
                 <span class="dp-cal-detail-line">${esc(d.tithiLabel || '')}</span>
                 <span class="dp-cal-detail-line is-nak">${esc(d.nakshatraLabel || '')}</span>
-                ${topFest ? `<span class="dp-cal-fest-chip">${esc(topFest.title || topFest.titleEn)}</span>` : ''}
+                ${festLabel ? `<span class="dp-cal-fest-chip">${esc(festLabel)}</span>` : ''}
               </div>
             ` : ''}
+            ${d.anadhyayana ? `<span class="dp-cal-anadh-bar" title="${esc(d.anadhyayana.label)}" aria-hidden="true"></span>` : ''}
           </button>
         `;
       }).join('');
@@ -2140,8 +2166,11 @@
         `<div class="dp-cal-cell is-empty" aria-hidden="true"></div>`
       ).join('');
 
-      const shortDateFmt = (iso, dayNum) => `${dayNum} ${String(cal.gregMonthName || '').slice(0, 3)}`;
+      const shortDateFmt = (iso, dayNum) => `${dayNum} ${monthShortEn}`;
       const hl = cal.highlights || {};
+      const renderHlIcon = (fid, type, label) => PI
+        ? `<span class="dp-cal-hl-icon" aria-hidden="true">${PI.getFestivalIcon(fid, type, { size: 22, title: label })}</span>`
+        : '';
       const renderHlGroup = (heading, items, rowFn) => {
         if (!items || !items.length) return '';
         return `
@@ -2160,46 +2189,51 @@
           <div class="dp-cal-hl-grid">
             ${renderHlGroup(state.lang === 'kn' ? 'ಪ್ರಮುಖ ಹಬ್ಬಗಳು' : 'Major Festivals', hl.festivals, (f) => `
               <button type="button" class="dp-cal-hl-item ${f.dateIso === selectedIso ? 'is-selected' : ''}" data-cal-pick="${esc(f.dateIso)}">
-                <span><span class="dp-cal-hl-date">${esc(shortDateFmt(f.dateIso, f.day))}</span> · ${esc(f.fullEn)}</span>
+                <span class="dp-cal-hl-left">${renderHlIcon(f.id, 'major', f.fullEn)}<span><span class="dp-cal-hl-date">${esc(shortDateFmt(f.dateIso, f.day))}</span> · ${esc(f.fullEn)}</span></span>
                 <span class="dp-cal-hl-sub">${esc(f.subtitle || '')}</span>
               </button>
             `)}
             ${renderHlGroup(state.lang === 'kn' ? 'ಏಕಾದಶಿ' : 'Ekādaśīs', hl.ekadashis, (e) => `
               <button type="button" class="dp-cal-hl-item ${e.dateIso === selectedIso ? 'is-selected' : ''}" data-cal-pick="${esc(e.dateIso)}">
-                <span><span class="dp-cal-hl-date">${esc(shortDateFmt(e.dateIso, e.day))}</span> · ${esc(e.fullEn)}</span>
-                <span class="dp-cal-hl-sub">◆</span>
+                <span class="dp-cal-hl-left">${renderHlIcon(e.id, 'vrata', e.fullEn)}<span><span class="dp-cal-hl-date">${esc(shortDateFmt(e.dateIso, e.day))}</span> · ${esc(e.fullEn)}</span></span>
+                <span class="dp-cal-hl-sub">Ekādaśī</span>
               </button>
             `)}
             ${renderHlGroup(state.lang === 'kn' ? 'ಸಂಕಷ್ಟಹರ ಚತುರ್ಥಿ' : 'Saṅkaṣṭahara Caturthīs', hl.sankashtaharas, (s) => `
               <button type="button" class="dp-cal-hl-item ${s.dateIso === selectedIso ? 'is-selected' : ''}" data-cal-pick="${esc(s.dateIso)}">
-                <span><span class="dp-cal-hl-date">${esc(shortDateFmt(s.dateIso, s.day))}</span> · ${esc(s.isAngaraka ? 'Aṅgāraka' : 'Saṅkaṣṭahara')}</span>
-                <span class="dp-cal-hl-sub">☾ ${esc(s.moonriseHours !== null && s.moonriseHours !== undefined ? CE.fmtLocalTime(s.moonriseHours, state.lang) : '')}</span>
+                <span class="dp-cal-hl-left">${renderHlIcon(s.id, 'vrata', s.fullEn)}<span><span class="dp-cal-hl-date">${esc(shortDateFmt(s.dateIso, s.day))}</span> · ${esc(s.isAngaraka ? 'Aṅgāraka' : 'Saṅkaṣṭahara')}</span></span>
+                <span class="dp-cal-hl-sub">${esc(s.moonriseHours !== null && s.moonriseHours !== undefined ? CE.fmtLocalTime(s.moonriseHours, state.lang) : '')}</span>
               </button>
             `)}
             ${renderHlGroup(state.lang === 'kn' ? 'ಪ್ರದೋಷ' : 'Pradoṣas', hl.pradoshas, (p) => `
               <button type="button" class="dp-cal-hl-item ${p.dateIso === selectedIso ? 'is-selected' : ''}" data-cal-pick="${esc(p.dateIso)}">
-                <span><span class="dp-cal-hl-date">${esc(shortDateFmt(p.dateIso, p.day))}</span> · ${esc(p.subtitle || 'Pradoṣa')}</span>
+                <span class="dp-cal-hl-left">${renderHlIcon('pradosha', 'vrata', p.fullEn)}<span><span class="dp-cal-hl-date">${esc(shortDateFmt(p.dateIso, p.day))}</span> · ${esc(p.subtitle || 'Pradoṣa')}</span></span>
                 <span class="dp-cal-hl-sub">Pradoṣa</span>
               </button>
             `)}
             ${renderHlGroup(state.lang === 'kn' ? 'ಅಮಾವಾಸ್ಯೆ / ಪೂರ್ಣಿಮಾ' : 'Amāvāsyā & Pūrṇimā', hl.parvas, (p) => `
               <button type="button" class="dp-cal-hl-item ${p.dateIso === selectedIso ? 'is-selected' : ''}" data-cal-pick="${esc(p.dateIso)}">
-                <span><span class="dp-cal-hl-date">${esc(shortDateFmt(p.dateIso, p.day))}</span> · ${esc(p.fullEn)}</span>
-                <span class="dp-cal-hl-sub">${esc(p.glyph)}</span>
+                <span class="dp-cal-hl-left">${renderHlIcon(p.id, 'parva', p.fullEn)}<span><span class="dp-cal-hl-date">${esc(shortDateFmt(p.dateIso, p.day))}</span> · ${esc(p.fullEn)}</span></span>
+                <span class="dp-cal-hl-sub">${p.id === 'amavasya' ? 'New Moon' : 'Full Moon'}</span>
               </button>
             `)}
-            ${renderHlGroup(state.lang === 'kn' ? 'ಸೂರ್ಯ ಸಂಕ್ರಾಂತಿ' : 'Saṅkrāntis', hl.sankrantis, (s) => `
-              <button type="button" class="dp-cal-hl-item ${s.dateIso === selectedIso ? 'is-selected' : ''}" data-cal-pick="${esc(s.dateIso)}">
-                <span><span class="dp-cal-hl-date">${esc(shortDateFmt(s.dateIso, s.day))}</span> · ${esc(s.fullEn)}</span>
-                <span class="dp-cal-hl-sub">✦</span>
-              </button>
-            `)}
+            ${renderHlGroup(state.lang === 'kn' ? 'ಸೂರ್ಯ ಸಂಕ್ರಾಂತಿ' : 'Saṅkrāntis', hl.sankrantis, (s) => {
+              const isMakara = s.nextSignIdx === 9;
+              const sId = isMakara ? 'makara_sankranti' : 'sankranti';
+              const sLabel = isMakara ? 'Makara Saṅkrānti / Pongal' : s.fullEn;
+              return `
+                <button type="button" class="dp-cal-hl-item ${s.dateIso === selectedIso ? 'is-selected' : ''}" data-cal-pick="${esc(s.dateIso)}">
+                  <span class="dp-cal-hl-left">${renderHlIcon(sId, sId, sLabel)}<span><span class="dp-cal-hl-date">${esc(shortDateFmt(s.dateIso, s.day))}</span> · ${esc(sLabel)}</span></span>
+                  <span class="dp-cal-hl-sub">${isMakara ? 'Pongal' : 'Saṅkrānti'}</span>
+                </button>
+              `;
+            })}
             ${renderHlGroup(state.lang === 'kn' ? 'ಅನಧ್ಯಯನ' : 'Anadhyayana Clusters', hl.anadhyayanaRuns, (r) => {
               const targetIso = r.startIso.startsWith(prefix) ? r.startIso : `${prefix}${String(r.day).padStart(2, '0')}`;
               const rangeLabel = r.startIso === r.endIso ? r.startIso.slice(5) : `${r.startIso.slice(5)} → ${r.endIso.slice(5)}`;
               return `
                 <button type="button" class="dp-cal-hl-item ${targetIso === selectedIso ? 'is-selected' : ''}" data-cal-pick="${esc(targetIso)}">
-                  <span><span class="dp-cal-hl-date">${esc(rangeLabel)}</span> · ${esc(r.label)}</span>
+                  <span class="dp-cal-hl-left"><span class="dp-cal-anadh-swatch" aria-hidden="true"></span><span><span class="dp-cal-hl-date">${esc(rangeLabel)}</span> · ${esc(r.label)}</span></span>
                   <span class="dp-cal-hl-sub">${r.runLen}d</span>
                 </button>
               `;
@@ -2208,6 +2242,7 @@
         </section>
       ` : '';
 
+      const selIcons = selectedDay && PI ? PI.resolveCellIcons(selectedDay) : { all: [] };
       const previewHtml = selectedDay ? `
         <section class="dp-cal-preview" id="dpCalPreviewStrip" aria-label="Selected Day Preview">
           <div class="dp-cal-preview-head">
@@ -2225,15 +2260,27 @@
               ${state.lang === 'kn' ? 'ಪೂರ್ಣ ಪಂಚಾಂಗ ತೆರೆಯಿರಿ →' : 'Open Full Pañcāṅga →'}
             </button>
           </div>
-          ${(cal.engineVerified && ((selectedDay.festivals && selectedDay.festivals.length) || selectedDay.anadhyayana || selectedDay.isSankranti)) ? `
+          ${(cal.engineVerified && (selIcons.all.length || selectedDay.tithiSunrise === 15 || selectedDay.tithiSunrise === 30 || selectedDay.anadhyayana)) ? `
             <div class="dp-cal-preview-tags">
-              ${(selectedDay.festivals || []).map((f) => `
-                <span class="dp-cal-tag ${f.tier === 1 ? 'is-major' : ''}">
-                  ${esc(f.title || f.fullEn)}${f.moonriseLabel ? ` · ☾ ${esc(f.moonriseLabel)}` : ''}
-                </span>
-              `).join('')}
-              ${selectedDay.isSankranti ? `<span class="dp-cal-tag">✦ Sūrya Saṅkrānti</span>` : ''}
-              ${selectedDay.anadhyayana ? `<span class="dp-cal-tag is-anadh">▪ ${esc(selectedDay.anadhyayana.label)}</span>` : ''}
+              ${selectedDay.tithiSunrise === 15 ? `
+                <span class="dp-cal-tag is-purnima-tag">
+                  ${PI ? PI.getFestivalIcon('purnima', 'parva', { size: 22 }) : ''} Pūrṇimā (Full Moon)
+                </span>` : ''}
+              ${selectedDay.tithiSunrise === 30 ? `
+                <span class="dp-cal-tag is-amavasya-tag">
+                  ${PI ? PI.getFestivalIcon('amavasya', 'parva', { size: 22 }) : ''} Amāvāsyā (New Moon)
+                </span>` : ''}
+              ${selIcons.all.map((ic) => {
+                const matchFest = (selectedDay.festivals || []).find((f) => f.id === ic.id);
+                const mrTxt = matchFest && matchFest.moonriseLabel ? ` · Chandrodaya ${esc(matchFest.moonriseLabel)}` : '';
+                return `
+                  <span class="dp-cal-tag ${ic.priority === 1 ? 'is-major' : ''}">
+                    ${PI ? PI.getFestivalIcon(ic.id, ic.eventType, { size: 24, inverted: ic.priority === 1 }) : ''}
+                    <span>${esc(ic.label)}${mrTxt}</span>
+                  </span>
+                `;
+              }).join('')}
+              ${selectedDay.anadhyayana ? `<span class="dp-cal-tag is-anadh"><span class="dp-cal-anadh-swatch" aria-hidden="true"></span> ${esc(selectedDay.anadhyayana.label)}</span>` : ''}
             </div>
           ` : ''}
         </section>
@@ -2304,13 +2351,14 @@
             </div>
 
             <div class="dp-cal-legend" aria-label="Calendar Symbol Legend">
-              <span class="dp-cal-legend-item"><span class="dp-cal-glyph is-amavasya">●</span> Amāvāsyā</span>
-              <span class="dp-cal-legend-item"><span class="dp-cal-glyph is-purnima">○</span> Pūrṇimā</span>
-              <span class="dp-cal-legend-item"><span class="dp-cal-glyph is-ekadashi">◆</span> Ekādaśī</span>
-              <span class="dp-cal-legend-item"><span class="dp-cal-glyph is-sankashtahara">☾</span> Saṅkaṣṭahara</span>
-              <span class="dp-cal-legend-item"><span class="dp-cal-glyph is-sankranti">✦</span> Saṅkrānti</span>
-              <span class="dp-cal-legend-item"><span class="dp-cal-glyph is-anadhyayana">▪</span> Anadhyayana</span>
-              <span class="dp-cal-legend-item"><span class="dp-cal-glyph is-major">★</span> Major Festival</span>
+              <span class="dp-cal-legend-item"><span class="dp-cal-swatch is-purnima" aria-hidden="true"></span> Full Moon (Pūrṇimā)</span>
+              <span class="dp-cal-legend-item"><span class="dp-cal-swatch is-amavasya" aria-hidden="true"></span> Amāvāsyā (New Moon)</span>
+              <span class="dp-cal-legend-item">${PI ? PI.getFestivalIcon('sankashtahara', 'vrata', { size: 22 }) : ''} Caturthī / Saṅkaṣṭahara</span>
+              <span class="dp-cal-legend-item">${PI ? PI.getFestivalIcon('pradosha', 'vrata', { size: 22 }) : ''} Pradoṣa</span>
+              <span class="dp-cal-legend-item">${PI ? PI.getFestivalIcon('makara_sankranti', 'makara_sankranti', { size: 22 }) : ''} Makara Saṅkrānti / Pongal</span>
+              <span class="dp-cal-legend-item">${PI ? PI.getFestivalIcon('ekadashi_shukla', 'vrata', { size: 22 }) : ''} Ekādaśī</span>
+              <span class="dp-cal-legend-item">${PI ? PI.getFestivalIcon('deepavali', 'major', { size: 22 }) : ''} ${PI ? PI.getFestivalIcon('ugadi', 'major', { size: 22 }) : ''} Major Festivals</span>
+              <span class="dp-cal-legend-item"><span class="dp-cal-anadh-bar-legend" aria-hidden="true"></span> Anadhyayana</span>
             </div>
           </div>
 

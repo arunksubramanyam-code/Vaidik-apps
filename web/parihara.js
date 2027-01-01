@@ -49,6 +49,16 @@ import {
   filterCasesLocally,
   buildWhatsAppCaseSummary
 } from './parihara-cases.js';
+import {
+  renderTopSwitchHtml,
+  renderProgressShellHtml,
+  renderStep1Html,
+  renderStep2Html,
+  renderStep3Html,
+  renderStep4Html,
+  renderStickyFooterHtml,
+  renderRepositoryViewHtml
+} from './parihara-wizard-ui.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyBzblW3NqaskodiGma_8SmGvHIJ28XpYoA",
@@ -81,6 +91,7 @@ const LANGUAGES = [
 const ASTRO_PROFILE_KEY = 'arunodaya_astrologer_profile';
 const R2_BASE_URL_KEY = 'arunodaya_r2_base_url';
 const R2_WORKER_URL_KEY = 'arunodaya_r2_worker_url';
+const CONSULT_DRAFT_KEY = 'arunodaya_parihara_consult_draft_v1';
 const PRACTITIONER_COL = 'authorized_practitioners';
 const REPOSITORY_COL = 'parihara_repository';
 
@@ -133,13 +144,22 @@ const state = {
   firebaseInitPromise: null,
   fb: null, // { app, auth, db, authMod, fsMod }
   authorized: false,
+  isAdmin: false,
   authBusy: false,
   authMessage: '',
   authMessageTone: 'muted', // 'muted' | 'ok' | 'error'
   userEmail: '',
   userUid: '',
   userName: '',
-  workspaceTab: 'builder', // 'builder' | 'history'
+  workspaceTab: 'consult', // 'consult' | 'history' | 'repository'
+  consultStep: 1, // 1..4
+  consultMaxStep: 1,
+  consultMode: 'new', // 'new' | 'amend'
+  trayExpanded: false,
+  zeroRemedyWarning: false,
+  step2Error: '',
+  resetPromptVisible: false,
+  repoSearchQuery: '',
   repoLoading: false,
   repoLoadedOnce: false,
   repoError: '',
@@ -611,6 +631,231 @@ function downloadCsvTemplate() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function escapeCsvCell(val) {
+  const s = String(val === null || val === undefined ? '' : val);
+  if (/[",\r\n]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function exportRepositoryCsvBackup() {
+  const items = Array.isArray(state.repository) ? state.repository : [];
+  if (!items.length) {
+    state.drawerError = 'No Firestore repository documents loaded to export.';
+    rerenderIfActive();
+    return;
+  }
+  const headers = ['id', 'title', 'category', 'language', 'type', 'tags', 'content'];
+  const lines = [headers.join(',')];
+  for (const item of items) {
+    const itemIsPdf = isPdfRemedy(item);
+    const content = itemIsPdf
+      ? (item.pdf_url || item.rawPdfKey || '')
+      : (item.text_content || '');
+    const tagsStr = Array.isArray(item.tags) ? item.tags.join('; ') : '';
+    const row = [
+      item.id || '',
+      item.title || '',
+      item.category || 'General',
+      item.language || 'en',
+      itemIsPdf ? 'pdf' : 'text',
+      tagsStr,
+      content
+    ].map(escapeCsvCell);
+    lines.push(row.join(','));
+  }
+  const bom = '\uFEFF';
+  const blob = new Blob([bom + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const stamp = todayLocalIso().replace(/-/g, '');
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `parihara_repository_backup_${stamp}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  state.drawerError = '';
+  state.drawerSuccess = `Exported ${items.length} Firestore repository entr${items.length === 1 ? 'y' : 'ies'} to CSV backup.`;
+  showCsvToast(`Exported ${items.length} remedies to CSV backup`);
+  rerenderIfActive();
+}
+
+function saveConsultDraft() {
+  try {
+    const payload = {
+      v: 1,
+      savedAt: Date.now(),
+      consultStep: state.consultStep,
+      consultMaxStep: state.consultMaxStep,
+      consultMode: state.consultMode,
+      loadedCase: state.loadedCase ? { ...state.loadedCase } : null,
+      caseForm: { ...state.caseForm },
+      prescription: { ...state.prescription }
+    };
+    localStorage.setItem(CONSULT_DRAFT_KEY, JSON.stringify(payload));
+  } catch { /* ignore storage quota/privacy mode */ }
+}
+
+function loadConsultDraft() {
+  try {
+    const raw = localStorage.getItem(CONSULT_DRAFT_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return false;
+    const step = Number(parsed.consultStep);
+    state.consultStep = step >= 1 && step <= 4 ? step : 1;
+    const maxStep = Number(parsed.consultMaxStep);
+    state.consultMaxStep = maxStep >= state.consultStep && maxStep <= 4 ? maxStep : state.consultStep;
+    state.consultMode = parsed.consultMode === 'amend' && parsed.loadedCase && parsed.loadedCase.id ? 'amend' : 'new';
+    state.loadedCase = (state.consultMode === 'amend' && parsed.loadedCase) ? { ...parsed.loadedCase } : null;
+    if (parsed.caseForm && typeof parsed.caseForm === 'object') {
+      state.caseForm = { ...state.caseForm, ...parsed.caseForm };
+    }
+    if (parsed.prescription && typeof parsed.prescription === 'object') {
+      state.prescription = {
+        ...state.prescription,
+        ...parsed.prescription,
+        textItems: Array.isArray(parsed.prescription.textItems) ? parsed.prescription.textItems : [],
+        pdfItems: Array.isArray(parsed.prescription.pdfItems) ? parsed.prescription.pdfItems : []
+      };
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function clearConsultDraft(targetStep = 1) {
+  try {
+    localStorage.removeItem(CONSULT_DRAFT_KEY);
+  } catch { /* ignore */ }
+  const todayIso = todayLocalIso();
+  state.loadedCase = null;
+  state.consultMode = 'new';
+  state.consultStep = targetStep;
+  state.consultMaxStep = targetStep;
+  state.trayExpanded = false;
+  state.zeroRemedyWarning = false;
+  state.step2Error = '';
+  state.resetPromptVisible = false;
+  state.pdfStatus = '';
+  state.pdfStatusTone = 'muted';
+  state.caseForm = {
+    yajamanaName: '',
+    prucchakaName: '',
+    slugOverride: '',
+    dobDisplay: '',
+    dobIso: '',
+    dobError: '',
+    phoneLast4: '',
+    visitDateDisplay: isoToDobDisplay(todayIso),
+    visitDateIso: todayIso,
+    visitDateError: '',
+    status: 'active',
+    amendReason: '',
+    parentCaseId: '',
+    saveOnPdfExport: true
+  };
+  state.prescription = {
+    prichakaName: '',
+    nakshatraRashi: '',
+    consultationDate: todayIso,
+    includeAstrologer: true,
+    generalNotes: '',
+    textItems: [],
+    pdfItems: [],
+    birthDateIso: '',
+    birthDateDisplay: '',
+    birthDateError: '',
+    birthTime: '06:30',
+    birthPlace: null,
+    fatherName: '',
+    motherName: '',
+    gotra: '',
+    genderId: 'UNSPECIFIED',
+    useParchment: true,
+    includeHoroscope: false,
+    includeAshtakavarga: false
+  };
+}
+
+function hasActiveConsultDraft() {
+  const cf = state.caseForm;
+  const rx = state.prescription;
+  return Boolean(
+    state.loadedCase ||
+    (cf.yajamanaName || '').trim() ||
+    (cf.dobDisplay || '').trim() ||
+    (rx.generalNotes || '').trim() ||
+    rx.textItems.length ||
+    rx.pdfItems.length
+  );
+}
+
+function validateStep2() {
+  const cf = state.caseForm;
+  const yaj = (cf.yajamanaName || state.prescription.prichakaName || '').trim();
+  if (cf.dobDisplay && cf.dobDisplay.trim()) {
+    const dobRes = parseFlexibleDate(cf.dobDisplay, { rejectFuture: true });
+    if (!dobRes.valid) {
+      cf.dobError = dobRes.error || 'Invalid DOB — try 25/Dec/1980, 25:dec:80, or 25dec80.';
+      state.step2Error = cf.dobError;
+      return false;
+    }
+    cf.dobIso = dobRes.iso;
+    cf.dobDisplay = dobRes.slashDisplay;
+    cf.dobError = '';
+  }
+  if (cf.visitDateDisplay && cf.visitDateDisplay.trim()) {
+    const vRes = parseFlexibleDate(cf.visitDateDisplay, { rejectFuture: false });
+    if (!vRes.valid) {
+      cf.visitDateError = vRes.error || 'Invalid Visit Date — try 25/Dec/2026.';
+      state.step2Error = cf.visitDateError;
+      return false;
+    }
+    cf.visitDateIso = vRes.iso;
+    cf.visitDateDisplay = vRes.slashDisplay;
+    cf.visitDateError = '';
+    state.prescription.consultationDate = vRes.iso;
+  }
+  if (cf.saveOnPdfExport && !yaj) {
+    state.step2Error = 'Please enter Yajamāna Name to generate a Case ID and save to Case Log (or uncheck "Save to Case Log on PDF export" on Step 4).';
+    return false;
+  }
+  state.step2Error = '';
+  return true;
+}
+
+function goToConsultStep(targetStep) {
+  const n = Math.max(1, Math.min(4, Number(targetStep) || 1));
+  if (n === state.consultStep) return;
+  const isAmend = state.consultMode === 'amend' && Boolean(state.loadedCase && state.loadedCase.id);
+  // Forward validation when moving past Step 2 in new mode
+  if (!isAmend && state.consultStep === 2 && n > 2) {
+    if (!validateStep2()) {
+      rerenderIfActive();
+      return;
+    }
+  }
+  // Gentle non-blocking warning when advancing from Step 3 with 0 remedies
+  if (!isAmend && state.consultStep === 3 && n === 4) {
+    const totalSel = state.prescription.textItems.length + state.prescription.pdfItems.length;
+    if (totalSel === 0 && !state.zeroRemedyWarning) {
+      state.zeroRemedyWarning = true;
+      rerenderIfActive();
+      return;
+    }
+  }
+  state.zeroRemedyWarning = false;
+  state.step2Error = '';
+  state.consultStep = n;
+  if (n > state.consultMaxStep) state.consultMaxStep = n;
+  saveConsultDraft();
+  rerenderIfActive();
+}
+
 async function handleCsvFileSelected(file, inputEl) {
   if (!state.authorized || !file) return;
   const csv = state.csvImport;
@@ -843,7 +1088,11 @@ async function verifyAndUnlockUser(user, showErrorPopup) {
     const ref = fb.fsMod.doc(fb.db, PRACTITIONER_COL, normalizedEmail);
     const snap = await fb.fsMod.getDoc(ref);
     if (snap && snap.exists()) {
+      const pData = (typeof snap.data === 'function' ? snap.data() : null) || {};
       state.authorized = true;
+      // Read-only admin detection without modifying Firestore rules or schema.
+      // Explicitly non-admin docs (isAdmin: false or role !== 'admin') see only Consult | Case Log.
+      state.isAdmin = pData.isAdmin === true || String(pData.role || '').toLowerCase() === 'admin' || (!('role' in pData) && !('isAdmin' in pData));
       state.userEmail = normalizedEmail;
       state.userUid = String(user.uid || '').trim();
       state.userName = String(user.displayName || '').trim();
@@ -854,11 +1103,15 @@ async function verifyAndUnlockUser(user, showErrorPopup) {
       if (state.r2Library.workerUrl) {
         loadR2PdfLibrary();
       }
+      if (!state.caseHistory.loadedOnce && !state.caseHistory.loading) {
+        loadCaseHistory(true);
+      }
       return true;
     }
     // Document does not exist -> sign out immediately and deny access.
     await fb.authMod.signOut(fb.auth).catch(() => {});
     state.authorized = false;
+    state.isAdmin = false;
     state.userEmail = '';
     state.userUid = '';
     state.userName = '';
@@ -874,6 +1127,7 @@ async function verifyAndUnlockUser(user, showErrorPopup) {
     // Fail closed on missing permissions or read errors.
     await fb.authMod.signOut(fb.auth).catch(() => {});
     state.authorized = false;
+    state.isAdmin = false;
     state.userEmail = '';
     state.userUid = '';
     state.userName = '';
@@ -1250,6 +1504,8 @@ function insertRepositoryItem(item) {
     state.pdfStatus = `Inserted text remedy: ${item.title}`;
     state.pdfStatusTone = 'ok';
   }
+  state.zeroRemedyWarning = false;
+  saveConsultDraft();
   rerenderIfActive();
 }
 
@@ -1269,6 +1525,9 @@ function addCustomTextRemedy() {
     durationDays: '',
     notes: ''
   });
+  state.trayExpanded = true;
+  state.zeroRemedyWarning = false;
+  saveConsultDraft();
   rerenderIfActive();
 }
 
@@ -1910,8 +2169,11 @@ async function generatePrescriptionPdf() {
       try {
         const saved = await performSaveCase(true);
         if (saved && saved.displayId) exportedDisplayId = saved.displayId;
+        state.resetPromptVisible = true;
       } catch (saveErr) {
-        warnings.push(`Case Log save skipped (${saveErr && saveErr.message ? saveErr.message : 'write failed'})`);
+        const errCode = saveErr && saveErr.code ? `${saveErr.code} · ` : '';
+        const errMsg = saveErr && saveErr.message ? saveErr.message : 'write failed';
+        warnings.push(`Case Log save failed [${errCode}parihara_cases]: ${errMsg}`);
       }
     }
 
@@ -2165,7 +2427,9 @@ async function performSaveCase(silent = false) {
   cf.parentCaseId = '';
   cf.slugOverride = saved.yajamanaSlug;
   rx.prichakaName = yajName;
-  state.caseHistory.loadedOnce = false; // refresh next time Case History opens
+  state.caseHistory.loadedOnce = false; // refresh next time Case Log opens
+  state.resetPromptVisible = true;
+  saveConsultDraft();
   if (!silent) {
     state.pdfStatus = saved.isAmendment
       ? `Saved amendment ${saved.displayId}.`
@@ -2195,6 +2459,7 @@ async function handleSaveCaseClick() {
 
 function detachToFreshCase() {
   state.loadedCase = null;
+  state.consultMode = 'new';
   state.caseForm.amendReason = '';
   state.caseForm.parentCaseId = '';
   state.caseForm.slugOverride = '';
@@ -2205,6 +2470,7 @@ function detachToFreshCase() {
   state.prescription.consultationDate = todayIso;
   state.pdfStatus = 'Detached. Saving will create a fresh V01 case.';
   state.pdfStatusTone = 'ok';
+  saveConsultDraft();
   rerenderIfActive();
 }
 
@@ -2319,18 +2585,28 @@ function hydrateBuilderFromRevision(caseHeader, rev, cloneAsNew = false) {
 
   if (cloneAsNew) {
     state.loadedCase = null;
+    state.consultMode = 'new';
     cf.parentCaseId = caseHeader.id;
     cf.slugOverride = '';
     state.pdfStatus = `Cloned from ${caseHeader.latestDisplayId}. Saving will create a new V01 case.`;
+    state.consultStep = 2;
+    state.consultMaxStep = 4;
   } else {
+    // Preserve immutable opening identity fields (baseCaseKey, yajamanaSlug, openYm, createdAt)
     state.loadedCase = { ...caseHeader };
+    state.consultMode = 'amend';
     cf.parentCaseId = '';
     cf.slugOverride = caseHeader.yajamanaSlug || '';
     state.pdfStatus = `Loaded ${caseHeader.baseCaseKey} (${rev.displayId}) in Amend mode.`;
+    state.consultStep = 2;
+    state.consultMaxStep = 4;
   }
   state.pdfStatusTone = 'ok';
+  state.zeroRemedyWarning = false;
+  state.step2Error = '';
   state.caseHistory.revModalOpen = false;
-  state.workspaceTab = 'builder';
+  state.workspaceTab = 'consult';
+  saveConsultDraft();
   rerenderIfActive();
 }
 
@@ -2813,6 +3089,9 @@ function renderView(container) {
           const isFromR2 = item.source === 'r2';
           const pdfUrl = itemIsPdf ? getPdfUrl(item) : '';
           const hasSafeUrl = itemIsPdf && isSafePdfUrl(pdfUrl);
+          const isAdded = itemIsPdf
+            ? rx.pdfItems.some((p) => p.sourceId === item.id)
+            : rx.textItems.some((t) => t.sourceId === item.id);
           const previewConverted = !itemIsPdf && item.text_content
             ? convertPariharaText(item.text_content, item.language, activeLang)
             : '';
@@ -2820,7 +3099,7 @@ function renderView(container) {
             ? getConversionBadgeText(item.text_content, item.language, activeLang)
             : '';
           return `
-          <div class="parihara-item ${itemIsPdf ? 'is-pdf-item' : ''}">
+          <div class="parihara-item ${itemIsPdf ? 'is-pdf-item' : ''} ${isAdded ? 'is-selected-item' : ''}">
             <div class="parihara-item-main">
               <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
                 <span class="badge ${itemIsPdf ? 'pdf-type-badge' : 'badge-ok'}">${itemIsPdf ? 'PDF' : 'Text'}</span>
@@ -2839,14 +3118,14 @@ function renderView(container) {
             </div>
             <div class="parihara-item-actions">
               ${hasSafeUrl ? `<a class="btn-outline parihara-sm-btn" href="${esc(pdfUrl)}" target="_blank" rel="noopener noreferrer">Open PDF</a>` : ''}
-              <button type="button" class="btn-primary parihara-sm-btn" data-rx-insert="${esc(item.id)}">${itemIsPdf ? 'Add' : 'Insert'}</button>
+              <button type="button" class="${isAdded && itemIsPdf ? 'btn-outline rx-added-btn' : 'btn-primary'} parihara-sm-btn" data-rx-insert="${esc(item.id)}" ${itemIsPdf ? `data-rx-pdf-added="${isAdded ? '1' : '0'}"` : ''}>${itemIsPdf ? (isAdded ? '✓ Added' : 'Add') : (isAdded ? '+ Add Again' : 'Insert')}</button>
             </div>
           </div>
         `;
         }).join('')
         : (state.typeFilter === 'pdf' && state.repoLoadedOnce && typeCounts.pdf === 0
-          ? `<p class="muted">0 PDF entries loaded yet (${state.repoRawCount} text/Firestore doc(s) in <code>${esc(REPOSITORY_COL)}</code>). Connect your <strong>R2 PDF Library</strong> above to auto-load all PDFs directly from Cloudflare R2, or add one manually under <strong>Add / Manage Parihara</strong>.</p>`
-          : '<p class="muted">No matching remedies found. Try another search or add a new Parihara.</p>');
+          ? `<p class="muted">0 PDF entries loaded yet (${state.repoRawCount} text/Firestore doc(s) in <code>${esc(REPOSITORY_COL)}</code>). Connect your <strong>R2 PDF Library</strong> above to auto-load all PDFs directly from Cloudflare R2${state.isAdmin ? ', or add one under the <strong>Repository</strong> tab' : ''}.</p>`
+          : '<p class="muted">No matching remedies found. Try another search.</p>');
 
   const textItemsHtml = rx.textItems.map((it, idx) => {
     const isManual = it.customContent !== null && it.customContent !== undefined;
@@ -3032,209 +3311,99 @@ function renderView(container) {
     </div>
   ` : '';
 
+  // Normalize legacy 'builder' value and enforce admin gating for 'repository'
+  if (state.workspaceTab === 'builder') state.workspaceTab = 'consult';
+  if (state.workspaceTab === 'repository' && !state.isAdmin) state.workspaceTab = 'consult';
+  const activeTab = state.workspaceTab;
+
+  const hasBirth = hasRxBirthDetails(rx);
+  const orderSteps = ['Prescribed Parihara'];
+  if (rx.includeHoroscope && hasBirth) orderSteps.push('Horoscope');
+  if (rx.includeAshtakavarga && hasBirth) orderSteps.push('Ashtakavarga');
+  if (rx.pdfItems.length) orderSteps.push(`Attached PDF${rx.pdfItems.length > 1 ? 's' : ''} (${rx.pdfItems.length})`);
+
+  let mainBodyHtml = '';
+  if (activeTab === 'history') {
+    mainBodyHtml = caseHistoryBodyHtml;
+  } else if (activeTab === 'repository' && state.isAdmin) {
+    const repoCounts = countRemedyTypes(state.repository);
+    const repoFiltered = filterRepository(state.repository, state.repoSearchQuery || '', 'ALL', state.drawerTypeFilter);
+    mainBodyHtml = renderRepositoryViewHtml({
+      state,
+      counts: repoCounts,
+      drawerFiltered: repoFiltered,
+      allCats: getAllCategories(),
+      LANGUAGES,
+      r2LibraryBarHtml,
+      isPdfRemedy,
+      getPdfUrl,
+      isSafePdfUrl,
+      langLabel,
+      esc
+    });
+  } else {
+    let stepHtml = '';
+    if (state.consultStep === 1) {
+      stepHtml = renderStep1Html({ state, esc, caseStatusLabel, isoToDobReadable });
+    } else if (state.consultStep === 2) {
+      stepHtml = renderStep2Html({
+        state,
+        idInfo,
+        astroSummary,
+        statusOptionsHtml,
+        hasRxBirthDetails,
+        isoToDobDisplay,
+        isoToDobReadable,
+        esc
+      });
+    } else if (state.consultStep === 3) {
+      stepHtml = renderStep3Html({
+        state,
+        combinedCatalog,
+        typeCounts,
+        filtered,
+        catChips,
+        r2LibraryBarHtml,
+        r2BasePromptHtml,
+        resultsHtml,
+        textItemsHtml,
+        pdfItemsHtml,
+        esc
+      });
+    } else {
+      stepHtml = renderStep4Html({
+        state,
+        idInfo,
+        hasBirth,
+        orderSteps,
+        statusOptionsHtml,
+        exportName: getPrivacySafeExportName(),
+        isoToDobReadable,
+        esc
+      });
+    }
+    mainBodyHtml = `
+      <div class="rx-consult-wrap ${state.consultStep < 4 ? 'has-sticky-footer' : ''}">
+        ${renderProgressShellHtml({ state, idInfo, esc })}
+        ${stepHtml}
+        ${renderStickyFooterHtml({ state, idInfo, esc })}
+      </div>
+    `;
+  }
+
   container.innerHTML = `
-    <div class="card">
-      <div class="row between" style="gap:10px;align-items:flex-start;flex-wrap:wrap">
+    <div class="card rx-workspace-header">
+      <div class="row between" style="gap:10px;align-items:center;flex-wrap:wrap">
         <div>
-          <h2 style="margin:0 0 4px">Parihara Repository &amp; Prescription</h2>
-          <div class="muted">Authorized practitioner workspace · ${esc(state.userEmail)}</div>
+          <h2 style="margin:0 0 2px">Parihara &amp; Advice</h2>
+          <div class="muted" style="font-size:0.8rem">${esc(state.userEmail)}${state.isAdmin ? ' · Admin' : ' · Practitioner'}</div>
         </div>
-        <div class="row" style="gap:8px">
-          <button type="button" id="rxOpenDrawerBtn" class="btn-primary">Add / Manage Parihara</button>
-        </div>
-      </div>
-      <div class="case-workspace-tabs" role="tablist" aria-label="Prescription workspace tabs">
-        <button type="button" role="tab" id="rxTabBuilder" class="case-tab-btn ${!isHistoryTab ? 'is-active' : ''}" aria-selected="${!isHistoryTab}">Builder</button>
-        <button type="button" role="tab" id="rxTabHistory" class="case-tab-btn ${isHistoryTab ? 'is-active' : ''}" aria-selected="${isHistoryTab}">Case History${ch.cases.length ? ` (${ch.cases.length})` : ''}</button>
+        ${renderTopSwitchHtml({ activeTab, isAdmin: state.isAdmin, caseCount: ch.cases.length })}
       </div>
     </div>
 
-    ${isHistoryTab ? caseHistoryBodyHtml : `
-    <div class="card">
-      <div class="row between" style="margin-bottom:8px;flex-wrap:wrap;gap:8px">
-        <h3 style="margin:0">Case &amp; Yajamana Details</h3>
-        <button type="button" id="rxEditAstroBtn" class="link-btn">Edit Default Astrologer Details</button>
-      </div>
+    ${mainBodyHtml}
 
-      ${idInfo.isAmend ? `
-        <div class="case-amend-banner">
-          <div>
-            <strong>Editing ${esc(idInfo.baseKey)}</strong>
-            <div style="font-size:0.82rem">Saving creates immutable snapshot <strong>${esc(idInfo.nextVersionKey)}</strong> (${esc(idInfo.previewId)})</div>
-          </div>
-          <button type="button" id="rxDetachCaseBtn" class="btn-outline parihara-sm-btn">Detach / Start Fresh Case</button>
-        </div>
-      ` : ''}
-
-      <div class="grid-2">
-        <label class="field">Yajamana Name *
-          <input type="text" id="rxYajamanaName" class="input" value="${esc(cf.yajamanaName || rx.prichakaName)}" placeholder="Enter Yajamana name (English, KN, TE, or DEVA)" />
-        </label>
-        <label class="field">Prucchaka Name (optional, if different)
-          <input type="text" id="rxPrucchakaName" class="input" value="${esc(cf.prucchakaName)}" placeholder="Leave blank if same as Yajamana" />
-        </label>
-      </div>
-
-      <div class="case-id-preview-row">
-        <span class="case-id-chip" id="rxCaseIdPreview">ID Preview: <strong>${esc(idInfo.previewId)}</strong></span>
-        ${!idInfo.isAmend ? `
-          <label class="case-slug-override-wrap">
-            <span class="muted" style="font-size:0.74rem">Part 1 Override:</span>
-            <input type="text" id="rxCaseSlugOverride" class="input case-slug-override-input" maxlength="12" value="${esc(cf.slugOverride)}" placeholder="${esc(idInfo.slug)}" aria-label="Case ID Part 1 override" />
-          </label>
-        ` : `<span class="muted" style="font-size:0.76rem">Part 1 &amp; Open YYYYMM are locked for this case.</span>`}
-      </div>
-
-      <div class="grid-2" style="margin-top:8px">
-        <label class="field">Visit Date
-          <input type="text" id="rxVisitDate" class="input" inputmode="text" value="${esc(cf.visitDateDisplay)}" placeholder="e.g. 25/Dec/2026 or 25dec26" />
-          <span id="rxVisitDateHint" class="dob-hint ${cf.visitDateError ? 'is-err' : (cf.visitDateIso ? 'is-ok' : '')}">${esc(cf.visitDateError || (cf.visitDateIso ? `Parsed: ${isoToDobReadable(cf.visitDateIso)}` : ''))}</span>
-        </label>
-        <label class="field">Date of Birth (optional)
-          <input type="text" id="rxCaseDob" class="input" inputmode="text" autocomplete="bday" value="${esc(cf.dobDisplay)}" placeholder="e.g. 25/Dec/1980 or 25dec80" />
-          <span id="rxCaseDobHint" class="dob-hint ${cf.dobError ? 'is-err' : (cf.dobIso ? 'is-ok' : '')}">${esc(cf.dobError || (cf.dobIso ? `Parsed: ${isoToDobReadable(cf.dobIso)}` : ''))}</span>
-        </label>
-        <label class="field">Phone Last 4 (optional)
-          <input type="text" id="rxPhoneLast4" class="input" inputmode="numeric" maxlength="4" value="${esc(cf.phoneLast4)}" placeholder="e.g. 4821" />
-        </label>
-        <label class="field">Case Status
-          <select id="rxCaseStatus" class="input">${statusOptionsHtml(cf.status)}</select>
-        </label>
-        <label class="field">Janma Nakshatra / Rashi (optional)
-          <input type="text" id="rxNakshatraRashi" class="input" value="${esc(rx.nakshatraRashi)}" placeholder="e.g. Rohini / Vrishabha" />
-        </label>
-        ${idInfo.isAmend ? `
-          <label class="field">Amendment Reason
-            <input type="text" id="rxAmendReason" class="input" value="${esc(cf.amendReason)}" placeholder="e.g. Follow-up after 48 days japa" />
-          </label>
-        ` : `
-          <div class="field">
-            <span>Astrologer Header</span>
-            <div class="parihara-astro-box">
-              <span>${esc(astroSummary)}</span>
-              <label class="row" style="gap:8px;margin-top:6px;font-weight:500;cursor:pointer">
-                <input type="checkbox" id="rxIncludeAstro" ${rx.includeAstrologer ? 'checked' : ''} />
-                Include Astrologer Details in PDF
-              </label>
-            </div>
-          </div>
-        `}
-      </div>
-      ${idInfo.isAmend ? `
-        <div class="parihara-astro-box" style="margin-top:8px">
-          <span>${esc(astroSummary)}</span>
-          <label class="row" style="gap:8px;margin-top:6px;font-weight:500;cursor:pointer">
-            <input type="checkbox" id="rxIncludeAstro" ${rx.includeAstrologer ? 'checked' : ''} />
-            Include Astrologer Details in PDF
-          </label>
-        </div>
-      ` : ''}
-
-      <div class="rx-birth-box">
-        <div class="rx-birth-header">
-          <div>
-            <strong style="color:var(--maroon);font-size:0.88rem">Optional Birth Chart Link (for Horoscope &amp; Ashtakavarga)</strong>
-            <div class="muted" style="font-size:0.77rem">${hasRxBirthDetails(rx) ? `Linked: ${esc(isoToDobReadable(rx.birthDateIso) || rx.birthDateIso)} · ${esc(rx.birthTime)} · ${esc(rx.birthPlace.name)}` : 'Load your active horoscope or enter birth details below.'}</div>
-          </div>
-          <button type="button" id="rxLoadHoroscopeBtn" class="btn-outline parihara-sm-btn">Load from Active Horoscope</button>
-        </div>
-        <div class="grid-2">
-          <label class="field">Birth Date (optional)
-            <input type="text" id="rxBirthDate" class="input" inputmode="text" autocomplete="bday" value="${esc(rx.birthDateDisplay || (rx.birthDateIso ? isoToDobDisplay(rx.birthDateIso) : ''))}" placeholder="e.g. 25/Dec/1980 or 25dec80" />
-            <span id="rxBirthDateHint" class="dob-hint ${rx.birthDateError ? 'is-err' : (rx.birthDateIso ? 'is-ok' : '')}">${esc(rx.birthDateError || (rx.birthDateIso ? `Parsed: ${isoToDobReadable(rx.birthDateIso)}` : ''))}</span>
-          </label>
-          <label class="field">Birth Time (1-min precision)
-            <input type="time" id="rxBirthTime" class="input" step="60" value="${esc(rx.birthTime || '06:30')}" />
-          </label>
-        </div>
-        <div class="loc-combobox" style="margin-top:8px">
-          <label class="field">Birth Location (search city/town worldwide)
-            <input type="text" id="rxPlaceSearch" class="input" autocomplete="off" value="${esc(rx.birthPlace ? rx.birthPlace.name : '')}" placeholder="Search e.g. Bengaluru, Udupi, Tirupati, London..." />
-          </label>
-          ${rx.birthPlace ? `<div class="muted" style="font-size:0.76rem;margin-top:4px">📍 ${esc(rx.birthPlace.name)} (${esc(Number(rx.birthPlace.latitude).toFixed(4))}, ${esc(Number(rx.birthPlace.longitude).toFixed(4))}, UTC${Number(rx.birthPlace.tzOffsetHours) >= 0 ? '+' : ''}${esc(rx.birthPlace.tzOffsetHours)})</div>` : ''}
-          <div id="rxPlaceResults" class="loc-suggestions"></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="row between" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
-        <h3 style="margin:0">Search &amp; Insert Remedies</h3>
-        <div class="row" style="gap:8px;align-items:center">
-          <span class="muted">${filtered.length} of ${combinedCatalog.length}</span>
-          <button type="button" id="rxBuilderRefreshBtn" class="btn-outline parihara-sm-btn" ${(state.repoLoading || r2.loading) ? 'disabled' : ''}>${(state.repoLoading || r2.loading) ? 'Loading…' : 'Refresh'}</button>
-        </div>
-      </div>
-      ${typeFilterPills}
-      ${r2LibraryBarHtml}
-      ${r2BasePromptHtml}
-      <input type="search" id="rxSearchInput" class="input" style="margin-top:8px" value="${esc(state.searchQuery)}" placeholder="Search by title, category, or tag (e.g. Shani, Health, Rohini)..." />
-      <div class="preset-row" style="margin-top:8px">${catChips}</div>
-      <div id="rxSearchResults" class="parihara-results">${resultsHtml}</div>
-    </div>
-
-    <div class="card">
-      <div class="row between" style="margin-bottom:8px">
-        <h3 style="margin:0">Prescribed Text Remedies (${rx.textItems.length})</h3>
-        <button type="button" id="rxAddCustomBtn" class="btn-outline parihara-sm-btn">+ Custom Remedy</button>
-      </div>
-      ${textItemsHtml || '<p class="muted">Click <strong>Insert</strong> on any text remedy above to add and customize it here.</p>'}
-      <label class="field" style="margin-top:10px">Case Notes / Follow-up Guidance (optional)
-        <textarea id="rxGeneralNotes" class="input parihara-textarea" rows="2" placeholder="Optional overall advice shown on the prescription cover page...">${esc(rx.generalNotes)}</textarea>
-      </label>
-    </div>
-
-    <div class="card">
-      <h3 style="margin:0 0 8px">Attached Parihara PDFs (${rx.pdfItems.length})</h3>
-      ${pdfItemsHtml || '<p class="muted">Click <strong>Insert</strong> on any PDF remedy above to merge its pages after the A4 cover sheet.</p>'}
-    </div>
-
-    <div class="card">
-      ${(() => {
-        const hasBirth = hasRxBirthDetails(rx);
-        const orderSteps = ['Prescribed Parihara'];
-        if (rx.includeHoroscope && hasBirth) orderSteps.push('Horoscope');
-        if (rx.includeAshtakavarga && hasBirth) orderSteps.push('Ashtakavarga');
-        if (rx.pdfItems.length) orderSteps.push(`Attached PDF${rx.pdfItems.length > 1 ? 's' : ''} (${rx.pdfItems.length})`);
-        return `
-      <div class="rx-include-box">
-        <label class="rx-include-row ${!hasBirth ? 'is-disabled' : ''}">
-          <input type="checkbox" id="rxIncludeHoroscope" ${rx.includeHoroscope && hasBirth ? 'checked' : ''} ${!hasBirth ? 'disabled' : ''} />
-          <span>Include Single-Page Horoscope
-            <span class="rx-include-sub">${hasBirth ? `Ready: ${esc(isoToDobReadable(rx.birthDateIso) || rx.birthDateIso)} · ${esc(rx.birthTime)} · ${esc(rx.birthPlace.name)}` : 'Enter Birth Date, Time, and Place above (or load active horoscope) to enable.'}</span>
-          </span>
-        </label>
-        <label class="rx-include-row ${!hasBirth ? 'is-disabled' : ''}">
-          <input type="checkbox" id="rxIncludeAshtakavarga" ${rx.includeAshtakavarga && hasBirth ? 'checked' : ''} ${!hasBirth ? 'disabled' : ''} />
-          <span>Include Ashtakavarga (SAV &amp; BAV)
-            <span class="rx-include-sub">${hasBirth ? 'Dedicated A4 page highlighting high-bindu (≥ 30) and low-bindu (< 25) houses plus 7-planet BAV table.' : 'Enter Birth Date, Time, and Place above (or load active horoscope) to enable.'}</span>
-          </span>
-        </label>
-        <label class="rx-include-row">
-          <input type="checkbox" id="rxSaveToCaseLog" ${cf.saveOnPdfExport ? 'checked' : ''} />
-          <span>Save to Case Log on PDF export
-            <span class="rx-include-sub">Automatically creates/amends an immutable snapshot when Yajamana Name is entered.</span>
-          </span>
-        </label>
-        <div class="rx-order-pills" id="rxPdfOrderStrip">
-          <span>PDF Order:</span>
-          ${orderSteps.map((label, idx) => `${idx > 0 ? '<span class="rx-order-arrow">→</span>' : ''}<span class="rx-order-pill">${idx + 1}. ${esc(label)}</span>`).join('')}
-        </div>
-      </div>`;
-      })()}
-      ${state.pdfStatus ? `<div class="parihara-alert ${state.pdfStatusTone === 'error' ? 'is-error' : state.pdfStatusTone === 'ok' ? 'is-ok' : ''}" style="margin-bottom:10px">${esc(state.pdfStatus)}</div>` : ''}
-      <div class="row between" style="gap:10px;flex-wrap:wrap">
-        <div class="muted">Exports as <strong>${esc(getPrivacySafeExportName())}</strong></div>
-        <div class="row" style="gap:8px;flex-wrap:wrap">
-          <button type="button" id="rxWhatsAppBtn" class="btn-outline parihara-sm-btn">WhatsApp Preview</button>
-          <button type="button" id="rxSaveCaseBtn" class="btn-primary" ${state.caseSaving ? 'disabled' : ''}>${state.caseSaving ? 'Saving…' : (idInfo.isAmend ? 'Save Amendment' : 'Save Case')}</button>
-          <button type="button" id="rxGeneratePdfBtn" class="btn-gold" ${state.generatingPdf ? 'disabled' : ''}>${state.generatingPdf ? 'Generating PDF…' : 'Generate Prescription PDF'}</button>
-        </div>
-      </div>
-    </div>
-    `}
-
-    ${renderDrawerHtml()}
     ${renderCsvPreviewModalHtml()}
     ${revModalHtml}
     ${waModalHtml}
@@ -3259,14 +3428,117 @@ function bindViewEvents(container) {
     }
   };
 
-  // Workspace Tabs (Builder / Case History)
-  const tabBuilder = container.querySelector('#rxTabBuilder');
+  // Top Sub-View Switch (Consult | Case Log | Repository)
+  const tabConsult = container.querySelector('#rxTabConsult');
   const tabHistory = container.querySelector('#rxTabHistory');
-  if (tabBuilder) tabBuilder.onclick = () => { state.workspaceTab = 'builder'; renderView(container); };
+  const tabRepo = container.querySelector('#rxTabRepository');
+  if (tabConsult) tabConsult.onclick = () => { state.workspaceTab = 'consult'; renderView(container); };
   if (tabHistory) tabHistory.onclick = () => {
     state.workspaceTab = 'history';
     renderView(container);
     if (!state.caseHistory.loadedOnce && !state.caseHistory.loading) loadCaseHistory(true);
+  };
+  if (tabRepo && state.isAdmin) tabRepo.onclick = () => {
+    state.workspaceTab = 'repository';
+    state.drawerError = '';
+    state.drawerSuccess = '';
+    renderView(container);
+  };
+
+  // Consult Wizard Progress & Step Navigation
+  const stepBackTop = container.querySelector('#rxStepBackTopBtn');
+  if (stepBackTop) stepBackTop.onclick = () => goToConsultStep(state.consultStep - 1);
+  const footerBack = container.querySelector('#rxFooterBackBtn');
+  if (footerBack) footerBack.onclick = () => goToConsultStep(state.consultStep - 1);
+  const footerNext = container.querySelector('#rxFooterNextBtn');
+  if (footerNext) footerNext.onclick = () => goToConsultStep(state.consultStep + 1);
+  container.querySelectorAll('[data-rx-step]').forEach((btn) => {
+    btn.onclick = () => goToConsultStep(Number(btn.dataset.rxStep));
+  });
+  container.querySelectorAll('[data-rx-jump-step]').forEach((btn) => {
+    btn.onclick = () => {
+      const target = Number(btn.dataset.rxJumpStep);
+      state.zeroRemedyWarning = false;
+      state.step2Error = '';
+      state.consultStep = target;
+      saveConsultDraft();
+      renderView(container);
+    };
+  });
+
+  // Start Fresh / Clear Draft
+  const clearDraftBtn = container.querySelector('#rxClearDraftBtn');
+  if (clearDraftBtn) clearDraftBtn.onclick = () => {
+    if (hasActiveConsultDraft() && !window.confirm('Clear the current consultation draft and start fresh?')) return;
+    clearConsultDraft(1);
+    renderView(container);
+  };
+  const confirmResetBtn = container.querySelector('#rxConfirmResetBtn');
+  if (confirmResetBtn) confirmResetBtn.onclick = () => {
+    clearConsultDraft(1);
+    renderView(container);
+  };
+
+  // Step 1 Cards & 1-Tap Recent Case Recall
+  const startNewBtn = container.querySelector('#rxStartNewConsultBtn');
+  if (startNewBtn) startNewBtn.onclick = () => {
+    state.consultMode = 'new';
+    state.step2Error = '';
+    state.consultStep = 2;
+    state.consultMaxStep = Math.max(state.consultMaxStep, 2);
+    saveConsultDraft();
+    renderView(container);
+  };
+  const openCaseLog = () => {
+    state.workspaceTab = 'history';
+    renderView(container);
+    if (!state.caseHistory.loadedOnce && !state.caseHistory.loading) loadCaseHistory(true);
+  };
+  const openCaseLogBtn = container.querySelector('#rxOpenCaseLogBtn');
+  if (openCaseLogBtn) openCaseLogBtn.onclick = openCaseLog;
+  const seeAllCasesLink = container.querySelector('#rxSeeAllCasesLink');
+  if (seeAllCasesLink) seeAllCasesLink.onclick = openCaseLog;
+  container.querySelectorAll('[data-rx-recall-case]').forEach((btn) => {
+    btn.onclick = () => {
+      const c = state.caseHistory.cases.find((x) => x.id === btn.dataset.rxRecallCase);
+      if (c) handleLoadCaseForAmend(c, false);
+    };
+  });
+
+  // Step 3 Selected Tray & Zero-Remedy Confirmation
+  const trayToggleBtn = container.querySelector('#rxTrayToggleBtn');
+  if (trayToggleBtn) trayToggleBtn.onclick = () => {
+    state.trayExpanded = !state.trayExpanded;
+    renderView(container);
+  };
+  const proceedZeroBtn = container.querySelector('#rxProceedZeroBtn');
+  if (proceedZeroBtn) proceedZeroBtn.onclick = () => {
+    state.zeroRemedyWarning = false;
+    state.consultStep = 4;
+    state.consultMaxStep = 4;
+    saveConsultDraft();
+    renderView(container);
+  };
+  const dismissZeroBtn = container.querySelector('#rxDismissZeroBtn');
+  if (dismissZeroBtn) dismissZeroBtn.onclick = () => {
+    state.zeroRemedyWarning = false;
+    renderView(container);
+  };
+
+  // Repository Tab: Export CSV Backup & Search
+  const exportBackupBtn = container.querySelector('#rxExportCsvBackupBtn');
+  if (exportBackupBtn) exportBackupBtn.onclick = exportRepositoryCsvBackup;
+  const repoSearchInput = container.querySelector('#rxRepoSearchInput');
+  if (repoSearchInput) repoSearchInput.oninput = () => {
+    state.repoSearchQuery = repoSearchInput.value;
+    const start = repoSearchInput.selectionStart;
+    const end = repoSearchInput.selectionEnd;
+    renderView(container);
+    const nextEl = container.querySelector('#rxRepoSearchInput');
+    if (nextEl) {
+      nextEl.focus();
+      try { nextEl.setSelectionRange(start, end); } catch { /* ignore */ }
+    }
   };
 
   const refreshIdPreview = () => {
@@ -3276,7 +3548,10 @@ function bindViewEvents(container) {
 
   const bindText = (id, setter) => {
     const el = container.querySelector(id);
-    if (el) el.oninput = () => setter(el.value);
+    if (el) el.oninput = () => {
+      setter(el.value);
+      saveConsultDraft();
+    };
   };
   bindText('#rxYajamanaName', (v) => {
     state.caseForm.yajamanaName = v;
@@ -3650,6 +3925,15 @@ function bindViewEvents(container) {
   container.querySelectorAll('[data-rx-insert]').forEach((btn) => {
     btn.onclick = () => {
       const item = getCombinedCatalog().find((r) => r.id === btn.dataset.rxInsert);
+      if (!item) return;
+      if (isPdfRemedy(item) && btn.dataset.rxPdfAdded === '1') {
+        state.prescription.pdfItems = state.prescription.pdfItems.filter((p) => p.sourceId !== item.id);
+        state.pdfStatus = `Removed PDF: ${item.title}`;
+        state.pdfStatusTone = 'muted';
+        saveConsultDraft();
+        renderView(container);
+        return;
+      }
       insertRepositoryItem(item);
     };
   });
@@ -3687,6 +3971,7 @@ function bindViewEvents(container) {
       } else {
         item[field] = el.value;
       }
+      saveConsultDraft();
     };
   });
 
@@ -3696,6 +3981,7 @@ function bindViewEvents(container) {
       const item = state.prescription.textItems.find((t) => t.uid === uid);
       if (item) {
         item.customContent = null;
+        saveConsultDraft();
         renderView(container);
       }
     };
@@ -3715,6 +4001,7 @@ function bindViewEvents(container) {
       item.customContent = null;
       state.pdfStatus = `Refreshed "${item.title}" from master catalog.`;
       state.pdfStatusTone = 'ok';
+      saveConsultDraft();
       renderView(container);
     };
   });
@@ -3722,6 +4009,7 @@ function bindViewEvents(container) {
   container.querySelectorAll('[data-rx-tremove]').forEach((btn) => {
     btn.onclick = () => {
       state.prescription.textItems = state.prescription.textItems.filter((t) => t.uid !== btn.dataset.rxTremove);
+      saveConsultDraft();
       renderView(container);
     };
   });
@@ -3729,6 +4017,7 @@ function bindViewEvents(container) {
   container.querySelectorAll('[data-rx-tmove]').forEach((btn) => {
     btn.onclick = () => {
       moveItem(state.prescription.textItems, Number(btn.dataset.rxIdx), Number(btn.dataset.rxTmove));
+      saveConsultDraft();
       renderView(container);
     };
   });
@@ -3736,6 +4025,7 @@ function bindViewEvents(container) {
   container.querySelectorAll('[data-rx-premove]').forEach((btn) => {
     btn.onclick = () => {
       state.prescription.pdfItems = state.prescription.pdfItems.filter((p) => p.uid !== btn.dataset.rxPremove);
+      saveConsultDraft();
       renderView(container);
     };
   });
@@ -3743,6 +4033,7 @@ function bindViewEvents(container) {
   container.querySelectorAll('[data-rx-pmove]').forEach((btn) => {
     btn.onclick = () => {
       moveItem(state.prescription.pdfItems, Number(btn.dataset.rxIdx), Number(btn.dataset.rxPmove));
+      saveConsultDraft();
       renderView(container);
     };
   });
@@ -3975,6 +4266,7 @@ window.ArunodayaParihara = {
   }
 };
 
+loadConsultDraft();
 wireModalButtons();
 // Quietly restore an existing signed-in practitioner session if online.
 // Makes zero Firestore reads when no user is signed in.

@@ -62,7 +62,9 @@ data class PariharaItem(
     val type: PariharaType = PariharaType.TEXT,
     val textContent: String = "",
     val pdfUrl: String = "",
-    val rawPdfKey: String = ""
+    val rawPdfKey: String = "",
+    val source: String = "firestore",
+    val fileSizeBytes: Long = 0L
 )
 
 data class PrescribedTextItem(

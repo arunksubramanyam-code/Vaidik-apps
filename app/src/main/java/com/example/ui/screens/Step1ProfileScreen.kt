@@ -54,23 +54,28 @@ fun Step1ProfileScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Section Header: 9 Muhurtha Profiles
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // Canonical Shastric Muhurtha Taxonomy Selector (5 groups + Quick Access)
+        item(key = "muhurtha_taxonomy_selector") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Step 1 · Select Muhurtha Profile",
+                    text = "Step 1 · Choose Category & Event",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Choose one of the 10 Shastric Muhurtha modes, each with dedicated KP CSL, house-purity, Panchaka & Panchanga rules.",
+                    text = "Browse the Ṣoḍaśa Saṁskāras and canonical categories. All 21 Shastric rules and the Dosha Nullification Shield stay active.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(4.dp))
+                MuhurthaTaxonomySelector(
+                    selectedProfileId = state.selectedProfileId,
+                    onSelectProfile = onSelectProfile
                 )
             }
         }
 
-        // 9 Profile Selector Cards (compact 2-up rows)
+        // Direct 10-profile engine cards (kept accessible for quick switching & tests)
         items(MuhurthaProfiles.ALL.chunked(2)) { pair ->
             Row(
                 modifier = Modifier.fillMaxWidth(),

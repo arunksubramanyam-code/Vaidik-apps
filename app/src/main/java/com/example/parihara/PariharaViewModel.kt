@@ -54,6 +54,11 @@ data class PariharaUiState(
     val repoLoadedOnce: Boolean = false,
     val repoError: String = "",
     val r2BaseUrl: String = "",
+    val r2WorkerUrl: String = "",
+    val isLoadingR2: Boolean = false,
+    val r2LoadedOnce: Boolean = false,
+    val r2Error: String = "",
+    val r2Items: List<PariharaItem> = emptyList(),
     val repository: List<PariharaItem> = emptyList(),
     val searchQuery: String = "",
     val categoryFilter: String = "ALL",
@@ -114,14 +119,27 @@ data class PariharaUiState(
     val hasBirthDetails: Boolean
         get() = birthDateIso.isNotBlank() && birthPlace != null
 
+    val combinedRepository: List<PariharaItem>
+        get() {
+            if (r2Items.isEmpty()) return repository
+            val seenUrls = repository
+                .filter { PariharaHelpers.isPdfRemedy(it) }
+                .mapNotNull { PariharaHelpers.getPdfUrl(it, r2BaseUrl).lowercase(Locale.ROOT).takeIf(String::isNotBlank) }
+                .toSet()
+            return repository + r2Items.filter { item ->
+                val url = PariharaHelpers.getPdfUrl(item, r2BaseUrl).lowercase(Locale.ROOT)
+                url.isBlank() || url !in seenUrls
+            }
+        }
+
     val typeCounts: PariharaHelpers.RemedyTypeCounts
-        get() = PariharaHelpers.countRemedyTypes(repository)
+        get() = PariharaHelpers.countRemedyTypes(combinedRepository)
 
     val filteredRepository: List<PariharaItem>
-        get() = PariharaHelpers.filterRepository(repository, searchQuery, categoryFilter, typeFilter)
+        get() = PariharaHelpers.filterRepository(combinedRepository, searchQuery, categoryFilter, typeFilter)
 
     val unresolvedBarePdfCount: Int
-        get() = repository.count {
+        get() = combinedRepository.count {
             PariharaHelpers.isPdfRemedy(it) &&
                 !PariharaHelpers.isSafePdfUrl(PariharaHelpers.getPdfUrl(it, r2BaseUrl)) &&
                 it.rawPdfKey.isNotBlank()
@@ -325,10 +343,84 @@ class PariharaViewModel : ViewModel() {
         loadRepository(context)
     }
 
+    private fun readR2WorkerUrl(context: Context): String = runCatching {
+        val raw = context.getSharedPreferences("arunodaya_parihara_prefs", Context.MODE_PRIVATE)
+            .getString("r2_worker_url", "")
+            .orEmpty()
+        R2PdfLibraryClient.normalizeWorkerBaseUrl(raw)
+    }.getOrDefault("")
+
+    fun updateR2WorkerUrl(context: Context, rawUrl: String) {
+        val cleaned = R2PdfLibraryClient.normalizeWorkerBaseUrl(rawUrl)
+        if (cleaned.isNotEmpty() && !PariharaHelpers.isSafePdfUrl(cleaned)) {
+            _uiState.update {
+                it.copy(
+                    r2Error = "R2 Worker URL must be a valid public https:// URL (e.g. https://arunodaya-r2-pdf-library.workers.dev)."
+                )
+            }
+            return
+        }
+        runCatching {
+            context.getSharedPreferences("arunodaya_parihara_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .apply {
+                    if (cleaned.isNotEmpty()) putString("r2_worker_url", cleaned) else remove("r2_worker_url")
+                }
+                .apply()
+        }
+        _uiState.update { it.copy(r2WorkerUrl = cleaned, r2Error = "") }
+        loadR2Library(context)
+    }
+
+    fun loadR2Library(context: Context) {
+        if (!_uiState.value.isAuthorized) return
+        val baseUrl = _uiState.value.r2WorkerUrl.ifBlank { readR2WorkerUrl(context) }
+        if (baseUrl.isBlank()) {
+            _uiState.update {
+                it.copy(r2WorkerUrl = "", r2Items = emptyList(), r2Error = "", r2LoadedOnce = false, isLoadingR2 = false)
+            }
+            return
+        }
+        _uiState.update { it.copy(r2WorkerUrl = baseUrl, isLoadingR2 = true, r2Error = "") }
+        viewModelScope.launch {
+            R2PdfLibraryClient.fetchPdfList(baseUrl)
+                .onSuccess { items ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingR2 = false,
+                            r2LoadedOnce = true,
+                            r2Items = items,
+                            r2Error = ""
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingR2 = false,
+                            r2LoadedOnce = true,
+                            r2Error = "${err.message ?: "Unable to fetch R2 PDF list."} (Check Worker URL, PARIHARA_PDFS binding, and CORS.)"
+                        )
+                    }
+                }
+        }
+    }
+
     fun loadRepository(context: Context) {
         if (!_uiState.value.isAuthorized) return
         val effectiveStoredBase = _uiState.value.r2BaseUrl.ifBlank { readR2BaseUrl(context) }
-        _uiState.update { it.copy(isLoadingRepo = true, repoError = "", r2BaseUrl = effectiveStoredBase) }
+        val effectiveWorker = _uiState.value.r2WorkerUrl.ifBlank { readR2WorkerUrl(context) }
+        _uiState.update {
+            it.copy(
+                isLoadingRepo = true,
+                repoError = "",
+                r2BaseUrl = effectiveStoredBase,
+                r2WorkerUrl = effectiveWorker
+            )
+        }
+        if (effectiveWorker.isNotBlank() && !_uiState.value.isLoadingR2) {
+            loadR2Library(context)
+        }
         viewModelScope.launch {
             runCatching { PariharaFirebase.loadRepository(context, effectiveStoredBase) }
                 .onSuccess { list ->

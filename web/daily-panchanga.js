@@ -234,6 +234,12 @@
 
   function buildWhatsAppText(p, lang) {
     const l = lang || p.lang || 'kn';
+    const engineStamp = p.engineLabel ? `${p.engineLabel}` : 'Dṛg Gaṇita';
+    const monthStamp = p.monthSystem === 'sauramana' ? (l === 'kn' ? 'ಸೌರಮಾನ' : 'Sauramāna') : '';
+    const modeFooter = monthStamp ? `${engineStamp} · ${monthStamp}` : engineStamp;
+    const bannerBlock = (p.bannerSummaryText && String(p.bannerSummaryText).trim())
+      ? `\n${p.bannerSummaryText.trim()}\n`
+      : '';
     if (l === 'kn') {
       return [
         '🔯ಶ್ರೀಮಾತಾ🔯',
@@ -248,11 +254,13 @@
         '_ಏತತ್ಪಂಚ ಶುಭಂ ಚೈವ_',
         '_ಪಂಚಾಂಗಂ ಶುದ್ಧಿ ಮದ್ಭವೇತ್ ||_',
         '',
-        `_${p.locationName}_`,
+        `_${p.locationName}_ · ${p.dateIso} (${modeFooter})`,
         `ಸೂ-ಉ (*${p.sunriseLabel}*)`,
         `ಸೂ-ಅ (*${p.sunsetLabel}*)`,
+        p.moonriseShortLine ? p.moonriseShortLine : null,
         '',
         `ಶ್ರೀ ಮನ್ನೃಪ ಶಾಲಿವಾಹನ ಶಕವರ್ಷ ಗತಶಾಲಿ (${p.gataShali}) ವರ್ತಮಾನಶಾಲಿ (${p.vartamanaShali}) ಗತಕಲಿ (${p.gataKali}) ವರ್ತಮಾನಕಲಿ (${p.vartamanaKali}) ಸ್ವಸ್ತಿ ಶ್ರೀಮತು ಶ್ರೀ ${p.samvatsaraKn} ನಾಮ ಸಂವತ್ಸರ ${p.ayanaKn} ${p.rituKn} ಋತು ${p.masaKn} ಮಾಸ ${p.pakshaKn} ಪಕ್ಷ *${p.tithiKn} (${p.tithiEndLabel})* *${p.varaKn}* *${p.nakshatraKn} (${p.nakshatraEndLabel})* *${p.yogaKn} (${p.yogaGv})* *${p.karanaKn} (${p.karanaGv})* *ವಿಷಂ (${p.vishamGv})* *ಅಮೃ (${p.amritaGv})* *ಲ, ಶಿ (${p.lagnaSheshaGv})*`,
+        bannerBlock ? bannerBlock.trimEnd() : null,
         '',
         '_ತಿಥೇಶ್ಚಶ್ರಿಯಮಾಪ್ನೋತಿ ವಾರಾದಾಯುಷ್ಯವರ್ಧನಂ | ನಕ್ಷತ್ರಾಧ್ಧರತೇಪಾಪಂ ಯೋಗಾದ್ರೋಗನಿವಾರಣಂ | ಕರಣಾತ್ಕಾರ್ಯಸಿದ್ಧಿಶ್ಚ ಪಂಚಾಂಗ ಫಲಮುತ್ತಮಂ || ಏತೇಷಾಂ ಶ್ರವಣಾನ್ನಿತ್ಯಂ ಗಂಗಾಸ್ನಾನಫಲಂ ಲಭೇತ್ ||_',
         '',
@@ -262,14 +270,15 @@
         '',
         '_ಸರ್ವಾಬಾಧಾ ವಿನಿರ್ಮುಕ್ತೋ ಧನಧಾನ್ಯ ಸಮನ್ವಿತಃ | ಮನುಷ್ಯೋಮತ್ಪ್ರಸಾದೇನ ಭವಿಷ್ಯತಿ ನ ಸಂಶಯಃ ||_',
         '',
-        '_|| ಕಲ್ಯಾಣಮಸ್ತು ||_'
-      ].join('\n');
+        '_|| ಕಲ್ಯಾಣಮಸ್ತು ||_',
+        `_${modeFooter}_`
+      ].filter((line) => line !== null).join('\n');
     }
     const JI = root.ArunodayaJyotishaI18n;
     const k = (id) => JI ? JI.kala(id, l) : id;
     if (l === 'hi' || l === 'sa') {
-      const endLine = l === 'sa' ? '_|| कल्याणमस्तु ||_' : '_|| कल्याणमस्तु ||_';
-      const titleLine = l === 'sa' ? '🕉 श्री शुभमस्तु 🕉' : '🕉 श्री शुभमस्तु 🕉';
+      const endLine = '_|| कल्याणमस्तु ||_';
+      const titleLine = '🕉 श्री शुभमस्तु 🕉';
       const shloka1 = [
         '_मङ्गलं दिशतु मे विनायको_',
         '_मङ्गलं दिशतु मे सरस्वती |_',
@@ -281,13 +290,15 @@
         titleLine,
         shloka1,
         '',
-        `_${p.locationName}_ · ${p.dateIso}`,
+        `_${p.locationName}_ · ${p.dateIso} (${modeFooter})`,
         `${k('SUNRISE_SHORT')} (*${p.sunriseLabel}*) · ${k('SUNSET_SHORT')} (*${p.sunsetLabel}*)`,
+        p.moonriseShortLine ? p.moonriseShortLine : null,
         '',
         `शालिवाहन शक: (${p.gataShali}-${p.vartamanaShali}) | कलियुग: (${p.gataKali}-${p.vartamanaKali})`,
         `${p.samvatsara} नाम संवत्सर, ${p.ayana}, ${p.ritu} ऋतु, ${p.masa} मास, ${p.paksha} पक्ष`,
         `*${p.tithi} (${p.tithiEndLabel})* · *${p.vara}* · *${p.nakshatra} (${p.nakshatraEndLabel})* · *${p.yoga} (${p.yogaGv})* · *${p.karana} (${p.karanaGv})*`,
         `*${k('VARJYAM')} (${p.vishamGv})* · *${k('AMRITA')} (${p.amritaGv})* · *${k('LAGNA_SHESHA')} (${p.lagnaSheshaGv})*`,
+        bannerBlock ? bannerBlock.trimEnd() : null,
         '',
         `_${k('RAHU')} *${p.rahu.startLabel} - ${p.rahu.endLabel}*,_`,
         `_${k('YAMAGANDA')} *${p.yamaganda.startLabel} - ${p.yamaganda.endLabel}*,_`,
@@ -295,8 +306,9 @@
         '',
         '_तिथेश्च श्रियमाप्नोति वारादायुष्यवर्धनम् | नक्षत्राद्धरते पापं योगाद्रोगनिवारणम् | करणात्कार्यसिद्धिश्‍च पञ्चाङ्गफलमुत्तमम् ||_',
         '',
-        endLine
-      ].join('\n');
+        endLine,
+        `_${modeFooter}_`
+      ].filter((line) => line !== null).join('\n');
     }
     if (l === 'te') {
       return [
@@ -305,20 +317,23 @@
         '_మంగళం దిశతు మే వినాయకో_',
         '_మంగళం దిశతు మే సరస్వతీ |_',
         '',
-        `_${p.locationName}_ · ${p.dateIso}`,
+        `_${p.locationName}_ · ${p.dateIso} (${modeFooter})`,
         `${k('SUNRISE_SHORT')} (*${p.sunriseLabel}*) · ${k('SUNSET_SHORT')} (*${p.sunsetLabel}*)`,
+        p.moonriseShortLine ? p.moonriseShortLine : null,
         '',
         `శాలివాహన శకం (${p.gataShali}-${p.vartamanaShali}) | కలియుగం (${p.gataKali}-${p.vartamanaKali})`,
         `${p.samvatsara} నామ సంవత్సరం, ${p.ayana}, ${p.ritu} ఋతువు, ${p.masa} మాసం, ${p.paksha} పక్షం`,
         `*${p.tithi} (${p.tithiEndLabel})* · *${p.vara}* · *${p.nakshatra} (${p.nakshatraEndLabel})* · *${p.yoga} (${p.yogaGv})* · *${p.karana} (${p.karanaGv})*`,
         `*${k('VARJYAM')} (${p.vishamGv})* · *${k('AMRITA')} (${p.amritaGv})* · *${k('LAGNA_SHESHA')} (${p.lagnaSheshaGv})*`,
+        bannerBlock ? bannerBlock.trimEnd() : null,
         '',
         `_${k('RAHU')} *${p.rahu.startLabel} - ${p.rahu.endLabel}*,_`,
         `_${k('YAMAGANDA')} *${p.yamaganda.startLabel} - ${p.yamaganda.endLabel}*,_`,
         `_${k('GULIKA')} *${p.gulika.startLabel} - ${p.gulika.endLabel}*,_`,
         '',
-        '_|| కళ్యాణమస్తు ||_'
-      ].join('\n');
+        '_|| కళ్యాణమస్తు ||_',
+        `_${modeFooter}_`
+      ].filter((line) => line !== null).join('\n');
     }
     if (l === 'ta') {
       return [
@@ -327,20 +342,23 @@
         '_மங்களம் திசது மே விநாயகோ_',
         '_மங்களம் திசது மே சரஸ்வதீ |_',
         '',
-        `_${p.locationName}_ · ${p.dateIso}`,
+        `_${p.locationName}_ · ${p.dateIso} (${modeFooter})`,
         `${k('SUNRISE_SHORT')} (*${p.sunriseLabel}*) · ${k('SUNSET_SHORT')} (*${p.sunsetLabel}*)`,
+        p.moonriseShortLine ? p.moonriseShortLine : null,
         '',
         `சாலிவாஹன சகம் (${p.gataShali}-${p.vartamanaShali}) | கலியுகம் (${p.gataKali}-${p.vartamanaKali})`,
         `${p.samvatsara} நாம சம்வத்ஸரம், ${p.ayana}, ${p.ritu} ருது, ${p.masa} மாதம், ${p.paksha} பக்ஷம்`,
         `*${p.tithi} (${p.tithiEndLabel})* · *${p.vara}* · *${p.nakshatra} (${p.nakshatraEndLabel})* · *${p.yoga} (${p.yogaGv})* · *${p.karana} (${p.karanaGv})*`,
         `*${k('VARJYAM')} (${p.vishamGv})* · *${k('AMRITA')} (${p.amritaGv})* · *${k('LAGNA_SHESHA')} (${p.lagnaSheshaGv})*`,
+        bannerBlock ? bannerBlock.trimEnd() : null,
         '',
         `_${k('RAHU')} *${p.rahu.startLabel} - ${p.rahu.endLabel}*,_`,
         `_${k('YAMAGANDA')} *${p.yamaganda.startLabel} - ${p.yamaganda.endLabel}*,_`,
         `_${k('GULIKA')} *${p.gulika.startLabel} - ${p.gulika.endLabel}*,_`,
         '',
-        '_|| கல்யாணமஸ்து ||_'
-      ].join('\n');
+        '_|| கல்யாணமஸ்து ||_',
+        `_${modeFooter}_`
+      ].filter((line) => line !== null).join('\n');
     }
     // English (consistent classical transliteration)
     return [
@@ -349,42 +367,134 @@
       '_Mangalam dishatu me Vinayako_',
       '_Mangalam dishatu me Saraswati |_',
       '',
-      `_${p.locationName}_ · ${p.dateIso}`,
+      `_${p.locationName}_ · ${p.dateIso} (${modeFooter})`,
       `${k('SUNRISE')} (*${p.sunriseLabel}*) · ${k('SUNSET')} (*${p.sunsetLabel}*)`,
+      p.moonriseShortLine ? p.moonriseShortLine : null,
       '',
       `Shalivahana Shaka: (${p.gataShali}-${p.vartamanaShali}) | Kali Yuga: (${p.gataKali}-${p.vartamanaKali})`,
       `${p.samvatsara} Nama Samvatsara, ${p.ayana}, ${p.ritu} Ritu, ${p.masa} Masa, ${p.paksha} Paksha`,
       `*${p.tithi} (${p.tithiEndLabel})* · *${p.vara}* · *${p.nakshatra} (${p.nakshatraEndLabel})* · *${p.yoga} (${p.yogaGv})* · *${p.karana} (${p.karanaGv})*`,
       `*${k('VARJYAM')} (${p.vishamGv})* · *${k('AMRITA')} (${p.amritaGv})* · *${k('LAGNA_SHESHA')} (${p.lagnaSheshaGv})*`,
+      bannerBlock ? bannerBlock.trimEnd() : null,
       '',
       `_${k('RAHU')}: *${p.rahu.startLabel} - ${p.rahu.endLabel}*,_`,
       `_${k('YAMAGANDA')}: *${p.yamaganda.startLabel} - ${p.yamaganda.endLabel}*,_`,
       `_${k('GULIKA')}: *${p.gulika.startLabel} - ${p.gulika.endLabel}*,_`,
       '',
-      '_|| Kalyanamasthu ||_'
-    ].join('\n');
+      '_|| Kalyanamasthu ||_',
+      `_${modeFooter}_`
+    ].filter((line) => line !== null).join('\n');
   }
 
-  function generate(date, location, ayanamshaId, lang) {
+  function resolveEngine(engineId) {
+    const T = root.ArunodayaPanchangaTypes;
+    const id = T ? T.normalizeEngineId(engineId) : (engineId || 'drig');
+    if (id === 'siddhanta' && root.ArunodayaSiddhantaEngine) return root.ArunodayaSiddhantaEngine;
+    if (id === 'vakya' && root.ArunodayaVakyaEngine) return root.ArunodayaVakyaEngine;
+    if (root.ArunodayaDrigEngine) return root.ArunodayaDrigEngine;
+    return null;
+  }
+
+  function generate(date, location, ayanamshaId, lang, options) {
     const JI = root.ArunodayaJyotishaI18n;
+    const T = root.ArunodayaPanchangaTypes;
+    const FE = root.ArunodayaFestivalEngine;
+    const opts = options || {};
     const activeLang = JI ? JI.normLang(lang || 'kn') : (lang || 'kn');
     const loc = location || E.LOCATION_PRESETS[0];
     const ayan = ayanamshaId || 'LAHIRI';
     const d = (date && typeof date.year === 'number')
       ? E.CivilDate.fromIso(date.formatIso ? date.formatIso() : `${date.year}-${pad2(date.month)}-${pad2(date.day)}`)
       : E.CivilDate.today(loc.tzOffsetHours || 5.5);
+    const dateIso = d.formatIso();
 
-    const { sunrise, sunset } = E.computeSunriseSunsetLocalHours(d, loc);
+    const engineId = T ? T.normalizeEngineId(opts.engineId) : 'drig';
+    const engineLabel = T ? T.getEngineDisplayName(engineId, activeLang) : 'Dṛg Gaṇita';
+    const engineLabelEn = T ? T.getEngineDisplayName(engineId, 'en') : 'Dṛg Gaṇita';
+    const monthSystem = T ? T.normalizeMonthSystem(opts.monthSystem) : 'amanta';
+    const janmashtamiTradition = T ? T.normalizeJanmashtamiTradition(opts.janmashtamiTradition) : 'smarta';
+    const engine = resolveEngine(engineId);
+
+    const solarTimes = engine
+      ? engine.computeSolarTimes(dateIso, loc)
+      : E.computeSunriseSunsetLocalHours(d, loc);
+    const sunrise = solarTimes.sunriseLocalHours !== undefined ? solarTimes.sunriseLocalHours : solarTimes.sunrise;
+    const sunset = solarTimes.sunsetLocalHours !== undefined ? solarTimes.sunsetLocalHours : solarTimes.sunset;
     const jd0hLocalUt = E.julianDay(d.year, d.month, d.day, -loc.tzOffsetHours);
     const jdSunrise = jd0hLocalUt + sunrise / 24.0;
+    const dow = d.dayOfWeek();
+    const varaKn = VARAS_KN[dow];
+    const vara = JI && JI.varaFull ? JI.varaFull(dow, activeLang) : varaKn;
+    const kalas = computeKalaWindows(sunrise, sunset, dow);
 
-    const snapAt = (jd) => E.computePlanetarySnapshot(jd, ayan);
-    const sunAt = (jd) => snapAt(jd).siderealLongitudes.SUN;
-    const moonAt = (jd) => snapAt(jd).siderealLongitudes.MOON;
+    // Topocentric optical Moonrise & Moonset (always local sighting time across all 3 engines)
+    const lunarTimes = (engine && engine.computeLunarTimes)
+      ? engine.computeLunarTimes(dateIso, loc)
+      : (root.ArunodayaLunarTimes ? root.ArunodayaLunarTimes.computeLunarTimes(dateIso, loc) : null);
 
-    const sunriseSnap = snapAt(jdSunrise);
-    const sunSid = sunriseSnap.siderealLongitudes.SUN;
-    const moonSid = sunriseSnap.siderealLongitudes.MOON;
+    const moonriseLabel = (lunarTimes && lunarTimes.moonriseLocalHours !== null)
+      ? formatLocalizedClockWithPrefix(lunarTimes.moonriseLocalHours, activeLang)
+      : (activeLang === 'kn' ? 'ಇಂದು ಚಂದ್ರೋದಯವಿಲ್ಲ' : 'No Moonrise today');
+    const moonsetLabel = (lunarTimes && lunarTimes.moonsetLocalHours !== null)
+      ? formatLocalizedClockWithPrefix(lunarTimes.moonsetLocalHours, activeLang)
+      : (activeLang === 'kn' ? 'ಇಂದು ಚಂದ್ರಾಸ್ತವಿಲ್ಲ' : 'No Moonset today');
+    const nextMoonriseLabel = (lunarTimes && lunarTimes.nextMoonriseLocalHours !== null)
+      ? formatLocalizedClockWithPrefix(lunarTimes.nextMoonriseLocalHours, activeLang)
+      : null;
+
+    // Guard Vākya when CANDRAVAKYA_248.isVerified === false (never show fabricated Tithi/Nakṣatra timings!)
+    if (engine && engine.isVerified === false) {
+      const pendingNotice = engine.notice || 'Vākya 248-row Candravākya table pending verified import';
+      return {
+        lang: activeLang,
+        dateIso,
+        locationName: loc.name || 'Bengaluru',
+        engineId,
+        engineLabel,
+        engineLabelEn,
+        engineVerified: false,
+        engineNotice: pendingNotice,
+        monthSystem,
+        janmashtamiTradition,
+        sunriseHours: sunrise,
+        sunsetHours: sunset,
+        sunriseLabel: formatHours12Hyphen(sunrise),
+        sunsetLabel: formatHours12Hyphen(sunset),
+        dinamanaHours: kalas.dinamanaHours,
+        segmentHours: kalas.segmentHours,
+        rahu: kalas.rahu,
+        yamaganda: kalas.yamaganda,
+        gulika: kalas.gulika,
+        abhijit: kalas.abhijit,
+        durmuhurthas: kalas.durmuhurthas,
+        lunarTimes,
+        moonriseLabel,
+        moonsetLabel,
+        nextMoonriseLabel,
+        moonriseTithi: null,
+        moonriseNakshatra: null,
+        vara,
+        varaKn,
+        banners: { tier1: [], tier2: [], tier3: [], anadhyayana: null, all: [] },
+        bannerSummaryText: '',
+        sankalpaCompact: pendingNotice,
+        sankalpaFull: pendingNotice,
+        text: `${loc.name || 'Bengaluru'} · ${dateIso} (${engineLabelEn})\n${pendingNotice}`
+      };
+    }
+
+    const instAt = (jd) => engine
+      ? engine.computeInstant(jd, loc, ayan)
+      : (() => {
+        const s = E.computePlanetarySnapshot(jd, ayan);
+        return { sunLon: s.siderealLongitudes.SUN, moonLon: s.siderealLongitudes.MOON, rahuLon: s.siderealLongitudes.RAHU, ayanamsha: s.ayanamshaDeg, snapshot: s };
+      })();
+    const sunAt = (jd) => instAt(jd).sunLon;
+    const moonAt = (jd) => instAt(jd).moonLon;
+
+    const sunriseInst = instAt(jdSunrise);
+    const sunSid = sunriseInst.sunLon;
+    const moonSid = sunriseInst.moonLon;
     const sunSignIdx = Math.max(0, Math.min(11, Math.floor(norm360(sunSid) / 30)));
 
     // Find exact Amanta Masa & Ugadi boundary using the most recent New Moon (Amavasya end)
@@ -392,7 +502,8 @@
     const daysSinceAmavasya = moonSunDiff / 12.190749;
     const approxNewMoonJd = jdSunrise - daysSinceAmavasya;
     const newMoonSunSign = Math.max(0, Math.min(11, Math.floor(norm360(sunAt(approxNewMoonJd)) / 30)));
-    const masaIdx = (newMoonSunSign + 1) % 12; // New Moon in Meena (11) -> Chaitra (0)
+    const amantaMasaIdx = (newMoonSunSign + 1) % 12; // New Moon in Meena (11) -> Chaitra (0)
+    const masaIdx = amantaMasaIdx;
     const rituIdx = Math.floor(masaIdx / 2);
 
     // Exact Ugadi-adjusted Shalivahana Shaka year
@@ -402,7 +513,7 @@
     } else if (d.month >= 5) {
       gataShali = d.year - 78;
     } else {
-      gataShali = (masaIdx === 0 || masaIdx === 1) ? d.year - 78 : d.year - 79;
+      gataShali = (amantaMasaIdx === 0 || amantaMasaIdx === 1) ? d.year - 78 : d.year - 79;
     }
     const vartamanaShali = gataShali + 1;
     const gataKali = gataShali + 3179;
@@ -413,16 +524,14 @@
     const isUttarayana = sunSignIdx >= 9 || sunSignIdx <= 2;
     const ayanaKn = isUttarayana ? 'ಉತ್ತರಾಯಣ' : 'ದಕ್ಷಿಣಾಯನ';
     const rituKn = RITUS_KN[rituIdx];
-    const masaKn = MASAS_KN[masaIdx];
-
-    // Weekday (0=Sun..6=Sat)
-    const dow = d.dayOfWeek();
-    const varaKn = VARAS_KN[dow];
+    const solarMonthArr = (T && T.SAURAMANA_MONTHS && (T.SAURAMANA_MONTHS[activeLang] || T.SAURAMANA_MONTHS.en)) || MASAS_KN;
+    const solarMonthKn = (T && T.SAURAMANA_MONTHS && T.SAURAMANA_MONTHS.kn[sunSignIdx]) || MASAS_KN[sunSignIdx];
+    const masaKn = monthSystem === 'sauramana' ? solarMonthKn : MASAS_KN[amantaMasaIdx];
 
     // Tithi at Sunrise + End Time
     const tithiIndexFn = (jd) => {
-      const s = snapAt(jd);
-      return Math.max(0, Math.min(29, Math.floor(norm360(s.siderealLongitudes.MOON - s.siderealLongitudes.SUN) / 12.0)));
+      const s = instAt(jd);
+      return Math.max(0, Math.min(29, Math.floor(norm360(s.moonLon - s.sunLon) / 12.0)));
     };
     const tithiIdx0 = tithiIndexFn(jdSunrise);
     const tithiAbs = tithiIdx0 + 1;
@@ -445,10 +554,23 @@
     const nakshatraEndLabelKn = formatKannadaClockWithPrefix(nakEndLocalHours);
     const nakshatraEndLabel = formatLocalizedClockWithPrefix(nakEndLocalHours, activeLang);
 
+    // Active Tithi & Nakshatra evaluated at exact local Moonrise instant using the SELECTED engine
+    let moonriseTithi = null;
+    let moonriseNakshatra = null;
+    if (lunarTimes && lunarTimes.moonriseJd !== null) {
+      const mrInst = instAt(lunarTimes.moonriseJd);
+      const mrTithiAbs = Math.max(1, Math.min(30, Math.floor(norm360(mrInst.moonLon - mrInst.sunLon) / 12.0) + 1));
+      const mrNakIdx = Math.max(0, Math.min(26, Math.floor(norm360(mrInst.moonLon) / nakSpan)));
+      const mrPaksha = mrTithiAbs <= 15 ? (JI ? JI.paksha(true, activeLang) : 'ಶುಕ್ಲ') : (JI ? JI.paksha(false, activeLang) : 'ಕೃಷ್ಣ');
+      const mrTithiName = JI && JI.tithiByAbs ? JI.tithiByAbs(mrTithiAbs, activeLang) : tithiKnByAbs(mrTithiAbs);
+      moonriseTithi = `${mrPaksha} ${mrTithiName}`;
+      moonriseNakshatra = JI ? JI.nakshatra(mrNakIdx, activeLang)[0] : NAKSHATRAS_KN[mrNakIdx];
+    }
+
     // Yoga at Sunrise + Ghati-Vighati remaining
     const yogaIndexFn = (jd) => {
-      const s = snapAt(jd);
-      return Math.max(0, Math.min(26, Math.floor(norm360(s.siderealLongitudes.SUN + s.siderealLongitudes.MOON) / nakSpan)));
+      const s = instAt(jd);
+      return Math.max(0, Math.min(26, Math.floor(norm360(s.sunLon + s.moonLon) / nakSpan)));
     };
     const yogaIdx0 = yogaIndexFn(jdSunrise);
     const yogaKn = YOGAS_KN[yogaIdx0];
@@ -458,8 +580,8 @@
 
     // Karana at Sunrise + Ghati-Vighati remaining
     const karanaIndexFn = (jd) => {
-      const s = snapAt(jd);
-      return Math.max(0, Math.min(59, Math.floor(norm360(s.siderealLongitudes.MOON - s.siderealLongitudes.SUN) / 6.0)));
+      const s = instAt(jd);
+      return Math.max(0, Math.min(59, Math.floor(norm360(s.moonLon - s.sunLon) / 6.0)));
     };
     const karanaIdx0 = karanaIndexFn(jdSunrise);
     const karanaKn = karanaKnByHalf(karanaIdx0 + 1);
@@ -485,38 +607,68 @@
     const vishamGv = formatGhatiVighati(resolveGhatiOffsetHours(VARJYAM_START_GHATI));
     const amritaGv = formatGhatiVighati(resolveGhatiOffsetHours(AMRITA_START_GHATI));
 
-    // Lagna Shesha at Sunrise in Ghati-Vighati
+    // Lagna Shesha at Sunrise in Ghati-Vighati (uses standard horizon snapshot for ascendant)
     const lagnaSignIndexFn = (jd) => {
-      const ch = E.computePlacidusChart(snapAt(jd), loc.latitude, loc.longitude);
-      return Math.max(0, Math.min(11, Math.floor(norm360(ch.ascendantSidereal) / 30.0)));
+      const ch = E.computePlacidusChart(E.computePlanetarySnapshot(jd, ayan), loc.latitude, loc.longitude);
+      const offset = (engineId === 'siddhanta') ? (sunriseInst.ayanamsha - ch.snapshot.ayanamshaDeg) : 0;
+      return Math.max(0, Math.min(11, Math.floor(norm360(ch.ascendantSidereal - offset) / 30.0)));
     };
     const jdLagnaEnd = findBoundaryJd(jdSunrise, 1, 0.25, 0.25, lagnaSignIndexFn);
     const lagnaSheshaHours = Math.max(0, (jdLagnaEnd - jdSunrise) * 24.0);
     const lagnaSheshaGv = formatGhatiVighati(lagnaSheshaHours);
 
-    // Exact Sooryodaya-based Rahu, Yamaganda, Gulika, Abhijit & Durmuhurtha
-    const kalas = computeKalaWindows(sunrise, sunset, dow);
+    // 3-Tier Festival & Anadhyayana Banner Evaluation
+    const banners = (FE && engine)
+      ? FE.evaluateDay(dateIso, engine, loc, ayan, { lang: activeLang, janmashtamiTradition })
+      : { tier1: [], tier2: [], tier3: [], anadhyayana: null, all: [] };
+    const bannerSummaryText = (FE && banners)
+      ? FE.buildBannerSummaryText(banners, lunarTimes, activeLang)
+      : '';
+
+    const moonriseRelevant = banners.all.some((b) =>
+      b.id === 'sankashtahara' || b.id === 'angaraka_sankashtahara' || b.id === 'janmashtami'
+    );
+    const moonriseShortLine = moonriseRelevant && lunarTimes && lunarTimes.moonriseLocalHours !== null
+      ? (activeLang === 'kn' ? `ಚಂದ್ರೋದಯ (*${moonriseLabel}*) · _ಸ್ಥಳೀಯ ದೃಶ್ಯ ಸಮಯ_` : `Moonrise (*${moonriseLabel}*) · _Local sighting time_`)
+      : null;
 
     // Localized names via centralized ArunodayaJyotishaI18n (zero English leaks in Indic modes)
     const samvatsara = JI && JI.samvatsara ? JI.samvatsara(samvIdx, activeLang) : samvatsaraKn;
     const ayana = JI ? JI.ayana(isUttarayana, false, activeLang) : ayanaKn;
     const ritu = JI ? (JI.RITUS[activeLang] || JI.RITUS.en)[rituIdx] : rituKn;
-    const masa = JI ? (JI.MASAS[activeLang] || JI.MASAS.en)[masaIdx] : masaKn;
+    const masaAmanta = JI ? (JI.MASAS[activeLang] || JI.MASAS.en)[amantaMasaIdx] : MASAS_KN[amantaMasaIdx];
+    const masa = monthSystem === 'sauramana' ? (solarMonthArr[sunSignIdx] || masaAmanta) : masaAmanta;
     const paksha = JI ? JI.paksha(isShukla, activeLang) : pakshaKn;
     const tithi = JI && JI.tithiByAbs ? JI.tithiByAbs(tithiAbs, activeLang) : tithiKn;
-    const vara = JI && JI.varaFull ? JI.varaFull(dow, activeLang) : varaKn;
     const nakshatra = JI ? JI.nakshatra(nakIdx0, activeLang)[0] : nakshatraKn;
     const yoga = JI ? JI.yoga(yogaIdx0, activeLang) : yogaKn;
     const karana = JI && JI.karanaByHalf ? JI.karanaByHalf(karanaIdx0 + 1, activeLang) : karanaKn;
 
     const payload = {
       lang: activeLang,
-      dateIso: d.formatIso(),
+      dateIso,
       locationName: loc.name || 'Bengaluru',
+      engineId,
+      engineLabel,
+      engineLabelEn,
+      engineVerified: true,
+      engineNotice: null,
+      monthSystem,
+      janmashtamiTradition,
+      sunLon: sunSid,
+      moonLon: moonSid,
+      ayanamshaDeg: sunriseInst.ayanamsha,
       sunriseHours: sunrise,
       sunsetHours: sunset,
       sunriseLabel: formatHours12Hyphen(sunrise),
       sunsetLabel: formatHours12Hyphen(sunset),
+      lunarTimes,
+      moonriseLabel,
+      moonsetLabel,
+      nextMoonriseLabel,
+      moonriseTithi,
+      moonriseNakshatra,
+      moonriseShortLine,
       gataShali,
       vartamanaShali,
       gataKali,
@@ -525,6 +677,8 @@
       ayana,
       ritu,
       masa,
+      masaAmanta,
+      masaSolar: solarMonthArr[sunSignIdx],
       paksha,
       tithi,
       vara,
@@ -556,7 +710,9 @@
       yamaganda: kalas.yamaganda,
       gulika: kalas.gulika,
       abhijit: kalas.abhijit,
-      durmuhurthas: kalas.durmuhurthas
+      durmuhurthas: kalas.durmuhurthas,
+      banners,
+      bannerSummaryText
     };
 
     payload.sankalpaCompact = JI && JI.buildSankalpaCompact

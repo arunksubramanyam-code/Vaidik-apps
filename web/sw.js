@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arunodaya-studio-pwa-v35';
+const CACHE_NAME = 'arunodaya-studio-pwa-v39';
 const ASSETS = [
   './',
   './index.html',
@@ -10,12 +10,22 @@ const ASSETS = [
   './avakahada.js',
   './muhurtha_rules_21.json',
   './profiles.js',
+  './muhurtha-taxonomy.js',
+  './muhurtha-wizard.js',
   './i18n-jyotisha.js',
   './i18n-extended.js',
   './i18n.js',
   './pitru-dosha.js',
   './janma-patrika.js',
   './ashtakavarga.js',
+  './panchanga/types.js',
+  './panchanga/lunar-times.js',
+  './panchanga/drig-engine.js',
+  './panchanga/siddhanta-engine.js',
+  './panchanga/vakya-table.js',
+  './panchanga/vakya-engine.js',
+  './panchanga/festivals.js',
+  './panchanga/calendar.js',
   './daily-panchanga.js',
   './app.js',
   './script-converter.js',

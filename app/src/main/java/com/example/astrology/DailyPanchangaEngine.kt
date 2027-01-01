@@ -1,5 +1,16 @@
 package com.example.astrology
 
+import com.example.astrology.panchanga.DayBannerBundle
+import com.example.astrology.panchanga.DrigPanchangaEngine
+import com.example.astrology.panchanga.JanmashtamiTradition
+import com.example.astrology.panchanga.PanchangaEngineId
+import com.example.astrology.panchanga.PanchangaEngineProvider
+import com.example.astrology.panchanga.PanchangaFestivalEngine
+import com.example.astrology.panchanga.PanchangaLunarTimes
+import com.example.astrology.panchanga.PanchangaMath
+import com.example.astrology.panchanga.PanchangaMonthSystem
+import com.example.astrology.panchanga.SiddhantaPanchangaEngine
+import com.example.astrology.panchanga.VakyaPanchangaEngine
 import com.example.ephemeris.AyanamshaType
 import com.example.ephemeris.CivilDate
 import com.example.ephemeris.EphemerisEngine
@@ -19,10 +30,22 @@ data class KalaWindow(
 data class DailyPanchangaResult(
     val dateIso: String,
     val locationName: String,
+    val engineId: PanchangaEngineId = PanchangaEngineId.DRIG,
+    val engineLabel: String = PanchangaEngineId.DRIG.displayName,
+    val engineVerified: Boolean = true,
+    val engineNotice: String? = null,
+    val monthSystem: PanchangaMonthSystem = PanchangaMonthSystem.AMANTA,
+    val janmashtamiTradition: JanmashtamiTradition = JanmashtamiTradition.SMARTA,
     val sunriseHours: Double,
     val sunsetHours: Double,
     val sunriseLabel: String,
     val sunsetLabel: String,
+    val lunarTimes: PanchangaLunarTimes? = null,
+    val moonriseLabel: String = "",
+    val moonsetLabel: String = "",
+    val nextMoonriseLabel: String? = null,
+    val moonriseTithi: String? = null,
+    val moonriseNakshatra: String? = null,
     val gataShali: Int,
     val vartamanaShali: Int,
     val gataKali: Int,
@@ -49,6 +72,7 @@ data class DailyPanchangaResult(
     val rahu: KalaWindow,
     val yamaganda: KalaWindow,
     val gulika: KalaWindow,
+    val banners: DayBannerBundle = DayBannerBundle(),
     val whatsappText: String
 )
 
@@ -236,35 +260,113 @@ object DailyPanchangaEngine {
         }
     }
 
+    private fun resolveEngine(engineId: PanchangaEngineId): PanchangaEngineProvider = when (engineId) {
+        PanchangaEngineId.SIDDHANTA -> SiddhantaPanchangaEngine
+        PanchangaEngineId.VAKYA -> VakyaPanchangaEngine
+        PanchangaEngineId.DRIG -> DrigPanchangaEngine
+    }
+
     fun generate(
         date: CivilDate,
         location: GeoLocation = GeoLocation.BENGALURU,
-        ayanamsha: AyanamshaType = AyanamshaType.LAHIRI
+        ayanamsha: AyanamshaType = AyanamshaType.LAHIRI,
+        engineId: PanchangaEngineId = PanchangaEngineId.DRIG,
+        monthSystem: PanchangaMonthSystem = PanchangaMonthSystem.AMANTA,
+        janmashtamiTradition: JanmashtamiTradition = JanmashtamiTradition.SMARTA
     ): DailyPanchangaResult {
-        val (sunrise, sunset) = EphemerisEngine.computeSunriseSunsetLocalHours(date, location)
+        val engine = resolveEngine(engineId)
+        val solar = engine.computeSolarTimes(date, location)
+        val sunrise = solar.sunriseLocalHours
+        val sunset = solar.sunsetLocalHours
+        val sunriseLabel = formatHours12Hyphen(sunrise)
+        val sunsetLabel = formatHours12Hyphen(sunset)
+        val dinamanaHours = (sunset - sunrise).coerceAtLeast(0.0)
+        val dow = date.dayOfWeek()
+        val varaKn = VARAS_KN[dow]
+        val (rahu, yamaganda, gulika) = computeKalaWindows(sunrise, sunset, dow)
+        val lunar = engine.computeLunarTimes(date, location)
+        val moonriseLabel = lunar.moonriseLocalHours?.let { formatKannadaClockWithPrefix(it) } ?: "No Moonrise today"
+        val moonsetLabel = lunar.moonsetLocalHours?.let { formatKannadaClockWithPrefix(it) } ?: "No Moonset today"
+        val nextMoonriseLabel = lunar.nextMoonriseLocalHours?.let { formatKannadaClockWithPrefix(it) }
+        val modeFooter = if (monthSystem == PanchangaMonthSystem.SAURAMANA) {
+            "${engineId.displayName} · ${monthSystem.displayName}"
+        } else {
+            engineId.displayName
+        }
+
+        // Guard Vākya while 248-row Candravākya table is pending verification
+        if (!engine.isVerified) {
+            val noticeText = engine.notice ?: "Vākya 248-row Candravākya table pending verified import"
+            return DailyPanchangaResult(
+                dateIso = date.formatIso(),
+                locationName = location.name,
+                engineId = engineId,
+                engineLabel = engineId.displayName,
+                engineVerified = false,
+                engineNotice = noticeText,
+                monthSystem = monthSystem,
+                janmashtamiTradition = janmashtamiTradition,
+                sunriseHours = sunrise,
+                sunsetHours = sunset,
+                sunriseLabel = sunriseLabel,
+                sunsetLabel = sunsetLabel,
+                lunarTimes = lunar,
+                moonriseLabel = moonriseLabel,
+                moonsetLabel = moonsetLabel,
+                nextMoonriseLabel = nextMoonriseLabel,
+                gataShali = 0,
+                vartamanaShali = 0,
+                gataKali = 0,
+                vartamanaKali = 0,
+                samvatsaraKn = "",
+                ayanaKn = "",
+                rituKn = "",
+                masaKn = "",
+                pakshaKn = "",
+                tithiKn = "",
+                tithiEndLabel = "",
+                varaKn = varaKn,
+                nakshatraKn = "",
+                nakshatraEndLabel = "",
+                yogaKn = "",
+                yogaGv = "",
+                karanaKn = "",
+                karanaGv = "",
+                vishamGv = "",
+                amritaGv = "",
+                lagnaSheshaGv = "",
+                dinamanaHours = dinamanaHours,
+                segmentHours = dinamanaHours / 8.0,
+                rahu = rahu,
+                yamaganda = yamaganda,
+                gulika = gulika,
+                banners = DayBannerBundle(),
+                whatsappText = "${location.name} · ${date.formatIso()} ($modeFooter)\n$noticeText"
+            )
+        }
+
         val jd0hLocalUt = CivilDate.julianDay(date.year, date.month, date.day, -location.tzOffsetHours)
         val jdSunrise = jd0hLocalUt + sunrise / 24.0
 
-        fun snapAt(jd: Double) = EphemerisEngine.computePlanetarySnapshot(jd, ayanamsha)
-        fun sunAt(jd: Double) = snapAt(jd).siderealLongitudes.getValue(EphemerisEngine.Planet.SUN)
-        fun moonAt(jd: Double) = snapAt(jd).siderealLongitudes.getValue(EphemerisEngine.Planet.MOON)
+        fun instAt(jd: Double) = engine.computeInstant(jd, location, ayanamsha)
+        fun sunAt(jd: Double) = instAt(jd).sunLon
+        fun moonAt(jd: Double) = instAt(jd).moonLon
 
-        val sunriseSnap = snapAt(jdSunrise)
-        val sunSid = sunriseSnap.siderealLongitudes.getValue(EphemerisEngine.Planet.SUN)
-        val moonSid = sunriseSnap.siderealLongitudes.getValue(EphemerisEngine.Planet.MOON)
+        val sunriseInst = instAt(jdSunrise)
+        val sunSid = sunriseInst.sunLon
+        val moonSid = sunriseInst.moonLon
         val sunSignIdx = floor(normalize360(sunSid) / 30.0).toInt().coerceIn(0, 11)
 
-        // Exact Amanta Masa & Ugadi boundary using the most recent New Moon
         val moonSunDiff = normalize360(moonSid - sunSid)
         val approxNewMoonJd = jdSunrise - (moonSunDiff / 12.190749)
         val newMoonSunSign = floor(normalize360(sunAt(approxNewMoonJd)) / 30.0).toInt().coerceIn(0, 11)
-        val masaIdx = (newMoonSunSign + 1) % 12
-        val rituIdx = (masaIdx / 2).coerceIn(0, 5)
+        val amantaMasaIdx = (newMoonSunSign + 1) % 12
+        val rituIdx = (amantaMasaIdx / 2).coerceIn(0, 5)
 
         val gataShali = when {
             date.month <= 2 -> date.year - 79
             date.month >= 5 -> date.year - 78
-            masaIdx == 0 || masaIdx == 1 -> date.year - 78
+            amantaMasaIdx == 0 || amantaMasaIdx == 1 -> date.year - 78
             else -> date.year - 79
         }
         val vartamanaShali = gataShali + 1
@@ -276,16 +378,15 @@ object DailyPanchangaEngine {
         val isUttarayana = sunSignIdx >= 9 || sunSignIdx <= 2
         val ayanaKn = if (isUttarayana) "ಉತ್ತರಾಯಣ" else "ದಕ್ಷಿಣಾಯನ"
         val rituKn = RITUS_KN[rituIdx]
-        val masaKn = MASAS_KN[masaIdx]
-
-        val dow = date.dayOfWeek()
-        val varaKn = VARAS_KN[dow]
+        val masaKn = if (monthSystem == PanchangaMonthSystem.SAURAMANA) {
+            PanchangaMath.SAURAMANA_MONTHS_KN[sunSignIdx]
+        } else {
+            MASAS_KN[amantaMasaIdx]
+        }
 
         val tithiIndexFn: (Double) -> Int = { jd ->
-            val s = snapAt(jd)
-            val m = s.siderealLongitudes.getValue(EphemerisEngine.Planet.MOON)
-            val su = s.siderealLongitudes.getValue(EphemerisEngine.Planet.SUN)
-            floor(normalize360(m - su) / 12.0).toInt().coerceIn(0, 29)
+            val s = instAt(jd)
+            floor(normalize360(s.moonLon - s.sunLon) / 12.0).toInt().coerceIn(0, 29)
         }
         val tithiIdx0 = tithiIndexFn(jdSunrise)
         val tithiAbs = tithiIdx0 + 1
@@ -304,21 +405,32 @@ object DailyPanchangaEngine {
         val jdNakEnd = findBoundaryJd(jdSunrise, 1, 1.5, 1.0, nakIndexFn)
         val nakshatraEndLabel = formatKannadaClockWithPrefix((jdNakEnd - jd0hLocalUt) * 24.0)
 
+        // Evaluate active Tithi & Nakṣatra at exact local Moonrise using the SELECTED engine
+        val moonriseTithi: String?
+        val moonriseNakshatra: String?
+        if (lunar.moonriseJd != null) {
+            val mrInst = instAt(lunar.moonriseJd)
+            val mrTithiAbs = (floor(normalize360(mrInst.moonLon - mrInst.sunLon) / 12.0).toInt() + 1).coerceIn(1, 30)
+            val mrNakIdx = floor(normalize360(mrInst.moonLon) / nakSpan).toInt().coerceIn(0, 26)
+            val mrPaksha = if (mrTithiAbs <= 15) "ಶುಕ್ಲ" else "ಕೃಷ್ಣ"
+            moonriseTithi = "$mrPaksha ${tithiKnByAbs(mrTithiAbs)}"
+            moonriseNakshatra = NAKSHATRAS_KN[mrNakIdx]
+        } else {
+            moonriseTithi = null
+            moonriseNakshatra = null
+        }
+
         val yogaIndexFn: (Double) -> Int = { jd ->
-            val s = snapAt(jd)
-            val su = s.siderealLongitudes.getValue(EphemerisEngine.Planet.SUN)
-            val m = s.siderealLongitudes.getValue(EphemerisEngine.Planet.MOON)
-            floor(normalize360(su + m) / nakSpan).toInt().coerceIn(0, 26)
+            val s = instAt(jd)
+            floor(normalize360(s.sunLon + s.moonLon) / nakSpan).toInt().coerceIn(0, 26)
         }
         val yogaKn = YOGAS_KN[yogaIndexFn(jdSunrise)]
         val jdYogaEnd = findBoundaryJd(jdSunrise, 1, 1.5, 1.0, yogaIndexFn)
         val yogaGv = formatGhatiVighati(((jdYogaEnd - jdSunrise) * 24.0).coerceAtLeast(0.0))
 
         val karanaIndexFn: (Double) -> Int = { jd ->
-            val s = snapAt(jd)
-            val m = s.siderealLongitudes.getValue(EphemerisEngine.Planet.MOON)
-            val su = s.siderealLongitudes.getValue(EphemerisEngine.Planet.SUN)
-            floor(normalize360(m - su) / 6.0).toInt().coerceIn(0, 59)
+            val s = instAt(jd)
+            floor(normalize360(s.moonLon - s.sunLon) / 6.0).toInt().coerceIn(0, 59)
         }
         val karanaIdx0 = karanaIndexFn(jdSunrise)
         val karanaKn = karanaKnByHalf(karanaIdx0 + 1)
@@ -343,18 +455,19 @@ object DailyPanchangaEngine {
         val amritaGv = formatGhatiVighati(resolveGhatiOffsetHours(AMRITA_START_GHATI))
 
         val lagnaSignIndexFn: (Double) -> Int = { jd ->
-            val ch = EphemerisEngine.computePlacidusChart(snapAt(jd), location.latitude, location.longitude)
-            floor(normalize360(ch.ascendantSidereal) / 30.0).toInt().coerceIn(0, 11)
+            val ch = EphemerisEngine.computePlacidusChart(EphemerisEngine.computePlanetarySnapshot(jd, ayanamsha), location.latitude, location.longitude)
+            val offset = if (engineId == PanchangaEngineId.SIDDHANTA) sunriseInst.ayanamsha - ch.snapshot.ayanamshaDeg else 0.0
+            floor(normalize360(ch.ascendantSidereal - offset) / 30.0).toInt().coerceIn(0, 11)
         }
         val jdLagnaEnd = findBoundaryJd(jdSunrise, 1, 0.25, 0.25, lagnaSignIndexFn)
         val lagnaSheshaGv = formatGhatiVighati(((jdLagnaEnd - jdSunrise) * 24.0).coerceAtLeast(0.0))
 
-        val sunriseLabel = formatHours12Hyphen(sunrise)
-        val sunsetLabel = formatHours12Hyphen(sunset)
-        val dinamanaHours = (sunset - sunrise).coerceAtLeast(0.0)
-        val (rahu, yamaganda, gulika) = computeKalaWindows(sunrise, sunset, dow)
+        val banners = PanchangaFestivalEngine.evaluateDay(date, engine, location, ayanamsha, janmashtamiTradition)
+        val bannerSummary = banners.summaryTextForShare()
+        val moonriseRelevant = banners.tier2.any { it.id == "sankashtahara" || it.id == "angaraka_sankashtahara" } ||
+            banners.tier1.any { it.id == "janmashtami" }
 
-        val whatsappText = listOf(
+        val lines = mutableListOf(
             "🔯ಶ್ರೀಮಾತಾ🔯",
             "🕉 ಶ್ರೀ ಶುಭಮಸ್ತು 🕉",
             "_ಮಂಗಳಂದಿಶತುಮೇ ವಿನಾಯಕೋ_ ",
@@ -367,11 +480,20 @@ object DailyPanchangaEngine {
             "_ಏತತ್ಪಂಚ ಶುಭಂ ಚೈವ_",
             "_ಪಂಚಾಂಗಂ ಶುದ್ಧಿ ಮದ್ಭವೇತ್_||",
             "",
-            "_${location.name}_",
+            "_${location.name}_ · ${date.formatIso()} ($modeFooter)",
             "ಸೂ-ಉ (*$sunriseLabel*)",
-            "ಸೂ-ಅ (*$sunsetLabel*)",
-            "",
-            "ಶ್ರೀ ಮನ್ನೃಪ ಶಾಲಿವಾಹನ ಶಕವರ್ಷ ಗತಶಾಲಿ ($gataShali) ವರ್ತಮಾನಶಾಲಿ ($vartamanaShali) ಗತಕಲಿ ($gataKali) ವರ್ತಮಾನಕಲಿ ($vartamanaKali) ಸ್ವಸ್ತಿ ಶ್ರೀಮತು ಶ್ರೀ $samvatsaraKn ನಾಮ ಸಂವತ್ಸರ $ayanaKn $rituKn ಋತು $masaKn ಮಾಸ $pakshaKn ಪಕ್ಷ *$tithiKn ($tithiEndLabel)* *$varaKn* *$nakshatraKn ($nakshatraEndLabel)* *$yogaKn ($yogaGv)* *$karanaKn ($karanaGv)* *ವಿಷಂ ($vishamGv)* *ಅಮೃ ($amritaGv)* *ಲ, ಶಿ ($lagnaSheshaGv)*",
+            "ಸೂ-ಅ (*$sunsetLabel*)"
+        )
+        if (moonriseRelevant && lunar.moonriseLocalHours != null) {
+            lines.add("ಚಂದ್ರೋದಯ (*$moonriseLabel*) · _Local sighting time_")
+        }
+        lines.add("")
+        lines.add("ಶ್ರೀ ಮನ್ನೃಪ ಶಾಲಿವಾಹನ ಶಕವರ್ಷ ಗತಶಾಲಿ ($gataShali) ವರ್ತಮಾನಶಾಲಿ ($vartamanaShali) ಗತಕಲಿ ($gataKali) ವರ್ತಮಾನಕಲಿ ($vartamanaKali) ಸ್ವಸ್ತಿ ಶ್ರೀಮತು ಶ್ರೀ $samvatsaraKn ನಾಮ ಸಂವತ್ಸರ $ayanaKn $rituKn ಋತು $masaKn ಮಾಸ $pakshaKn ಪಕ್ಷ *$tithiKn ($tithiEndLabel)* *$varaKn* *$nakshatraKn ($nakshatraEndLabel)* *$yogaKn ($yogaGv)* *$karanaKn ($karanaGv)* *ವಿಷಂ ($vishamGv)* *ಅಮೃ ($amritaGv)* *ಲ, ಶಿ ($lagnaSheshaGv)*")
+        if (bannerSummary.isNotBlank()) {
+            lines.add("")
+            lines.add(bannerSummary)
+        }
+        lines.addAll(listOf(
             "",
             "_ತಿಥೇಶ್ಚಶ್ರಿಯಮಾಪ್ನೋತಿ ವಾರಾದಾಯುಷ್ಯವರ್ಧನಂ | ನಕ್ಷತ್ರಾಧ್ಧರತೇಪಾಪಂ ಯೋಗಾದ್ರೋಗನಿವಾರಣಂ | ಕರಣಾತ್ಕಾರ್ಯಸಿದ್ಧಿಶ್ಚ ಪಂಚಾಂಗ ಫಲಮುತ್ತಮಂ || ಏತೇಷಾಂ ಶ್ರವಣಾನ್ನಿತ್ಯಂ ಗಂಗಾಸ್ನಾನಫಲಂ ಲಭೇತ್ ||_ ",
             "",
@@ -381,16 +503,29 @@ object DailyPanchangaEngine {
             "",
             "_ಸರ್ವಾಬಾಧಾ ವಿನಿರ್ಮುಕ್ತೋ ಧನಧಾನ್ಯ ಸಮನ್ವಿತಃ |_ _ಮನುಷ್ಯೋಮತ್ಪ್ರಸಾದೇನ ಭವಿಷ್ಯತಿ ನ ಸಂಶಯಃ ||_",
             "",
-            "_|| ಕಲ್ಯಾಣಮಸ್ತು ||_"
-        ).joinToString("\n")
+            "_|| ಕಲ್ಯಾಣಮಸ್ತು ||_",
+            "_${modeFooter}_"
+        ))
 
         return DailyPanchangaResult(
             dateIso = date.formatIso(),
             locationName = location.name,
+            engineId = engineId,
+            engineLabel = engineId.displayName,
+            engineVerified = true,
+            engineNotice = null,
+            monthSystem = monthSystem,
+            janmashtamiTradition = janmashtamiTradition,
             sunriseHours = sunrise,
             sunsetHours = sunset,
             sunriseLabel = sunriseLabel,
             sunsetLabel = sunsetLabel,
+            lunarTimes = lunar,
+            moonriseLabel = moonriseLabel,
+            moonsetLabel = moonsetLabel,
+            nextMoonriseLabel = nextMoonriseLabel,
+            moonriseTithi = moonriseTithi,
+            moonriseNakshatra = moonriseNakshatra,
             gataShali = gataShali,
             vartamanaShali = vartamanaShali,
             gataKali = gataKali,
@@ -417,7 +552,8 @@ object DailyPanchangaEngine {
             rahu = rahu,
             yamaganda = yamaganda,
             gulika = gulika,
-            whatsappText = whatsappText
+            banners = banners,
+            whatsappText = lines.joinToString("\n")
         )
     }
 }

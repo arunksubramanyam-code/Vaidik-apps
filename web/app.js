@@ -100,6 +100,16 @@
     dailyPanchanga: {
       dateIso: today.formatIso(),
       sankalpaFull: false,
+      engineId: localStorage.getItem('arunodaya_panchanga_engine') || 'drig',
+      monthSystem: localStorage.getItem('arunodaya_panchanga_month_system') || 'amanta',
+      janmashtamiTradition: localStorage.getItem('arunodaya_janmashtami_tradition') || 'smarta',
+      viewMode: localStorage.getItem('arunodaya_panchanga_view') === 'calendar' ? 'calendar' : 'daily',
+      calYear: today.year,
+      calMonth: today.month,
+      calSelectedDateIso: today.formatIso(),
+      fromCalendarBreadcrumb: false,
+      showAllBanners: false,
+      showAnadhyayanaInfo: false,
       lastKey: null
     },
     lang: localStorage.getItem('arunodaya_lang') || 'en',
@@ -438,8 +448,9 @@
       pBtn.setAttribute('aria-selected', String(isParihara));
     }
 
+    const wizardActive = Boolean(window.ArunodayaMuhurthaWizard && window.ArunodayaMuhurthaTaxonomy);
     const stepperEl = document.getElementById('muhurthaStepper');
-    if (stepperEl) stepperEl.classList.toggle('hidden', !isMuhurtha);
+    if (stepperEl) stepperEl.classList.toggle('hidden', !isMuhurtha || wizardActive);
 
     const langSelect = document.getElementById('langSelect');
     if (langSelect && langSelect.value !== state.lang) langSelect.value = state.lang;
@@ -460,7 +471,7 @@
     if (prView) prView.classList.toggle('active', isParihara && pariharaAuthorized);
 
     const tray = document.getElementById('shortlistTray');
-    const showTray = isMuhurtha && state.step === 3 && state.shortlist.length >= 0;
+    const showTray = !wizardActive && isMuhurtha && state.step === 3 && state.shortlist.length >= 0;
     tray.classList.toggle('hidden', !showTray);
     document.getElementById('trayCount').textContent = `${tr.selectedMuhurthas || 'Selected Muhurthas'}: ${state.shortlist.length}`;
     const trayBtn = document.getElementById('trayGoPatrika');
@@ -506,8 +517,25 @@
     render();
   }
 
+  function wizardCtx() {
+    return {
+      state,
+      render,
+      ui,
+      openWaPreviewModal,
+      astroSummaryHtml,
+      openAstroProfileModal,
+      hasAstroProfile,
+      formatAstroSignature
+    };
+  }
+
   function renderStep1() {
     const el = document.getElementById('step1View');
+    if (window.ArunodayaMuhurthaWizard && window.ArunodayaMuhurthaTaxonomy) {
+      window.ArunodayaMuhurthaWizard.renderStep1(el, wizardCtx());
+      return;
+    }
     const tr = I.t(state.lang);
     const active = S.profileById(state.profileId);
     computeReadiness();
@@ -867,6 +895,10 @@
 
   function renderStep2() {
     const el = document.getElementById('step2View');
+    if (window.ArunodayaMuhurthaWizard && window.ArunodayaMuhurthaTaxonomy) {
+      window.ArunodayaMuhurthaWizard.renderStep2(el, wizardCtx());
+      return;
+    }
     const tr = I.t(state.lang);
     const profile = S.profileById(state.profileId);
     if (!state.dateSummary) runDateScan();
@@ -954,6 +986,10 @@
 
   function renderStep3() {
     const el = document.getElementById('step3View');
+    if (window.ArunodayaMuhurthaWizard && window.ArunodayaMuhurthaTaxonomy) {
+      window.ArunodayaMuhurthaWizard.renderStep3(el, wizardCtx());
+      return;
+    }
     const tr = I.t(state.lang);
     if (!state.selectedDate) return goToStep(2);
     if (!state.lagnaReport) runLagnaScan();
@@ -1106,6 +1142,10 @@
 
   function renderStep4() {
     const el = document.getElementById('step4View');
+    if (window.ArunodayaMuhurthaWizard && window.ArunodayaMuhurthaTaxonomy) {
+      window.ArunodayaMuhurthaWizard.renderStep4(el, wizardCtx());
+      return;
+    }
     const tr = I.t(state.lang);
     const fCls = fontClass();
     const ap = state.astrologerProfile;
@@ -1920,7 +1960,7 @@
   }
 
   let activeWaMessage = '';
-  function openWaPreviewModal(messageText) {
+  function openWaPreviewModal(messageText, footerStamp) {
     const modal = document.getElementById('waPreviewModal');
     if (!modal) return;
     activeWaMessage = messageText;
@@ -1928,6 +1968,10 @@
     if (bubble) {
       bubble.className = `wa-bubble ${fontClass()}`;
       bubble.innerHTML = renderWhatsAppMarkdownSafe(messageText);
+    }
+    const metaNote = document.getElementById('waMetaNote');
+    if (metaNote) {
+      metaNote.textContent = footerStamp ? `Calculation mode: ${footerStamp}` : '';
     }
     const shareLink = document.getElementById('waModalShareLink');
     if (shareLink) {
@@ -1941,9 +1985,390 @@
     if (!view || !DP) return;
     const fCls = fontClass();
     const dpState = state.dailyPanchanga;
-    const dateObj = E.CivilDate.fromIso(dpState.dateIso);
     const loc = state.location || E.LOCATION_PRESETS[0];
-    const res = DP.generate(dateObj, loc, state.ayanamshaId, state.lang);
+    const PT = window.ArunodayaPanchangaTypes;
+    const CE = window.ArunodayaCalendarEngine;
+    const engineId = PT ? PT.normalizeEngineId(dpState.engineId) : 'drig';
+    const monthSystem = PT ? PT.normalizeMonthSystem(dpState.monthSystem) : 'amanta';
+    const janmashtamiTradition = PT ? PT.normalizeJanmashtamiTradition(dpState.janmashtamiTradition) : 'smarta';
+    const viewMode = dpState.viewMode === 'calendar' && CE ? 'calendar' : 'daily';
+    const activeEngineLabel = PT ? PT.getEngineDisplayName(engineId, state.lang) : 'Dṛg Gaṇita';
+    const activeModeStamp = monthSystem === 'sauramana'
+      ? `${activeEngineLabel} · ${state.lang === 'kn' ? 'ಸೌರಮಾನ' : 'Sauramāna'}`
+      : activeEngineLabel;
+
+    const engineButtonsHtml = [
+      { id: 'drig', label: PT ? PT.getEngineDisplayName('drig', state.lang) : 'Dṛg Gaṇita', pending: false },
+      { id: 'siddhanta', label: PT ? PT.getEngineDisplayName('siddhanta', state.lang) : 'Sūrya Siddhānta', pending: false },
+      { id: 'vakya', label: PT ? PT.getEngineDisplayName('vakya', state.lang) : 'Vākya', pending: !(window.ArunodayaVakyaEngine && window.ArunodayaVakyaEngine.isVerified) }
+    ].map((e) => `
+      <button type="button" class="dp-engine-pill ${engineId === e.id ? 'active' : ''}" data-dp-engine="${esc(e.id)}" aria-pressed="${engineId === e.id ? 'true' : 'false'}">
+        <span>${esc(e.label)}</span>
+        ${e.pending ? `<span class="dp-pending-dot">Pending</span>` : ''}
+      </button>
+    `).join('');
+
+    const viewToggleHtml = CE ? `
+      <div class="dp-view-toggle" role="group" aria-label="Panchanga View Mode">
+        <button type="button" id="dpViewDailyBtn" class="dp-view-toggle-btn ${viewMode === 'daily' ? 'active' : ''}" aria-pressed="${viewMode === 'daily' ? 'true' : 'false'}">${state.lang === 'kn' ? 'ದೈನಂದಿನ' : 'Daily'}</button>
+        <button type="button" id="dpViewCalendarBtn" class="dp-view-toggle-btn ${viewMode === 'calendar' ? 'active' : ''}" aria-pressed="${viewMode === 'calendar' ? 'true' : 'false'}">${state.lang === 'kn' ? 'ಕ್ಯಾಲೆಂಡರ್' : 'Calendar'}</button>
+      </div>
+    ` : '';
+
+    const bindSharedEngineControls = () => {
+      const changeLocBtn = document.getElementById('dpChangeLocBtn');
+      if (changeLocBtn) changeLocBtn.onclick = () => {
+        const locBtn = document.getElementById('locationBtn');
+        if (locBtn) locBtn.click();
+      };
+      const vDailyBtn = document.getElementById('dpViewDailyBtn');
+      if (vDailyBtn) vDailyBtn.onclick = () => {
+        dpState.viewMode = 'daily';
+        dpState.fromCalendarBreadcrumb = false;
+        try { localStorage.setItem('arunodaya_panchanga_view', 'daily'); } catch (e) {}
+        renderDailyPanchanga();
+      };
+      const vCalBtn = document.getElementById('dpViewCalendarBtn');
+      if (vCalBtn) vCalBtn.onclick = () => {
+        dpState.viewMode = 'calendar';
+        dpState.fromCalendarBreadcrumb = false;
+        const cur = E.CivilDate.fromIso(dpState.dateIso);
+        if (!dpState.calYear || !dpState.calMonth) {
+          dpState.calYear = cur.year;
+          dpState.calMonth = cur.month;
+        }
+        try { localStorage.setItem('arunodaya_panchanga_view', 'calendar'); } catch (e) {}
+        renderDailyPanchanga();
+      };
+      view.querySelectorAll('[data-dp-engine]').forEach((btn) => {
+        btn.onclick = () => {
+          const nextEngine = btn.getAttribute('data-dp-engine') || 'drig';
+          dpState.engineId = nextEngine;
+          try { localStorage.setItem('arunodaya_panchanga_engine', nextEngine); } catch (e) {}
+          renderDailyPanchanga();
+        };
+      });
+      const amantaBtn = document.getElementById('dpMonthAmantaBtn');
+      if (amantaBtn) amantaBtn.onclick = () => {
+        dpState.monthSystem = 'amanta';
+        try { localStorage.setItem('arunodaya_panchanga_month_system', 'amanta'); } catch (e) {}
+        renderDailyPanchanga();
+      };
+      const sauramanaBtn = document.getElementById('dpMonthSauramanaBtn');
+      if (sauramanaBtn) sauramanaBtn.onclick = () => {
+        dpState.monthSystem = 'sauramana';
+        try { localStorage.setItem('arunodaya_panchanga_month_system', 'sauramana'); } catch (e) {}
+        renderDailyPanchanga();
+      };
+      const onTraditionChange = (val) => {
+        dpState.janmashtamiTradition = val;
+        try { localStorage.setItem('arunodaya_janmashtami_tradition', val); } catch (e) {}
+        renderDailyPanchanga();
+      };
+      const tradHeroSel = document.getElementById('dpJanmaTraditionSel');
+      if (tradHeroSel) tradHeroSel.onchange = () => onTraditionChange(tradHeroSel.value);
+      const tradGlobalSel = document.getElementById('dpJanmaTraditionGlobalSel');
+      if (tradGlobalSel) tradGlobalSel.onchange = () => onTraditionChange(tradGlobalSel.value);
+    };
+
+    // === TWO-PASS CALENDAR MODE (does NOT invoke full day pass until user opens Daily) ===
+    if (viewMode === 'calendar') {
+      const todayIso = E.CivilDate.today(loc.tzOffsetHours || 5.5).formatIso();
+      const calYear = dpState.calYear || E.CivilDate.fromIso(dpState.dateIso).year;
+      const calMonth = dpState.calMonth || E.CivilDate.fromIso(dpState.dateIso).month;
+      dpState.calYear = calYear;
+      dpState.calMonth = calMonth;
+
+      const cal = CE.getMonthGrid(calYear, calMonth, loc, state.ayanamshaId, {
+        engineId,
+        monthSystem,
+        janmashtamiTradition,
+        lang: state.lang
+      });
+
+      const prefix = `${calYear}-${String(calMonth).padStart(2, '0')}-`;
+      let selectedIso = dpState.calSelectedDateIso || '';
+      if (!selectedIso.startsWith(prefix)) {
+        selectedIso = todayIso.startsWith(prefix) ? todayIso : `${prefix}01`;
+        dpState.calSelectedDateIso = selectedIso;
+      }
+      const selectedDay = cal.days.find((d) => d.dateIso === selectedIso) || cal.days[0];
+      const dowLabels = state.lang === 'kn'
+        ? ['ರವಿ', 'ಸೋಮ', 'ಮಂಗಳ', 'ಬುಧ', 'ಗುರು', 'ಶುಕ್ರ', 'ಶನಿ']
+        : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+      const leadingEmpties = Array.from({ length: cal.firstWeekday || 0 }, () =>
+        `<div class="dp-cal-cell is-empty" aria-hidden="true"></div>`
+      ).join('');
+
+      const dayCellsHtml = cal.days.map((d) => {
+        const isSun = d.dow === 0;
+        const isToday = d.dateIso === todayIso;
+        const isSelected = d.dateIso === selectedIso;
+        const compactMarkers = (d.markers || []).slice(0, 2);
+        const topFest = (d.festivals || []).find((f) => f.tier === 1) || (d.festivals || [])[0];
+        const markerHtml = compactMarkers.map((m) =>
+          `<span class="dp-cal-glyph is-${esc(m.kind)}" title="${esc(m.title)}">${esc(m.glyph)}</span>`
+        ).join('');
+        const cls = [
+          'dp-cal-cell',
+          isSun ? 'is-sun' : '',
+          isToday ? 'is-today' : '',
+          isSelected ? 'is-selected' : ''
+        ].filter(Boolean).join(' ');
+        const aria = `${d.dateIso}, ${d.tithiLabel || ''}${topFest ? `, ${topFest.title || topFest.titleEn}` : ''}`;
+        return `
+          <button type="button" class="${cls}" data-cal-day="${esc(d.dateIso)}" aria-label="${esc(aria)}" aria-pressed="${isSelected ? 'true' : 'false'}">
+            <div class="dp-cal-cell-head">
+              <span class="dp-cal-num">${d.day}</span>
+              ${markerHtml ? `<span class="dp-cal-markers-row">${markerHtml}</span>` : ''}
+            </div>
+            ${cal.engineVerified ? `
+              <div class="dp-cal-tithi-short">${esc(d.shortCode || '')}</div>
+              <div class="dp-cal-desktop-detail">
+                <span class="dp-cal-detail-line">${esc(d.tithiLabel || '')}</span>
+                <span class="dp-cal-detail-line is-nak">${esc(d.nakshatraLabel || '')}</span>
+                ${topFest ? `<span class="dp-cal-fest-chip">${esc(topFest.title || topFest.titleEn)}</span>` : ''}
+              </div>
+            ` : ''}
+          </button>
+        `;
+      }).join('');
+
+      const trailingCount = (7 - (((cal.firstWeekday || 0) + cal.totalDays) % 7)) % 7;
+      const trailingEmpties = Array.from({ length: trailingCount }, () =>
+        `<div class="dp-cal-cell is-empty" aria-hidden="true"></div>`
+      ).join('');
+
+      const shortDateFmt = (iso, dayNum) => `${dayNum} ${String(cal.gregMonthName || '').slice(0, 3)}`;
+      const hl = cal.highlights || {};
+      const renderHlGroup = (heading, items, rowFn) => {
+        if (!items || !items.length) return '';
+        return `
+          <div class="dp-cal-hl-group">
+            <h4>${esc(heading)}</h4>
+            <div class="dp-cal-hl-list">
+              ${items.map(rowFn).join('')}
+            </div>
+          </div>
+        `;
+      };
+
+      const highlightsHtml = cal.engineVerified ? `
+        <section class="dp-cal-highlights" aria-label="Month Highlights">
+          <h3 class="dp-cal-hl-title">${state.lang === 'kn' ? 'ಮಾಸದ ವಿಶೇಷಗಳು' : 'Month Highlights'} · ${esc(cal.gregMonthName)} ${cal.year}</h3>
+          <div class="dp-cal-hl-grid">
+            ${renderHlGroup(state.lang === 'kn' ? 'ಪ್ರಮುಖ ಹಬ್ಬಗಳು' : 'Major Festivals', hl.festivals, (f) => `
+              <button type="button" class="dp-cal-hl-item ${f.dateIso === selectedIso ? 'is-selected' : ''}" data-cal-pick="${esc(f.dateIso)}">
+                <span><span class="dp-cal-hl-date">${esc(shortDateFmt(f.dateIso, f.day))}</span> · ${esc(f.fullEn)}</span>
+                <span class="dp-cal-hl-sub">${esc(f.subtitle || '')}</span>
+              </button>
+            `)}
+            ${renderHlGroup(state.lang === 'kn' ? 'ಏಕಾದಶಿ' : 'Ekādaśīs', hl.ekadashis, (e) => `
+              <button type="button" class="dp-cal-hl-item ${e.dateIso === selectedIso ? 'is-selected' : ''}" data-cal-pick="${esc(e.dateIso)}">
+                <span><span class="dp-cal-hl-date">${esc(shortDateFmt(e.dateIso, e.day))}</span> · ${esc(e.fullEn)}</span>
+                <span class="dp-cal-hl-sub">◆</span>
+              </button>
+            `)}
+            ${renderHlGroup(state.lang === 'kn' ? 'ಸಂಕಷ್ಟಹರ ಚತುರ್ಥಿ' : 'Saṅkaṣṭahara Caturthīs', hl.sankashtaharas, (s) => `
+              <button type="button" class="dp-cal-hl-item ${s.dateIso === selectedIso ? 'is-selected' : ''}" data-cal-pick="${esc(s.dateIso)}">
+                <span><span class="dp-cal-hl-date">${esc(shortDateFmt(s.dateIso, s.day))}</span> · ${esc(s.isAngaraka ? 'Aṅgāraka' : 'Saṅkaṣṭahara')}</span>
+                <span class="dp-cal-hl-sub">☾ ${esc(s.moonriseHours !== null && s.moonriseHours !== undefined ? CE.fmtLocalTime(s.moonriseHours, state.lang) : '')}</span>
+              </button>
+            `)}
+            ${renderHlGroup(state.lang === 'kn' ? 'ಪ್ರದೋಷ' : 'Pradoṣas', hl.pradoshas, (p) => `
+              <button type="button" class="dp-cal-hl-item ${p.dateIso === selectedIso ? 'is-selected' : ''}" data-cal-pick="${esc(p.dateIso)}">
+                <span><span class="dp-cal-hl-date">${esc(shortDateFmt(p.dateIso, p.day))}</span> · ${esc(p.subtitle || 'Pradoṣa')}</span>
+                <span class="dp-cal-hl-sub">Pradoṣa</span>
+              </button>
+            `)}
+            ${renderHlGroup(state.lang === 'kn' ? 'ಅಮಾವಾಸ್ಯೆ / ಪೂರ್ಣಿಮಾ' : 'Amāvāsyā & Pūrṇimā', hl.parvas, (p) => `
+              <button type="button" class="dp-cal-hl-item ${p.dateIso === selectedIso ? 'is-selected' : ''}" data-cal-pick="${esc(p.dateIso)}">
+                <span><span class="dp-cal-hl-date">${esc(shortDateFmt(p.dateIso, p.day))}</span> · ${esc(p.fullEn)}</span>
+                <span class="dp-cal-hl-sub">${esc(p.glyph)}</span>
+              </button>
+            `)}
+            ${renderHlGroup(state.lang === 'kn' ? 'ಸೂರ್ಯ ಸಂಕ್ರಾಂತಿ' : 'Saṅkrāntis', hl.sankrantis, (s) => `
+              <button type="button" class="dp-cal-hl-item ${s.dateIso === selectedIso ? 'is-selected' : ''}" data-cal-pick="${esc(s.dateIso)}">
+                <span><span class="dp-cal-hl-date">${esc(shortDateFmt(s.dateIso, s.day))}</span> · ${esc(s.fullEn)}</span>
+                <span class="dp-cal-hl-sub">✦</span>
+              </button>
+            `)}
+            ${renderHlGroup(state.lang === 'kn' ? 'ಅನಧ್ಯಯನ' : 'Anadhyayana Clusters', hl.anadhyayanaRuns, (r) => {
+              const targetIso = r.startIso.startsWith(prefix) ? r.startIso : `${prefix}${String(r.day).padStart(2, '0')}`;
+              const rangeLabel = r.startIso === r.endIso ? r.startIso.slice(5) : `${r.startIso.slice(5)} → ${r.endIso.slice(5)}`;
+              return `
+                <button type="button" class="dp-cal-hl-item ${targetIso === selectedIso ? 'is-selected' : ''}" data-cal-pick="${esc(targetIso)}">
+                  <span><span class="dp-cal-hl-date">${esc(rangeLabel)}</span> · ${esc(r.label)}</span>
+                  <span class="dp-cal-hl-sub">${r.runLen}d</span>
+                </button>
+              `;
+            })}
+          </div>
+        </section>
+      ` : '';
+
+      const previewHtml = selectedDay ? `
+        <section class="dp-cal-preview" id="dpCalPreviewStrip" aria-label="Selected Day Preview">
+          <div class="dp-cal-preview-head">
+            <div>
+              <h3 class="dp-cal-preview-date">${esc(selectedDay.dateIso)} · ${esc(dowLabels[selectedDay.dow] || '')}</h3>
+              ${cal.engineVerified ? `
+                <div class="dp-cal-preview-meta">
+                  <span><strong>${state.lang === 'kn' ? 'ತಿಥಿ' : 'Tithi'}:</strong> ${esc(selectedDay.tithiLabel || '')}</span>
+                  <span><strong>${state.lang === 'kn' ? 'ನಕ್ಷತ್ರ' : 'Nakṣatra'}:</strong> ${esc(selectedDay.nakshatraLabel || '')}</span>
+                  ${selectedDay.moonriseLabel ? `<span><strong>${state.lang === 'kn' ? 'ಚಂದ್ರೋದಯ' : 'Moonrise'}:</strong> ${esc(selectedDay.moonriseLabel)}</span>` : ''}
+                </div>
+              ` : `<div class="dp-cal-preview-meta"><span>${esc(cal.engineNotice)}</span></div>`}
+            </div>
+            <button type="button" id="dpCalOpenFullBtn" class="dp-cal-open-btn">
+              ${state.lang === 'kn' ? 'ಪೂರ್ಣ ಪಂಚಾಂಗ ತೆರೆಯಿರಿ →' : 'Open Full Pañcāṅga →'}
+            </button>
+          </div>
+          ${(cal.engineVerified && ((selectedDay.festivals && selectedDay.festivals.length) || selectedDay.anadhyayana || selectedDay.isSankranti)) ? `
+            <div class="dp-cal-preview-tags">
+              ${(selectedDay.festivals || []).map((f) => `
+                <span class="dp-cal-tag ${f.tier === 1 ? 'is-major' : ''}">
+                  ${esc(f.title || f.fullEn)}${f.moonriseLabel ? ` · ☾ ${esc(f.moonriseLabel)}` : ''}
+                </span>
+              `).join('')}
+              ${selectedDay.isSankranti ? `<span class="dp-cal-tag">✦ Sūrya Saṅkrānti</span>` : ''}
+              ${selectedDay.anadhyayana ? `<span class="dp-cal-tag is-anadh">▪ ${esc(selectedDay.anadhyayana.label)}</span>` : ''}
+            </div>
+          ` : ''}
+        </section>
+      ` : '';
+
+      view.innerHTML = `
+        <div class="dp-shell ${fCls}">
+          <div class="dp-header-card">
+            <div class="row between" style="gap:10px;flex-wrap:wrap;align-items:flex-start">
+              <div>
+                <h2 style="margin:0;font-size:1.3rem;color:#FCD34D">${esc(ui('dpTitle', 'Daily Panchanga'))}</h2>
+                <p class="muted" style="margin:4px 0 0">${state.lang === 'kn' ? 'ಕಾಲದರ್ಶಕ ಮಾಸಿಕ ಕ್ಯಾಲೆಂಡರ್' : 'Kāladarśaka — Printed Wall-Calendar View'}</p>
+              </div>
+              <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+                ${viewToggleHtml}
+                <button type="button" id="dpChangeLocBtn" class="dp-loc-chip" aria-label="${esc(ui('dpChangeLocation', 'Change Location'))}">
+                  <span aria-hidden="true">📍</span>
+                  <span>${esc(loc.name || 'Bengaluru')}</span>
+                </button>
+              </div>
+            </div>
+            <div class="dp-engine-bar">
+              <div class="dp-engine-pills" role="group" aria-label="Calculation Engine">
+                ${engineButtonsHtml}
+              </div>
+              <div class="dp-secondary-controls">
+                <div class="dp-toggle-group" role="group" aria-label="Month System">
+                  <button type="button" id="dpMonthAmantaBtn" class="dp-toggle-btn ${monthSystem === 'amanta' ? 'active' : ''}">${state.lang === 'kn' ? 'ಅಮಾಂತ' : 'Amānta'}</button>
+                  <button type="button" id="dpMonthSauramanaBtn" class="dp-toggle-btn ${monthSystem === 'sauramana' ? 'active' : ''}">${state.lang === 'kn' ? 'ಸೌರಮಾನ' : 'Sauramāna'}</button>
+                </div>
+                <select id="dpJanmaTraditionGlobalSel" class="dp-mini-select" aria-label="Janmashtami Tradition" title="Janmashtami rule tradition">
+                  <option value="smarta" ${janmashtamiTradition === 'smarta' ? 'selected' : ''}>Janma: Smārta</option>
+                  <option value="vaishnava" ${janmashtamiTradition === 'vaishnava' ? 'selected' : ''}>Janma: Vaiṣṇava</option>
+                  <option value="madhva_udupi" ${janmashtamiTradition === 'madhva_udupi' ? 'selected' : ''}>Janma: Mādhva–Udupi</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          ${!cal.engineVerified ? `
+            <section class="dp-notice-card" role="status">
+              <h3>Vākya Pañcāṅga — Pending Verified Table</h3>
+              <p>${esc(cal.engineNotice)}. Select <strong>Dṛg Gaṇita</strong> or <strong>Sūrya Siddhānta</strong> to view the populated Kāladarśaka wall calendar.</p>
+            </section>
+          ` : ''}
+
+          <div class="dp-cal-sheet" role="region" aria-label="Kāladarśaka Monthly Calendar">
+            <div class="dp-cal-masthead">
+              <div class="dp-cal-masthead-top">
+                <button type="button" id="dpCalPrevMonthBtn" class="dp-cal-nav-btn" aria-label="Previous month">‹</button>
+                <div class="dp-cal-title-block">
+                  <h3 class="dp-cal-greg-title">${esc(cal.gregMonthName)} ${cal.year}</h3>
+                  ${cal.overlapLabel ? `<div class="dp-cal-overlap">${esc(cal.overlapLabel)}${monthSystem === 'sauramana' ? (state.lang === 'kn' ? ' (ಸೌರಮಾನ)' : ' (Sauramāna)') : (state.lang === 'kn' ? ' (ಅಮಾಂತ)' : ' (Amānta)')}</div>` : ''}
+                </div>
+                <button type="button" id="dpCalNextMonthBtn" class="dp-cal-nav-btn" aria-label="Next month">›</button>
+              </div>
+              <div class="dp-cal-samv">
+                ${cal.samvLine ? esc(cal.samvLine) : esc(activeModeStamp)}
+              </div>
+            </div>
+
+            <div class="dp-cal-dow-row" role="row">
+              ${dowLabels.map((lbl, idx) => `<div class="dp-cal-dow ${idx === 0 ? 'is-sun' : ''}" role="columnheader">${esc(lbl)}</div>`).join('')}
+            </div>
+
+            <div class="dp-cal-grid" role="grid">
+              ${leadingEmpties}${dayCellsHtml}${trailingEmpties}
+            </div>
+
+            <div class="dp-cal-legend" aria-label="Calendar Symbol Legend">
+              <span class="dp-cal-legend-item"><span class="dp-cal-glyph is-amavasya">●</span> Amāvāsyā</span>
+              <span class="dp-cal-legend-item"><span class="dp-cal-glyph is-purnima">○</span> Pūrṇimā</span>
+              <span class="dp-cal-legend-item"><span class="dp-cal-glyph is-ekadashi">◆</span> Ekādaśī</span>
+              <span class="dp-cal-legend-item"><span class="dp-cal-glyph is-sankashtahara">☾</span> Saṅkaṣṭahara</span>
+              <span class="dp-cal-legend-item"><span class="dp-cal-glyph is-sankranti">✦</span> Saṅkrānti</span>
+              <span class="dp-cal-legend-item"><span class="dp-cal-glyph is-anadhyayana">▪</span> Anadhyayana</span>
+              <span class="dp-cal-legend-item"><span class="dp-cal-glyph is-major">★</span> Major Festival</span>
+            </div>
+          </div>
+
+          ${previewHtml}
+          ${highlightsHtml}
+        </div>
+      `;
+
+      bindSharedEngineControls();
+      const prevM = document.getElementById('dpCalPrevMonthBtn');
+      if (prevM) prevM.onclick = () => {
+        if (dpState.calMonth === 1) { dpState.calMonth = 12; dpState.calYear -= 1; }
+        else dpState.calMonth -= 1;
+        renderDailyPanchanga();
+      };
+      const nextM = document.getElementById('dpCalNextMonthBtn');
+      if (nextM) nextM.onclick = () => {
+        if (dpState.calMonth === 12) { dpState.calMonth = 1; dpState.calYear += 1; }
+        else dpState.calMonth += 1;
+        renderDailyPanchanga();
+      };
+      view.querySelectorAll('[data-cal-day]').forEach((btn) => {
+        btn.onclick = () => {
+          dpState.calSelectedDateIso = btn.getAttribute('data-cal-day');
+          renderDailyPanchanga();
+        };
+      });
+      view.querySelectorAll('[data-cal-pick]').forEach((btn) => {
+        btn.onclick = () => {
+          const iso = btn.getAttribute('data-cal-pick');
+          if (iso) {
+            dpState.calSelectedDateIso = iso;
+            renderDailyPanchanga();
+            const strip = document.getElementById('dpCalPreviewStrip');
+            if (strip && strip.scrollIntoView) strip.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        };
+      });
+      const openFullBtn = document.getElementById('dpCalOpenFullBtn');
+      if (openFullBtn) openFullBtn.onclick = () => {
+        if (selectedDay) {
+          dpState.dateIso = selectedDay.dateIso;
+          dpState.viewMode = 'daily';
+          dpState.fromCalendarBreadcrumb = true;
+          dpState.showAllBanners = false;
+          renderDailyPanchanga();
+        }
+      };
+      return;
+    }
+
+    // === DAILY MODE (full lazy Day pass) ===
+    const dateObj = E.CivilDate.fromIso(dpState.dateIso);
+    const res = DP.generate(dateObj, loc, state.ayanamshaId, state.lang, {
+      engineId,
+      monthSystem,
+      janmashtamiTradition
+    });
     const waHref = `https://api.whatsapp.com/send?text=${encodeURIComponent(res.text)}`;
     const sankalpaText = dpState.sankalpaFull ? res.sankalpaFull : res.sankalpaCompact;
     const hrsU = unitLbl('hrs', 'hrs');
@@ -1954,19 +2379,87 @@
     const dinaH = Math.floor(res.dinamanaHours || 0);
     const dinaM = Math.round(((res.dinamanaHours || 0) - dinaH) * 60);
     const durmuhurthas = Array.isArray(res.durmuhurthas) ? res.durmuhurthas : [];
+    const isVakyaPending = res.engineId === 'vakya' && res.engineVerified === false;
+    const banners = res.banners || { tier1: [], tier2: [], tier3: [], anadhyayana: null, all: [] };
+    const tier2Visible = dpState.showAllBanners ? banners.tier2 : banners.tier2.slice(0, 3);
+    const tier2HiddenCount = Math.max(0, banners.tier2.length - tier2Visible.length);
+    const lunar = res.lunarTimes;
+    const nextMrText = (lunar && lunar.moonriseLocalHours === null && res.nextMoonriseLabel)
+      ? `${res.nextMoonriseLabel} (${lunar.nextMoonriseDateIso || 'tomorrow'})`
+      : '';
+
+    const bannersHtml = (!isVakyaPending && (banners.tier1.length || banners.tier2.length || banners.anadhyayana)) ? `
+      <section class="dp-banner-stack" aria-label="Festivals and Observances">
+        ${banners.tier1.map((b) => `
+          <div class="dp-tier1-hero">
+            <div>
+              <div class="dp-tier1-kicker">${b.category === 'vrata' ? 'Major Vrata' : 'Major Festival'}</div>
+              <div class="dp-tier1-title">${esc(b.title)}</div>
+              ${b.subtitle ? `<div class="dp-tier1-sub">${esc(b.subtitle)}</div>` : ''}
+            </div>
+            ${b.id === 'janmashtami' ? `
+              <select id="dpJanmaTraditionSel" class="dp-mini-select" aria-label="Janmashtami Tradition">
+                <option value="smarta" ${janmashtamiTradition === 'smarta' ? 'selected' : ''}>Smārta</option>
+                <option value="vaishnava" ${janmashtamiTradition === 'vaishnava' ? 'selected' : ''}>Vaiṣṇava</option>
+                <option value="madhva_udupi" ${janmashtamiTradition === 'madhva_udupi' ? 'selected' : ''}>Mādhva–Udupi</option>
+              </select>` : ''}
+          </div>
+        `).join('')}
+        ${tier2Visible.length ? `
+          <div class="dp-tier2-row">
+            ${tier2Visible.map((b) => `
+              <span class="dp-tier2-pill" title="${esc(b.ruleNote || '')}">
+                <span>${esc(b.title)}</span>
+                ${b.subtitle ? `<span class="dp-pill-time">· ${esc(b.subtitle)}</span>` : ''}
+              </span>
+            `).join('')}
+            ${tier2HiddenCount > 0 ? `<button type="button" id="dpMoreBannersBtn" class="dp-info-btn">+${tier2HiddenCount} more</button>` : ''}
+            ${(dpState.showAllBanners && banners.tier2.length > 3) ? `<button type="button" id="dpMoreBannersBtn" class="dp-info-btn">Show less</button>` : ''}
+          </div>
+        ` : ''}
+        ${banners.anadhyayana ? `
+          <div>
+            <div class="dp-tier3-strip">
+              <span class="dp-tier3-left">
+                <span class="dp-tier3-tag">${esc(banners.anadhyayana.title)}</span>
+                <span>· ${esc(banners.anadhyayana.subtitle)}</span>
+              </span>
+              <button type="button" id="dpAnadhyayanaInfoBtn" class="dp-info-btn" aria-expanded="${dpState.showAnadhyayanaInfo ? 'true' : 'false'}">ℹ Info</button>
+            </div>
+            ${dpState.showAnadhyayanaInfo ? `
+              <div class="dp-anadhyayana-popover" role="note">
+                <strong>${esc(banners.anadhyayana.title)}</strong>: ${esc(banners.anadhyayana.ruleNote)}<br/>
+                <span>Triggering Tithi(s): <strong>${esc((banners.anadhyayana.triggerTithis || []).join(', '))}</strong>${banners.anadhyayana.tags && banners.anadhyayana.tags.length ? ` · Tags: <strong>${esc(banners.anadhyayana.tags.join(', '))}</strong>` : ''}</span>
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
+      </section>
+    ` : '';
+
+    const breadcrumbHtml = (dpState.fromCalendarBreadcrumb && CE) ? `
+      <div class="dp-cal-breadcrumb" role="navigation" aria-label="Calendar Breadcrumb">
+        <button type="button" id="dpBackToCalendarBtn" class="dp-cal-back-btn">← ${state.lang === 'kn' ? 'ಕ್ಯಾಲೆಂಡರ್‌ಗೆ ಹಿಂತಿರುಗಿ' : 'Back to Calendar'}</button>
+        <span style="color:rgba(253,230,138,0.9);font-weight:600">${esc(dpState.calYear)}-${String(dpState.calMonth).padStart(2, '0')}</span>
+      </div>
+    ` : '';
 
     view.innerHTML = `
       <div class="dp-shell ${fCls}">
+        ${breadcrumbHtml}
         <div class="dp-header-card">
           <div class="row between" style="gap:10px;flex-wrap:wrap;align-items:flex-start">
             <div>
               <h2 style="margin:0;font-size:1.3rem;color:#FCD34D">${esc(ui('dpTitle', 'Daily Panchanga'))}</h2>
               <p class="muted" style="margin:4px 0 0">${esc(ui('dpSubtitle', 'Traditional Sooryodaya-based Dinamana/8 Panchanga & Sankalpa.'))}</p>
             </div>
-            <button type="button" id="dpChangeLocBtn" class="dp-loc-chip" aria-label="${esc(ui('dpChangeLocation', 'Change Location'))}">
-              <span aria-hidden="true">📍</span>
-              <span>${esc(res.locationName)}</span>
-            </button>
+            <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+              ${viewToggleHtml}
+              <button type="button" id="dpChangeLocBtn" class="dp-loc-chip" aria-label="${esc(ui('dpChangeLocation', 'Change Location'))}">
+                <span aria-hidden="true">📍</span>
+                <span>${esc(res.locationName)}</span>
+              </button>
+            </div>
           </div>
           <div class="dp-controls-row">
             <div class="dp-date-group">
@@ -1974,10 +2467,35 @@
               <input type="date" id="dpDateInput" class="input" aria-label="${esc(ui('dpDate', 'Date'))}" value="${esc(dateObj.formatIso())}" />
               <button type="button" id="dpTodayBtn" class="btn-chip">${esc(ui('dpToday', 'Today'))}</button>
               <button type="button" id="dpNextDayBtn" class="btn-outline" aria-label="${esc(ui('dpNext', 'Next'))}">${esc(ui('dpNext', 'Next ›'))}</button>
+              <span class="dp-mode-badge" id="dpActiveModeBadge" title="Active calculation engine">${esc(activeModeStamp)}</span>
+            </div>
+          </div>
+          <div class="dp-engine-bar">
+            <div class="dp-engine-pills" role="group" aria-label="Calculation Engine">
+              ${engineButtonsHtml}
+            </div>
+            <div class="dp-secondary-controls">
+              <div class="dp-toggle-group" role="group" aria-label="Month System">
+                <button type="button" id="dpMonthAmantaBtn" class="dp-toggle-btn ${monthSystem === 'amanta' ? 'active' : ''}">${state.lang === 'kn' ? 'ಅಮಾಂತ' : 'Amānta'}</button>
+                <button type="button" id="dpMonthSauramanaBtn" class="dp-toggle-btn ${monthSystem === 'sauramana' ? 'active' : ''}">${state.lang === 'kn' ? 'ಸೌರಮಾನ' : 'Sauramāna'}</button>
+              </div>
+              <select id="dpJanmaTraditionGlobalSel" class="dp-mini-select" aria-label="Janmashtami Tradition" title="Janmashtami rule tradition">
+                <option value="smarta" ${janmashtamiTradition === 'smarta' ? 'selected' : ''}>Janma: Smārta</option>
+                <option value="vaishnava" ${janmashtamiTradition === 'vaishnava' ? 'selected' : ''}>Janma: Vaiṣṇava</option>
+                <option value="madhva_udupi" ${janmashtamiTradition === 'madhva_udupi' ? 'selected' : ''}>Janma: Mādhva–Udupi</option>
+              </select>
             </div>
           </div>
         </div>
 
+        ${isVakyaPending ? `
+          <section class="dp-notice-card" role="status">
+            <h3>Vākya Pañcāṅga — Pending Verified Table</h3>
+            <p>${esc(res.engineNotice)}. Select <strong>Dṛg Gaṇita</strong> or <strong>Sūrya Siddhānta</strong> for active Tithi, Nakṣatra, Yoga, and Festival timings. Local optical Moonrise/Moonset sighting times remain available below.</p>
+          </section>
+        ` : bannersHtml}
+
+        ${!isVakyaPending ? `
         <!-- Prominent Sankalpa for the Day Card -->
         <section class="dp-sankalpa-card" aria-label="${esc(ui('dpSankalpaTitle', 'Sankalpa for the Day'))}">
           <div class="dp-sankalpa-head">
@@ -1994,11 +2512,11 @@
             </div>
           </div>
           <p class="dp-sankalpa-text" id="dpSankalpaText">${esc(sankalpaText)}</p>
-        </section>
+        </section>` : ''}
 
-        <!-- Sooryodaya / Sooryasta & Era Card -->
+        <!-- Sooryodaya / Sooryasta / Moonrise / Moonset & Era Card -->
         <section class="dp-section-card">
-          <h3 class="dp-section-title">${esc(ui('dpSunCardTitle', 'Sooryodaya & Sooryasta'))}</h3>
+          <h3 class="dp-section-title">${esc(ui('dpSunCardTitle', 'Sooryodaya, Sooryasta & Lunar Sighting'))}</h3>
           <div class="dp-anga-grid">
             <div class="dp-dark-tile">
               <div class="dp-tile-label">${esc(kalaLbl('SUNRISE', 'Sooryodaya'))}</div>
@@ -2009,16 +2527,29 @@
               <div class="dp-tile-val">${esc(res.sunsetLabel)}</div>
             </div>
             <div class="dp-dark-tile">
+              <div class="dp-tile-label">${state.lang === 'kn' ? 'ಚಂದ್ರೋದಯ' : 'Moonrise'}</div>
+              <div class="dp-tile-val">${esc(res.moonriseLabel)}</div>
+              <span class="dp-sighting-note">Local sighting time${res.moonriseTithi ? ` · ${esc(res.moonriseTithi)}` : ''}</span>
+              ${res.moonriseNakshatra ? `<div class="dp-tile-sub">${esc(res.moonriseNakshatra)}</div>` : (nextMrText ? `<div class="dp-tile-sub">Next: ${esc(nextMrText)}</div>` : '')}
+            </div>
+            <div class="dp-dark-tile">
+              <div class="dp-tile-label">${state.lang === 'kn' ? 'ಚಂದ್ರಾಸ್ತ' : 'Moonset'}</div>
+              <div class="dp-tile-val">${esc(res.moonsetLabel)}</div>
+              <span class="dp-sighting-note">Local sighting time</span>
+            </div>
+            <div class="dp-dark-tile">
               <div class="dp-tile-label">${esc(kalaLbl('DINAMANA', 'Dinamana'))}</div>
               <div class="dp-tile-val">${dinaH} ${esc(hrsU)} ${dinaM} ${esc(minsU)}</div>
             </div>
+            ${!isVakyaPending ? `
             <div class="dp-dark-tile">
               <div class="dp-tile-label">${esc(ui('dpShakaKali', 'Shalivahana Shaka / Kali Yuga'))}</div>
               <div class="dp-tile-val">${res.gataShali}–${res.vartamanaShali} / ${res.gataKali}–${res.vartamanaKali}</div>
-            </div>
+            </div>` : ''}
           </div>
         </section>
 
+        ${!isVakyaPending ? `
         <!-- Pancha Angas Card -->
         <section class="dp-section-card">
           <h3 class="dp-section-title">${esc(ui('dpAngasTitle', 'Pancha Angas'))}</h3>
@@ -2102,21 +2633,30 @@
             ${WA_SVG_ICON}
             <span>${esc(ui('dpShareWaBtn', 'Share to WhatsApp'))}</span>
           </a>
-        </div>
+        </div>` : ''}
       </div>
     `;
 
+    bindSharedEngineControls();
+    const backBtn = document.getElementById('dpBackToCalendarBtn');
+    if (backBtn) backBtn.onclick = () => {
+      dpState.viewMode = 'calendar';
+      dpState.fromCalendarBreadcrumb = false;
+      renderDailyPanchanga();
+    };
     const dateInput = document.getElementById('dpDateInput');
     if (dateInput) {
       dateInput.onchange = () => {
         if (dateInput.value) {
           dpState.dateIso = dateInput.value;
+          dpState.showAllBanners = false;
           renderDailyPanchanga();
         }
       };
     }
     const shiftDate = (days) => {
       dpState.dateIso = E.CivilDate.fromIso(dpState.dateIso).plusDays(days).formatIso();
+      dpState.showAllBanners = false;
       renderDailyPanchanga();
     };
     const prevBtn = document.getElementById('dpPrevDayBtn');
@@ -2126,13 +2666,13 @@
     const todayBtn = document.getElementById('dpTodayBtn');
     if (todayBtn) todayBtn.onclick = () => {
       dpState.dateIso = E.CivilDate.today(loc.tzOffsetHours || 5.5).formatIso();
+      dpState.showAllBanners = false;
       renderDailyPanchanga();
     };
-    const changeLocBtn = document.getElementById('dpChangeLocBtn');
-    if (changeLocBtn) changeLocBtn.onclick = () => {
-      const locBtn = document.getElementById('locationBtn');
-      if (locBtn) locBtn.click();
-    };
+    const moreBtn = document.getElementById('dpMoreBannersBtn');
+    if (moreBtn) moreBtn.onclick = () => { dpState.showAllBanners = !dpState.showAllBanners; renderDailyPanchanga(); };
+    const infoBtn = document.getElementById('dpAnadhyayanaInfoBtn');
+    if (infoBtn) infoBtn.onclick = () => { dpState.showAnadhyayanaInfo = !dpState.showAnadhyayanaInfo; renderDailyPanchanga(); };
     const compBtn = document.getElementById('dpSankalpaCompactBtn');
     if (compBtn) compBtn.onclick = () => { dpState.sankalpaFull = false; renderDailyPanchanga(); };
     const fullBtn = document.getElementById('dpSankalpaFullBtn');
@@ -2143,7 +2683,7 @@
       showToast(ok ? ui('dpCopied', 'Copied!') : ui('dpCopyFailed', 'Copy failed — please copy manually.'));
     };
     const previewWaBtn = document.getElementById('dpPreviewWaBtn');
-    if (previewWaBtn) previewWaBtn.onclick = () => openWaPreviewModal(res.text);
+    if (previewWaBtn) previewWaBtn.onclick = () => openWaPreviewModal(res.text, activeModeStamp);
   }
 
   function render() {

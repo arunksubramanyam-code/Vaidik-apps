@@ -106,7 +106,11 @@
   function allowedLagnaIndicesFor(profile) {
     const id = profile && profile.id;
     const list = ALLOWED_LAGNA_INDICES_BY_PROFILE[id];
-    return Array.isArray(list) ? list : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    if (Array.isArray(list)) return list;
+    if (profile && Array.isArray(profile.allowedLagnaIndices) && profile.allowedLagnaIndices.length) {
+      return profile.allowedLagnaIndices;
+    }
+    return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
   }
 
   function checkShoonyaMasa(profile, siderealSunLon, masaEn) {

@@ -1,0 +1,13 @@
+name = "arunodaya-r2-pdf-library"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[r2_buckets]]
+binding = "PARIHARA_PDFS"
+bucket_name = "YOUR_R2_BUCKET_NAME"
+
+# Optional variables:
+# [vars]
+# ALLOWED_ORIGIN = "*"
+# PDF_PREFIX = ""
+# PUBLIC_BASE_URL = ""

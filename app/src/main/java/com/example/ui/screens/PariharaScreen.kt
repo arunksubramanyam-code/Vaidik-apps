@@ -53,7 +53,7 @@ fun PariharaScreen(
     var showLocationPicker by remember { mutableStateOf(false) }
     var showHourMenu by remember { mutableStateOf(false) }
     var showMinMenu by remember { mutableStateOf(false) }
-    val allCategories = remember(state.repository) { PariharaConstants.allCategories(state.repository) }
+    val allCategories = remember(state.repository, state.r2Items) { PariharaConstants.allCategories(state.combinedRepository) }
 
     LaunchedEffect(state.csvImport.toastMessage) {
         val msg = state.csvImport.toastMessage
@@ -512,17 +512,17 @@ fun PariharaScreen(
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "${state.filteredRepository.size} of ${state.repository.size}",
+                                text = "${state.filteredRepository.size} of ${state.combinedRepository.size}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(Modifier.width(4.dp))
                             TextButton(
                                 onClick = { viewModel.loadRepository(context) },
-                                enabled = !state.isLoadingRepo,
+                                enabled = !state.isLoadingRepo && !state.isLoadingR2,
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_builder_refresh_button")
                             ) {
-                                Text(if (state.isLoadingRepo) "Loading…" else "Refresh")
+                                Text(if (state.isLoadingRepo || state.isLoadingR2) "Loading…" else "Refresh")
                             }
                         }
                     }
@@ -545,6 +545,97 @@ fun PariharaScreen(
                             )
                         }
                     }
+                    // Dedicated Cloudflare R2 PDF Library Strip (keeps PDFs separate from Firestore text remedies)
+                    var r2PanelOpen by remember { mutableStateOf(false) }
+                    val showR2Panel = r2PanelOpen || state.r2Error.isNotBlank() ||
+                        (state.typeFilter.equals("pdf", ignoreCase = true) && state.r2WorkerUrl.isBlank())
+                    val r2StatusLabel = when {
+                        state.isLoadingR2 -> "Syncing R2 PDFs…"
+                        state.r2WorkerUrl.isNotBlank() -> "R2 Library: ${state.r2Items.size} live PDF(s)"
+                        else -> "R2 Library: Not connected"
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = r2StatusLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (state.r2WorkerUrl.isNotBlank()) {
+                                        TextButton(
+                                            onClick = { viewModel.loadR2Library(context) },
+                                            enabled = !state.isLoadingR2,
+                                            modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_r2_sync_button")
+                                        ) { Text(if (state.isLoadingR2) "Syncing…" else "Sync R2") }
+                                    }
+                                    TextButton(
+                                        onClick = { r2PanelOpen = !r2PanelOpen },
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_r2_toggle_button")
+                                    ) {
+                                        Text(
+                                            when {
+                                                showR2Panel -> "Hide"
+                                                state.r2WorkerUrl.isNotBlank() -> "Settings"
+                                                else -> "Connect R2"
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            if (state.r2Error.isNotBlank()) {
+                                Text(
+                                    text = "R2 PDF Library error: ${state.r2Error}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            if (showR2Panel) {
+                                var workerInput by remember(state.r2WorkerUrl) { mutableStateOf(state.r2WorkerUrl) }
+                                Text(
+                                    text = "Paste your read-only Cloudflare Worker URL (cloudflare/r2-pdf-worker/worker.js) to auto-list PDFs straight from R2.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = workerInput,
+                                        onValueChange = { workerInput = it },
+                                        placeholder = { Text("https://arunodaya-r2-pdf-library.workers.dev") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f).testTag("parihara_r2_worker_url_input")
+                                    )
+                                    Button(
+                                        onClick = {
+                                            viewModel.updateR2WorkerUrl(context, workerInput)
+                                            if (workerInput.isNotBlank()) r2PanelOpen = false
+                                        },
+                                        enabled = !state.isLoadingR2,
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("parihara_r2_worker_url_save")
+                                    ) { Text("Sync") }
+                                }
+                            }
+                        }
+                    }
+
                     if (state.unresolvedBarePdfCount > 0) {
                         var r2Input by remember(state.r2BaseUrl) { mutableStateOf(state.r2BaseUrl) }
                         Surface(
@@ -630,7 +721,7 @@ fun PariharaScreen(
                         }
                     } else if (state.filteredRepository.isEmpty()) {
                         val emptyMsg = if (state.typeFilter.equals("pdf", ignoreCase = true) && state.repoLoadedOnce && state.typeCounts.pdf == 0) {
-                            "0 PDF entries found in ${PariharaConstants.COLLECTION_REPOSITORY} (${state.repository.size} total document(s) loaded). Add a PDF under \"Add / Manage Parihara\" or check your Firestore document fields."
+                            "0 PDF entries loaded yet (${state.repository.size} doc(s) in ${PariharaConstants.COLLECTION_REPOSITORY}). Connect your R2 PDF Library above to auto-load PDFs directly from Cloudflare R2."
                         } else {
                             "No matching remedies found. Try another search or tap \"Add / Manage Parihara\"."
                         }
@@ -645,9 +736,10 @@ fun PariharaScreen(
         }
 
         // Filtered search results
-        if (!state.isLoadingRepo && state.repoError.isBlank()) {
+        if ((!state.isLoadingRepo || state.filteredRepository.isNotEmpty()) && state.filteredRepository.isNotEmpty()) {
             items(state.filteredRepository, key = { "repo_${it.id}" }) { item ->
                 val itemIsPdf = PariharaHelpers.isPdfRemedy(item)
+                val isFromR2 = item.source == "r2"
                 val resolvedPdfUrl = if (itemIsPdf) PariharaHelpers.getPdfUrl(item, state.r2BaseUrl) else ""
                 val hasSafeUrl = itemIsPdf && PariharaHelpers.isSafePdfUrl(resolvedPdfUrl)
                 Surface(
@@ -679,6 +771,20 @@ fun PariharaScreen(
                                     color = if (itemIsPdf) Color(0xFFFFF8EC) else MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
+                            }
+                            if (isFromR2) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer
+                                ) {
+                                    Text(
+                                        text = "R2",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                    )
+                                }
                             }
                             if (itemIsPdf && !hasSafeUrl) {
                                 Surface(

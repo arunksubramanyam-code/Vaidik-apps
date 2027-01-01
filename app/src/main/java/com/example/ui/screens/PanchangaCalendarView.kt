@@ -46,14 +46,17 @@ private val CalMuted = Color(0xFF62534A)
 private val CalEmpty = Color(0xFFF1E8DA)
 private val CalSunBg = Color(0xFFFBF1EE)
 private val CalSelectedBg = Color(0xFFF6DFB0)
-private val CalPurnimaBg = Brush.verticalGradient(listOf(Color(0xFFFFF3C4), Color(0xFFFDE9A8), Color(0xFFF9DD89)))
-private val CalAmavasyaBg = Color(0xFF2B1B1E)
-private val CalAmavasyaText = Color(0xFFFAF3E3)
-private val CalAmavasyaGold = Color(0xFFEBC86E)
-private val CalAmavasyaSun = Color(0xFFFCA5A5)
+private val CalPurnimaBg = Brush.verticalGradient(listOf(Color(0xFFFFF5CC), Color(0xFFFDE9A8), Color(0xFFF7DA82)))
+private val CalAmavasyaBg = Brush.verticalGradient(listOf(Color(0xFFEAE1E8), Color(0xFFD9CCD7)))
+private val CalAmavasyaSwatch = Color(0xFFD9CCD7)
+private val CalAmavasyaText = Color(0xFF3D1A22)
+private val CalAmavasyaSub = Color(0xFF512835)
+private val CalAmavasyaSun = Color(0xFF9E1F1E)
 private val CalPurnimaInk = Color(0xFF4A1219)
 private val CalTodayRing = Color(0xFFC79A3B)
 private val CalSelectedRing = Color(0xFFB8522A)
+private val CalGridCanvas = Color(0xFFF4ECE0)
+private val CalEmptyTile = Color(0x47DECBB5)
 
 private val DOW_LABELS = arrayOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 
@@ -168,47 +171,69 @@ fun PanchangaCalendarView(
                     )
                 }
 
-                // Sun–Sat Header Row
-                Row(
+                // Vertical-column calendar grid: weekdays on the LEFT, dates flow top-to-bottom per week
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(CalWarm)
-                        .border(width = 0.5.dp, color = CalBorder)
+                        .background(CalGridCanvas)
+                        .padding(8.dp)
                 ) {
-                    DOW_LABELS.forEachIndexed { idx, label ->
-                        Text(
-                            text = label,
-                            color = if (idx == 0) CalSunRed else CalMaroon,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(vertical = 7.dp)
-                        )
-                    }
-                }
-
-                // Responsive Sun–Sat Calendar Grid (compact < 600.dp vs expanded >= 600.dp)
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val isExpanded = maxWidth >= 600.dp
+                    val dowColWidth = if (isExpanded) 74.dp else 50.dp
+                    val tileGap = if (isExpanded) 7.dp else 5.dp
                     val totalSlots = grid.firstWeekday + grid.totalDays
-                    val numRows = (totalSlots + 6) / 7
+                    val numWeeks = (totalSlots + 6) / 7
+                    val rowMinHeight = if (isExpanded) 92.dp else 66.dp
 
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        for (row in 0 until numRows) {
-                            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                                for (col in 0 until 7) {
-                                    val slot = row * 7 + col
-                                    val dayIndex = slot - grid.firstWeekday
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(tileGap)
+                    ) {
+                        for (row in 0 until 7) {
+                            val isSunRow = row == 0
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(tileGap)
+                            ) {
+                                // Left weekday pill
+                                Box(
+                                    modifier = Modifier
+                                        .width(dowColWidth)
+                                        .fillMaxHeight()
+                                        .heightIn(min = rowMinHeight)
+                                        .background(
+                                            brush = if (isSunRow) {
+                                                Brush.verticalGradient(listOf(Color(0xFFA12420), Color(0xFF7F1815)))
+                                            } else {
+                                                Brush.verticalGradient(listOf(CalMaroon, CalMaroonDark))
+                                            },
+                                            shape = RoundedCornerShape(if (isExpanded) 13.dp else 11.dp)
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = DOW_LABELS[row],
+                                        color = if (isSunRow) Color(0xFFFFF8EC) else Color(0xFFFDE68A),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = if (isExpanded) 13.sp else 11.sp,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+
+                                // Week columns
+                                for (col in 0 until numWeeks) {
+                                    val dayIndex = col * 7 + row - grid.firstWeekday
                                     val cell = if (dayIndex in grid.days.indices) grid.days[dayIndex] else null
                                     if (cell == null) {
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .fillMaxHeight()
-                                                .heightIn(min = if (isExpanded) 104.dp else 72.dp)
-                                                .background(CalEmpty)
-                                                .border(0.5.dp, CalBorder)
+                                                .heightIn(min = rowMinHeight)
+                                                .background(
+                                                    CalEmptyTile,
+                                                    RoundedCornerShape(if (isExpanded) 14.dp else 12.dp)
+                                                )
                                         )
                                     } else {
                                         WallCalendarDayCell(
@@ -237,7 +262,7 @@ fun PanchangaCalendarView(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     LegendSwatch(Color(0xFFFDE9A8), CalPurnimaInk, "Full Moon")
-                    LegendSwatch(CalAmavasyaBg, CalGold, "Amāvāsyā")
+                    LegendSwatch(CalAmavasyaSwatch, Color(0xFF6D4B58), "Amāvāsyā")
                     LegendIcon(PanchangaIconKind.GANESHA_SANKASHTAHARA, "Caturthī")
                     LegendIcon(PanchangaIconKind.SHIVA_LINGA, "Pradoṣa")
                     LegendIcon(PanchangaIconKind.PONGAL_POT, "Makara Saṅkrānti")
@@ -323,7 +348,7 @@ fun PanchangaCalendarView(
                                 }
                             }
                             if (isSelAmavasya) {
-                                Surface(shape = RoundedCornerShape(999.dp), color = CalAmavasyaBg, border = BorderStroke(1.dp, CalGold)) {
+                                Surface(shape = RoundedCornerShape(999.dp), color = CalAmavasyaSwatch, border = BorderStroke(1.dp, CalGold)) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -471,37 +496,31 @@ private fun WallCalendarDayCell(
     val primaryIcon = icons.firstOrNull()
     val extraCount = (icons.size - 1).coerceAtLeast(0)
 
+    val tileShape = RoundedCornerShape(if (isExpanded) 14.dp else 12.dp)
+
     val numColor = when {
         isAmavasya && isSun -> CalAmavasyaSun
         isAmavasya -> CalAmavasyaText
         isPurnima && isSun -> Color(0xFF9A1B1B)
         isPurnima -> CalPurnimaInk
         isSun -> CalSunRed
-        else -> CalInk
+        else -> CalMaroon
     }
     val subColor = when {
-        isAmavasya -> CalAmavasyaGold
+        isAmavasya -> CalAmavasyaSub
         isPurnima -> CalPurnimaInk
         else -> CalMuted
     }
     val nakColor = when {
-        isAmavasya -> CalAmavasyaText.copy(alpha = 0.82f)
+        isAmavasya -> CalAmavasyaSub.copy(alpha = 0.85f)
         isPurnima -> CalPurnimaInk
         else -> CalMuted
     }
 
-    val bgMod = when {
-        isPurnima -> Modifier.background(CalPurnimaBg)
-        isAmavasya -> Modifier.background(CalAmavasyaBg)
-        isSelected -> Modifier.background(CalSelectedBg)
-        isSun -> Modifier.background(CalSunBg)
-        else -> Modifier.background(CalIvory)
-    }
-
-    val outerRing = when {
-        isSelected -> Modifier.border(2.5.dp, CalSelectedRing)
-        isToday -> Modifier.border(2.dp, CalTodayRing)
-        else -> Modifier.border(0.5.dp, CalBorder)
+    val ringStroke: BorderStroke? = when {
+        isSelected -> BorderStroke(2.5.dp, CalSelectedRing)
+        isToday -> BorderStroke(2.dp, CalTodayRing)
+        else -> null
     }
 
     val ariaDesc = buildString {
@@ -512,117 +531,150 @@ private fun WallCalendarDayCell(
         if (cell.anadhyayanaLabel != null) append(" — ${cell.anadhyayanaLabel}")
     }
 
-    Box(
-        modifier = modifier
-            .heightIn(min = if (isExpanded) 104.dp else 72.dp)
-            .then(bgMod)
-            .then(outerRing)
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = ariaDesc }
-            .testTag("dp_cal_day_${cell.dateIso}")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    start = if (isExpanded) 6.dp else 3.dp,
-                    end = if (isExpanded) 6.dp else 3.dp,
-                    top = if (isExpanded) 6.dp else 4.dp,
-                    bottom = if (cell.anadhyayanaLabel != null) 8.dp else 5.dp
-                ),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = cell.day.toString(),
-                    color = numColor,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = if (isExpanded) 16.sp else 13.sp,
-                    lineHeight = 14.sp
-                )
-                if (verified && !isExpanded) {
-                    Text(
-                        text = cell.shortCode,
-                        color = subColor,
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+    val bgMod = when {
+        isPurnima -> Modifier.background(CalPurnimaBg, tileShape)
+        isAmavasya -> Modifier.background(CalAmavasyaBg, tileShape)
+        isSelected -> Modifier.background(Color(0xFFF9E8C4), tileShape)
+        isSun -> Modifier.background(Color(0xFFFCF2F0), tileShape)
+        else -> Modifier.background(CalIvory, tileShape)
+    }
 
-            if (verified && primaryIcon != null) {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box {
-                        PanchangaVectorIcon(
-                            kind = primaryIcon.kind,
-                            size = if (isExpanded) 34.dp else 26.dp,
-                            inverted = isAmavasya
+    val baseColor = when {
+        isPurnima -> Color(0xFFFFF6D6)
+        isAmavasya -> CalAmavasyaSwatch
+        isSelected -> Color(0xFFF9E8C4)
+        isSun -> Color(0xFFFCF2F0)
+        else -> CalIvory
+    }
+
+    Surface(
+        modifier = modifier
+            .heightIn(min = if (isExpanded) 92.dp else 66.dp)
+            .semantics { contentDescription = ariaDesc }
+            .testTag("dp_cal_day_${cell.dateIso}"),
+        shape = tileShape,
+        color = baseColor,
+        border = ringStroke,
+        shadowElevation = if (isSelected) 3.dp else 1.dp,
+        onClick = onClick
+    ) {
+        Box(modifier = Modifier.fillMaxSize().then(bgMod)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = if (isExpanded) 9.dp else 6.dp,
+                        end = if (isExpanded) 9.dp else 6.dp,
+                        top = if (isExpanded) 7.dp else 5.dp,
+                        bottom = if (cell.anadhyayanaLabel != null) 8.dp else 6.dp
+                    ),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Top area: short tithi on mobile, full tithi + festival/nakshatra on expanded
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (verified && !isExpanded) {
+                        Text(
+                            text = cell.shortCode,
+                            color = subColor,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        if (extraCount > 0) {
-                            Surface(
-                                modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp),
-                                shape = RoundedCornerShape(999.dp),
-                                color = if (isAmavasya) CalGoldBright else CalPurnimaInk,
-                                border = BorderStroke(1.dp, if (isAmavasya) CalAmavasyaBg else CalGoldBright)
+                    } else if (verified && isExpanded) {
+                        Text(
+                            text = cell.tithiLabel,
+                            color = subColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (primaryIcon != null) {
+                            Box(
+                                modifier = Modifier
+                                    .background(if (isAmavasya) CalAmavasyaSub else CalMaroon, RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
                             ) {
                                 Text(
-                                    text = "+$extraCount",
-                                    color = if (isAmavasya) CalAmavasyaBg else CalGoldBright,
+                                    text = primaryIcon.label,
+                                    color = Color(0xFFFFF8EC),
                                     fontSize = 8.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                        }
-                    }
-                }
-            } else {
-                Spacer(Modifier.height(if (isExpanded) 34.dp else 26.dp))
-            }
-
-            if (verified && isExpanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(cell.tithiLabel, color = subColor, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(cell.nakshatraLabel, color = nakColor, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (primaryIcon != null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (isAmavasya) CalAmavasyaGold else CalMaroon, RoundedCornerShape(3.dp))
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                        ) {
+                        } else {
                             Text(
-                                text = primaryIcon.label,
-                                color = if (isAmavasya) CalAmavasyaBg else Color(0xFFFFF8EC),
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Bold,
+                                text = cell.nakshatraLabel,
+                                color = nakColor,
+                                fontSize = 9.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
-            }
-        }
 
-        // Slim bottom Anadhyayana bar (never crowds the numeral or icon)
-        if (cell.anadhyayanaLabel != null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .background(if (isAmavasya) Color(0xFFD6CBC0) else Color(0xFF78716C))
-            )
+                // Bottom row: Icon anchored bottom-left, BIG date numeral bottom-right
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    if (verified && primaryIcon != null) {
+                        Box(modifier = Modifier.padding(bottom = 1.dp)) {
+                            PanchangaVectorIcon(
+                                kind = primaryIcon.kind,
+                                size = if (isExpanded) 30.dp else 23.dp,
+                                inverted = false
+                            )
+                            if (extraCount > 0) {
+                                Surface(
+                                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-4).dp),
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (isAmavasya) CalAmavasyaSub else CalPurnimaInk,
+                                    border = BorderStroke(1.dp, if (isAmavasya) Color(0xFFFFF8EC) else CalGoldBright)
+                                ) {
+                                    Text(
+                                        text = "+$extraCount",
+                                        color = if (isAmavasya) Color(0xFFFFF8EC) else CalGoldBright,
+                                        fontSize = 7.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Spacer(Modifier.size(if (isExpanded) 30.dp else 22.dp))
+                    }
+
+                    Text(
+                        text = cell.day.toString(),
+                        color = numColor,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = if (isExpanded) 30.sp else 23.sp,
+                        lineHeight = if (isExpanded) 30.sp else 23.sp
+                    )
+                }
+            }
+
+            // Slim bottom Anadhyayana bar inset cleanly inside the rounded tile
+            if (cell.anadhyayanaLabel != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 8.dp)
+                        .fillMaxWidth()
+                        .height(3.5.dp)
+                        .background(
+                            if (isAmavasya) Color(0xFF6D4B58) else Color(0xFF78716C),
+                            RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)
+                        )
+                )
+            }
         }
     }
 }

@@ -2097,13 +2097,12 @@
         ? ['ರವಿ', 'ಸೋಮ', 'ಮಂಗಳ', 'ಬುಧ', 'ಗುರು', 'ಶುಕ್ರ', 'ಶನಿ']
         : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-      const leadingEmpties = Array.from({ length: cal.firstWeekday || 0 }, () =>
-        `<div class="dp-cal-cell is-empty" aria-hidden="true"></div>`
-      ).join('');
-
+      const firstWeekday = cal.firstWeekday || 0;
+      const numWeeks = Math.ceil((firstWeekday + cal.totalDays) / 7);
       const PI = window.ArunodayaPanchangaIcons;
       const monthShortEn = String(cal.gregMonthName || '').slice(0, 3);
-      const dayCellsHtml = cal.days.map((d) => {
+
+      const renderDayTile = (d) => {
         const isSun = d.dow === 0;
         const isToday = d.dateIso === todayIso;
         const isSelected = d.dateIso === selectedIso;
@@ -2114,8 +2113,8 @@
         const prim = iconBundle.primary;
         const primSvg = prim && PI
           ? PI.getFestivalIcon(prim.id, prim.eventType, {
-              size: 32,
-              inverted: isAmavasya,
+              size: 30,
+              inverted: false,
               className: 'dp-cal-svg-icon',
               title: prim.label
             })
@@ -2142,29 +2141,42 @@
           : (topFest ? (topFest.title || topFest.titleEn) : (prim ? prim.label : ''));
         return `
           <button type="button" class="${cls}" data-cal-day="${esc(d.dateIso)}" aria-label="${esc(aria)}" title="${esc(aria)}" aria-pressed="${isSelected ? 'true' : 'false'}">
-            <div class="dp-cal-cell-head">
-              <span class="dp-cal-num">${d.day}</span>
+            <div class="dp-cal-tile-top">
               ${cal.engineVerified ? `<span class="dp-cal-tithi-short">${esc(d.shortCode || '')}</span>` : ''}
+              ${cal.engineVerified ? `
+                <div class="dp-cal-desktop-detail">
+                  <span class="dp-cal-detail-line">${esc(d.tithiLabel || '')}</span>
+                  ${festLabel ? `<span class="dp-cal-fest-chip">${esc(festLabel)}</span>` : `<span class="dp-cal-detail-line is-nak">${esc(d.nakshatraLabel || '')}</span>`}
+                </div>
+              ` : ''}
             </div>
-            ${cal.engineVerified ? `
-              <div class="dp-cal-icon-stage" aria-hidden="true">
-                ${primSvg ? `<span class="dp-cal-icon-wrap">${primSvg}${iconBundle.extraCount > 0 ? `<span class="dp-cal-extra-badge">+${iconBundle.extraCount}</span>` : ''}</span>` : ''}
+            <div class="dp-cal-tile-bottom">
+              <div class="dp-cal-icon-corner" aria-hidden="true">
+                ${(cal.engineVerified && primSvg) ? `<span class="dp-cal-icon-wrap">${primSvg}${iconBundle.extraCount > 0 ? `<span class="dp-cal-extra-badge">+${iconBundle.extraCount}</span>` : ''}</span>` : ''}
               </div>
-              <div class="dp-cal-desktop-detail">
-                <span class="dp-cal-detail-line">${esc(d.tithiLabel || '')}</span>
-                <span class="dp-cal-detail-line is-nak">${esc(d.nakshatraLabel || '')}</span>
-                ${festLabel ? `<span class="dp-cal-fest-chip">${esc(festLabel)}</span>` : ''}
-              </div>
-            ` : ''}
+              <span class="dp-cal-num">${d.day}</span>
+            </div>
             ${d.anadhyayana ? `<span class="dp-cal-anadh-bar" title="${esc(d.anadhyayana.label)}" aria-hidden="true"></span>` : ''}
           </button>
         `;
-      }).join('');
+      };
 
-      const trailingCount = (7 - (((cal.firstWeekday || 0) + cal.totalDays) % 7)) % 7;
-      const trailingEmpties = Array.from({ length: trailingCount }, () =>
-        `<div class="dp-cal-cell is-empty" aria-hidden="true"></div>`
-      ).join('');
+      const weekRowsHtml = dowLabels.map((lbl, row) => {
+        const isSunRow = row === 0;
+        const cells = Array.from({ length: numWeeks }, (_, col) => {
+          const dayIdx = col * 7 + row - firstWeekday;
+          if (dayIdx < 0 || dayIdx >= cal.days.length) {
+            return `<div class="dp-cal-cell is-empty" aria-hidden="true"></div>`;
+          }
+          return renderDayTile(cal.days[dayIdx]);
+        }).join('');
+        return `
+          <div class="dp-cal-week-row" role="row" style="grid-template-columns: var(--dp-dow-col-w, 56px) repeat(${numWeeks}, minmax(0, 1fr));">
+            <div class="dp-cal-dow-left ${isSunRow ? 'is-sun' : ''}" role="rowheader">${esc(lbl)}</div>
+            ${cells}
+          </div>
+        `;
+      }).join('');
 
       const shortDateFmt = (iso, dayNum) => `${dayNum} ${monthShortEn}`;
       const hl = cal.highlights || {};
@@ -2342,12 +2354,8 @@
               </div>
             </div>
 
-            <div class="dp-cal-dow-row" role="row">
-              ${dowLabels.map((lbl, idx) => `<div class="dp-cal-dow ${idx === 0 ? 'is-sun' : ''}" role="columnheader">${esc(lbl)}</div>`).join('')}
-            </div>
-
-            <div class="dp-cal-grid" role="grid">
-              ${leadingEmpties}${dayCellsHtml}${trailingEmpties}
+            <div class="dp-cal-grid" role="grid" aria-label="Calendar grid with weekdays on the left">
+              ${weekRowsHtml}
             </div>
 
             <div class="dp-cal-legend" aria-label="Calendar Symbol Legend">

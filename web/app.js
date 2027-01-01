@@ -2151,9 +2151,7 @@
               ` : ''}
             </div>
             <div class="dp-cal-tile-bottom">
-              <div class="dp-cal-icon-corner" aria-hidden="true">
-                ${(cal.engineVerified && primSvg) ? `<span class="dp-cal-icon-wrap">${primSvg}${iconBundle.extraCount > 0 ? `<span class="dp-cal-extra-badge">+${iconBundle.extraCount}</span>` : ''}</span>` : ''}
-              </div>
+              ${(cal.engineVerified && primSvg) ? `<div class="dp-cal-icon-corner" aria-hidden="true"><span class="dp-cal-icon-wrap">${primSvg}${iconBundle.extraCount > 0 ? `<span class="dp-cal-extra-badge">+${iconBundle.extraCount}</span>` : ''}</span></div>` : ''}
               <span class="dp-cal-num">${d.day}</span>
             </div>
             ${d.anadhyayana ? `<span class="dp-cal-anadh-bar" title="${esc(d.anadhyayana.label)}" aria-hidden="true"></span>` : ''}
@@ -2171,7 +2169,7 @@
           return renderDayTile(cal.days[dayIdx]);
         }).join('');
         return `
-          <div class="dp-cal-week-row" role="row" style="grid-template-columns: var(--dp-dow-col-w, 56px) repeat(${numWeeks}, minmax(0, 1fr));">
+          <div class="dp-cal-week-row" role="row" style="grid-template-columns: var(--dp-dow-col-w, 42px) repeat(${numWeeks}, minmax(0, 1fr));">
             <div class="dp-cal-dow-left ${isSunRow ? 'is-sun' : ''}" role="rowheader">${esc(lbl)}</div>
             ${cells}
           </div>
@@ -2354,7 +2352,7 @@
               </div>
             </div>
 
-            <div class="dp-cal-grid" role="grid" aria-label="Calendar grid with weekdays on the left">
+            <div class="dp-cal-grid" data-weeks="${numWeeks}" role="grid" aria-label="Calendar grid with weekdays on the left">
               ${weekRowsHtml}
             </div>
 

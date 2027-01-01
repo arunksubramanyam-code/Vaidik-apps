@@ -3162,17 +3162,17 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
 }
 
 .dp-cal-grid {
-  --dp-dow-col-w: 54px;
+  --dp-dow-col-w: 42px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 8px;
+  gap: 3px;
+  padding: 5px;
   background: #F4ECE0;
 }
 
 .dp-cal-week-row {
   display: grid;
-  gap: 5px;
+  gap: 3px;
   align-items: stretch;
 }
 
@@ -3180,16 +3180,17 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 4px;
-  border-radius: 11px;
+  padding: 4px 2px;
+  border-radius: 9px;
   background: linear-gradient(155deg, #4D1514 0%, #3E1211 100%);
   color: #FDE68A;
-  font-size: 0.74rem;
+  font-size: 0.66rem;
   font-weight: 800;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.01em;
   text-align: center;
   box-shadow: 0 1px 3px rgba(62, 18, 17, 0.18);
   user-select: none;
+  word-break: keep-all;
 }
 
 .dp-cal-dow-left.is-sun {
@@ -3199,10 +3200,10 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
 
 .dp-cal-cell {
   min-width: 0;
-  min-height: 66px;
-  padding: 5px 6px 6px;
+  min-height: 76px;
+  padding: 4px 4px 6px;
   border: none;
-  border-radius: 12px;
+  border-radius: 10px;
   background: #FFFDF7;
   color: var(--ink, #201A17);
   text-align: left;
@@ -3307,21 +3308,32 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
 
 .dp-cal-tile-bottom {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 4px;
+  flex-direction: column-reverse;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 2px;
   width: 100%;
+  min-width: 0;
   margin-top: auto;
 }
 
 .dp-cal-num {
-  font-size: 1.48rem;
+  display: block;
+  width: 100%;
+  font-size: 1.4rem;
   font-weight: 800;
-  line-height: 0.96;
-  letter-spacing: -0.02em;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--maroon, #4D1514);
   margin-left: auto;
   text-align: right;
+  padding-right: 1px;
+}
+
+.dp-cal-grid[data-weeks="6"] .dp-cal-num {
+  font-size: 1.22rem;
 }
 
 .dp-cal-cell.is-sun .dp-cal-num {
@@ -3329,8 +3341,9 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
 }
 
 .dp-cal-tithi-short {
-  font-size: 0.59rem;
+  font-size: 0.56rem;
   font-weight: 700;
+  line-height: 1.1;
   color: var(--muted, #62534A);
   white-space: nowrap;
   overflow: hidden;
@@ -3342,8 +3355,9 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   display: flex;
   align-items: flex-end;
   justify-content: flex-start;
-  min-width: 22px;
-  min-height: 22px;
+  align-self: flex-start;
+  min-width: 0;
+  min-height: 0;
   flex-shrink: 0;
 }
 
@@ -3356,22 +3370,22 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
 }
 
 .dp-cal-svg-icon {
-  width: 23px;
-  height: 23px;
+  width: 20px;
+  height: 20px;
   display: block;
 }
 
 .dp-cal-extra-badge {
   position: absolute;
-  top: -5px;
-  right: -9px;
-  padding: 1px 4px;
+  top: -4px;
+  right: -7px;
+  padding: 1px 3px;
   border-radius: 999px;
   background: #4A1219;
   color: #FCD34D;
-  font-size: 0.54rem;
+  font-size: 0.5rem;
   font-weight: 800;
-  line-height: 1.15;
+  line-height: 1.1;
   border: 1px solid #FCD34D;
 }
 
@@ -3446,6 +3460,7 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   }
   .dp-cal-dow-left {
     font-size: 0.88rem;
+    padding: 6px 4px;
     border-radius: 13px;
   }
   .dp-cal-cell {
@@ -3453,8 +3468,18 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
     padding: 8px 10px 8px;
     border-radius: 14px;
   }
-  .dp-cal-num {
+  .dp-cal-tile-bottom {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .dp-cal-num,
+  .dp-cal-grid[data-weeks="6"] .dp-cal-num {
+    width: auto;
     font-size: 2.15rem;
+    letter-spacing: -0.02em;
+    padding-right: 0;
   }
   .dp-cal-tithi-short {
     display: none;
@@ -3462,6 +3487,12 @@ tr.clickable:hover { background: #FCF6EE; cursor: pointer; }
   .dp-cal-svg-icon {
     width: 30px;
     height: 30px;
+  }
+  .dp-cal-extra-badge {
+    top: -5px;
+    right: -9px;
+    padding: 1px 4px;
+    font-size: 0.54rem;
   }
   .dp-cal-desktop-detail {
     display: flex;

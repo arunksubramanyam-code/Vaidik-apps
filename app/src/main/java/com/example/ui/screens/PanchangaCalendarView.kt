@@ -176,14 +176,14 @@ fun PanchangaCalendarView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(CalGridCanvas)
-                        .padding(8.dp)
+                        .padding(5.dp)
                 ) {
                     val isExpanded = maxWidth >= 600.dp
-                    val dowColWidth = if (isExpanded) 74.dp else 50.dp
-                    val tileGap = if (isExpanded) 7.dp else 5.dp
+                    val dowColWidth = if (isExpanded) 74.dp else 42.dp
+                    val tileGap = if (isExpanded) 7.dp else 3.dp
                     val totalSlots = grid.firstWeekday + grid.totalDays
                     val numWeeks = (totalSlots + 6) / 7
-                    val rowMinHeight = if (isExpanded) 92.dp else 66.dp
+                    val rowMinHeight = if (isExpanded) 92.dp else 76.dp
 
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -215,8 +215,9 @@ fun PanchangaCalendarView(
                                         text = DOW_LABELS[row],
                                         color = if (isSunRow) Color(0xFFFFF8EC) else Color(0xFFFDE68A),
                                         fontWeight = FontWeight.ExtraBold,
-                                        fontSize = if (isExpanded) 13.sp else 11.sp,
-                                        textAlign = TextAlign.Center
+                                        fontSize = if (isExpanded) 13.sp else 10.sp,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1
                                     )
                                 }
 
@@ -232,7 +233,7 @@ fun PanchangaCalendarView(
                                                 .heightIn(min = rowMinHeight)
                                                 .background(
                                                     CalEmptyTile,
-                                                    RoundedCornerShape(if (isExpanded) 14.dp else 12.dp)
+                                                    RoundedCornerShape(if (isExpanded) 14.dp else 10.dp)
                                                 )
                                         )
                                     } else {
@@ -241,6 +242,7 @@ fun PanchangaCalendarView(
                                             isToday = cell.dateIso == todayIso,
                                             isSelected = cell.dateIso == selectedIso,
                                             isExpanded = isExpanded,
+                                            numWeeks = numWeeks,
                                             verified = grid.engineVerified,
                                             onClick = { onSelectDate(cell.dateIso) },
                                             modifier = Modifier.weight(1f).fillMaxHeight()
@@ -487,7 +489,8 @@ private fun WallCalendarDayCell(
     isExpanded: Boolean,
     verified: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    numWeeks: Int = 5
 ) {
     val isSun = cell.dow == 0
     val isPurnima = cell.markers.any { it.kind == "purnima" }
@@ -496,7 +499,7 @@ private fun WallCalendarDayCell(
     val primaryIcon = icons.firstOrNull()
     val extraCount = (icons.size - 1).coerceAtLeast(0)
 
-    val tileShape = RoundedCornerShape(if (isExpanded) 14.dp else 12.dp)
+    val tileShape = RoundedCornerShape(if (isExpanded) 14.dp else 10.dp)
 
     val numColor = when {
         isAmavasya && isSun -> CalAmavasyaSun
@@ -563,9 +566,9 @@ private fun WallCalendarDayCell(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(
-                        start = if (isExpanded) 9.dp else 6.dp,
-                        end = if (isExpanded) 9.dp else 6.dp,
-                        top = if (isExpanded) 7.dp else 5.dp,
+                        start = if (isExpanded) 9.dp else 4.dp,
+                        end = if (isExpanded) 9.dp else 4.dp,
+                        top = if (isExpanded) 7.dp else 4.dp,
                         bottom = if (cell.anadhyayanaLabel != null) 8.dp else 6.dp
                     ),
                 verticalArrangement = Arrangement.SpaceBetween
@@ -617,47 +620,94 @@ private fun WallCalendarDayCell(
                     }
                 }
 
-                // Bottom row: Icon anchored bottom-left, BIG date numeral bottom-right
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    if (verified && primaryIcon != null) {
-                        Box(modifier = Modifier.padding(bottom = 1.dp)) {
-                            PanchangaVectorIcon(
-                                kind = primaryIcon.kind,
-                                size = if (isExpanded) 30.dp else 23.dp,
-                                inverted = false
-                            )
-                            if (extraCount > 0) {
-                                Surface(
-                                    modifier = Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-4).dp),
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = if (isAmavasya) CalAmavasyaSub else CalPurnimaInk,
-                                    border = BorderStroke(1.dp, if (isAmavasya) Color(0xFFFFF8EC) else CalGoldBright)
-                                ) {
-                                    Text(
-                                        text = "+$extraCount",
-                                        color = if (isAmavasya) Color(0xFFFFF8EC) else CalGoldBright,
-                                        fontSize = 7.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.5.dp)
-                                    )
+                if (isExpanded) {
+                    // Expanded: Icon anchored bottom-left, BIG date numeral bottom-right
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        if (verified && primaryIcon != null) {
+                            Box(modifier = Modifier.padding(bottom = 1.dp)) {
+                                PanchangaVectorIcon(
+                                    kind = primaryIcon.kind,
+                                    size = 30.dp,
+                                    inverted = false
+                                )
+                                if (extraCount > 0) {
+                                    Surface(
+                                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-4).dp),
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (isAmavasya) CalAmavasyaSub else CalPurnimaInk,
+                                        border = BorderStroke(1.dp, if (isAmavasya) Color(0xFFFFF8EC) else CalGoldBright)
+                                    ) {
+                                        Text(
+                                            text = "+$extraCount",
+                                            color = if (isAmavasya) Color(0xFFFFF8EC) else CalGoldBright,
+                                            fontSize = 7.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Spacer(Modifier.size(1.dp))
+                        }
+
+                        Text(
+                            text = cell.day.toString(),
+                            color = numColor,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 30.sp,
+                            lineHeight = 30.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                } else {
+                    // Compact mobile: full-width unclipped date numeral stacked above bottom-left icon
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = cell.day.toString(),
+                            color = numColor,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = if (numWeeks >= 6) 19.sp else 22.sp,
+                            lineHeight = if (numWeeks >= 6) 20.sp else 23.sp,
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.fillMaxWidth().padding(end = 1.dp)
+                        )
+                        if (verified && primaryIcon != null) {
+                            Box(modifier = Modifier.align(Alignment.Start).padding(bottom = 1.dp)) {
+                                PanchangaVectorIcon(
+                                    kind = primaryIcon.kind,
+                                    size = 20.dp,
+                                    inverted = false
+                                )
+                                if (extraCount > 0) {
+                                    Surface(
+                                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-3).dp),
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (isAmavasya) CalAmavasyaSub else CalPurnimaInk,
+                                        border = BorderStroke(1.dp, if (isAmavasya) Color(0xFFFFF8EC) else CalGoldBright)
+                                    ) {
+                                        Text(
+                                            text = "+$extraCount",
+                                            color = if (isAmavasya) Color(0xFFFFF8EC) else CalGoldBright,
+                                            fontSize = 7.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.5.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
-                    } else {
-                        Spacer(Modifier.size(if (isExpanded) 30.dp else 22.dp))
                     }
-
-                    Text(
-                        text = cell.day.toString(),
-                        color = numColor,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = if (isExpanded) 30.sp else 23.sp,
-                        lineHeight = if (isExpanded) 30.sp else 23.sp
-                    )
                 }
             }
 
